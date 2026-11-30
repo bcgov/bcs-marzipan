@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,13 +12,15 @@ import {
 
 import { activityFilterStateToQueryParams, PERMISSIONS } from '@corpcal/shared';
 import type { LookAheadCuratedPresetId } from '@corpcal/shared/reports/look-ahead';
+import { LOOK_AHEAD_LARGE_RANGE_WARNING_DAYS } from '@corpcal/shared/reports/reportDateRange';
 import { reportPrintSheetLayoutWidthPx } from '@corpcal/shared/reports/reportPrintHtml';
-import { fetchReportData } from '@/api/reportsApi';
+import { fetchLookAheadFamilyReportData } from '@/api/reportsApi';
 import { PageHeader } from '@/components/layout';
 import { LookAheadCuratedFilters } from '@/components/look-ahead/LookAheadCuratedFilters';
 import { LookAheadDateRangeControl } from '@/components/look-ahead/LookAheadDateRangeControl';
 import { LookAheadSectionToc } from '@/components/look-ahead/LookAheadSectionToc';
 import { PrintReportPreview } from '@/components/reports/PrintReportPreview';
+import { ReportLargeRangeWarning } from '@/components/reports/ReportLargeRangeWarning';
 import { ReportPrintWidthToggle } from '@/components/reports/ReportPrintWidthToggle';
 import {
   ActivityConnectionStatusAlert,
@@ -43,11 +46,15 @@ import {
   useReportPreviewSheetWidth,
 } from '@/hooks/useReportPreviewSheetWidth';
 import analytics from '@/lib/analytics';
+import { deriveReportRangeWarnings } from '@/lib/deriveReportRangeWarnings';
 import { showErrorToast } from '@/lib/error-toast';
 import { clearLookAheadCuratedFilters } from '@/lib/lookAheadPagePreferences';
 import { countReportActivities } from '@/lib/report-data-utils';
 import { handleReportExport } from '@/lib/report-export';
-import { stableSerializeReportQueryParams } from '@/lib/report-query-params';
+import {
+  resolveReportQueryDateRange,
+  stableSerializeReportQueryParams,
+} from '@/lib/report-query-params';
 import { reportQueryKeys } from '@/lib/reportQueryKeys';
 import { cn } from '@/lib/utils';
 
@@ -135,31 +142,74 @@ export function LookAheadPage() {
   );
 
   const {
-    data,
+    data: familyData,
     isLoading,
     isFetching,
     isPlaceholderData,
     error,
     dataUpdatedAt,
   } = useQuery({
-    queryKey: reportQueryKeys.data(activeReport, reportFetchParamsKey),
-    queryFn: () => fetchReportData(activeReport, reportFetchParams),
-    placeholderData: (previousData, previousQuery) => {
-      if (!previousQuery) return undefined;
-      if (previousQuery.queryKey[1] !== activeReport) return undefined;
-      return previousData;
-    },
+    queryKey: reportQueryKeys.lookAheadFamily(reportFetchParamsKey),
+    queryFn: () => fetchLookAheadFamilyReportData(reportFetchParams),
+    placeholderData: (previousData) => previousData,
   });
 
-  const displayData = data;
+  const displayData = useMemo(() => {
+    if (!familyData) return undefined;
+    if (preferences.execMode && canExec && familyData.exec) {
+      return familyData.exec;
+    }
+    return familyData.lookAhead;
+  }, [familyData, preferences.execMode, canExec]);
 
   const { isFresh, isWrongReport, isPreviewLoading } = useReportDataFreshness({
     activeReport,
     displayData,
     isPlaceholderData,
     isLoading,
-    hasData: !!data,
+    hasData: !!displayData,
   });
+
+  const resolvedReportDateRange = useMemo(
+    () => resolveReportQueryDateRange('look-ahead', preferences.filterState),
+    [preferences.filterState]
+  );
+
+  const { showLargeRangeWarning, wasDateRangeClamped } = useMemo(
+    () =>
+      deriveReportRangeWarnings({
+        resolvedReportDateRange,
+        dataMeta: displayData?.meta,
+        isPlaceholderData,
+        largeRangeWarningDays: LOOK_AHEAD_LARGE_RANGE_WARNING_DAYS,
+      }),
+    [resolvedReportDateRange, displayData?.meta, isPlaceholderData]
+  );
+
+  useEffect(() => {
+    if (!displayData?.meta?.wasClamped || !isFresh) return;
+    const { start, end } = displayData.meta.resolvedDateRange;
+    setPreferences((prev) => {
+      const dr = prev.filterState.dateRange;
+      if (dr.startDate === start && dr.endDate === end) {
+        return prev;
+      }
+      return {
+        ...prev,
+        activeCuratedPreset: null,
+        filterState: {
+          ...prev.filterState,
+          dateRange: {
+            ...dr,
+            startDate: start,
+            endDate: end,
+            noStartDate: false,
+            noEndDate: false,
+          },
+        },
+      };
+    });
+  }, [displayData, isFresh, setPreferences]);
 
   const setPartialPreferences = useCallback(
     (partial: Parameters<typeof setPreferences>[0]) => {
@@ -209,10 +259,10 @@ export function LookAheadPage() {
       setPartialPreferences({ execMode: checked });
       analytics.trackLookAheadCuratedEvent({
         event: 'exec_toggle',
-        report_name: activeReport,
+        report_name: checked && canExec ? 'exec' : 'look-ahead',
       });
     },
-    [activeReport, setPartialPreferences]
+    [canExec, setPartialPreferences]
   );
 
   const runExport = useCallback(async () => {
@@ -312,6 +362,15 @@ export function LookAheadPage() {
           }
           className="mb-3"
         />
+
+        {showLargeRangeWarning || wasDateRangeClamped ? (
+          <div className="mb-2 px-2 md:px-4">
+            <ReportLargeRangeWarning
+              showLargeRangeWarning={showLargeRangeWarning}
+              wasClamped={wasDateRangeClamped}
+            />
+          </div>
+        ) : null}
 
         <LookAheadCuratedFilters
           expanded={preferences.filtersExpanded}

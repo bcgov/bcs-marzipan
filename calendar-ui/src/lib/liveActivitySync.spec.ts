@@ -17,6 +17,10 @@ describe('liveActivitySync', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     __resetLiveActivitySyncForTests();
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
   });
 
   afterEach(() => {
@@ -44,10 +48,10 @@ describe('liveActivitySync', () => {
 
     vi.advanceTimersByTime(LIVE_ACTIVITY_REFRESH_DEBOUNCE_MS / 2 + 1);
     expect(
-      invalidateSpy.mock.calls.filter(
-        (c) => c[0]?.queryKey?.[0] === 'report-data'
-      ).length
-    ).toBeGreaterThan(0);
+      invalidateSpy.mock.calls.some(
+        (c) => typeof c[0]?.predicate === 'function'
+      )
+    ).toBe(true);
     expect(
       invalidateSpy.mock.calls.some((c) => c[0]?.queryKey?.[0] === 'activities')
     ).toBe(true);
@@ -84,7 +88,7 @@ describe('liveActivitySync', () => {
 
     expect(
       invalidateSpy.mock.calls.some(
-        (c) => c[0]?.queryKey?.[0] === 'report-data'
+        (c) => typeof c[0]?.predicate === 'function'
       )
     ).toBe(true);
     expect(

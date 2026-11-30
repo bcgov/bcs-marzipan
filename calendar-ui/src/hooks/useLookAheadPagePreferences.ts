@@ -10,6 +10,7 @@ import {
   getInitialLookAheadPagePreferences,
   LOOK_AHEAD_SEARCH_SYNC_DEBOUNCE_MS,
   lookAheadPreferencesToSearchParams,
+  parseLookAheadPreferencesFromSearchParams,
 } from '@/lib/lookAheadPagePreferencesParams';
 
 export type { LookAheadPagePreferences } from '@/lib/lookAheadPagePreferences';
@@ -33,6 +34,7 @@ export function useLookAheadPagePreferences(options: {
     null
   );
   const lastUrlSyncRef = useRef<LookAheadPagePreferences | null>(null);
+  const lastSyncedUrlRef = useRef<string | null>(null);
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
 
@@ -74,12 +76,36 @@ export function useLookAheadPagePreferences(options: {
     (prefs: LookAheadPagePreferences) => {
       lastUrlSyncRef.current = prefs;
       setSearchParams(
-        (prev) => lookAheadPreferencesToSearchParams(prefs, prev),
+        (prev) => {
+          const next = lookAheadPreferencesToSearchParams(prefs, prev);
+          lastSyncedUrlRef.current = next.toString();
+          return next;
+        },
         { replace: true }
       );
     },
     [setSearchParams]
   );
+
+  useEffect(() => {
+    const urlKey = searchParams.toString();
+    if (lastSyncedUrlRef.current === null) {
+      lastSyncedUrlRef.current = urlKey;
+      return;
+    }
+    if (lastSyncedUrlRef.current === urlKey) {
+      return;
+    }
+
+    lastSyncedUrlRef.current = urlKey;
+    const fromUrl = sanitizeLookAheadPagePreferences(
+      parseLookAheadPreferencesFromSearchParams(searchParams, { canExec }),
+      { canExec, canUsePublishedRange }
+    );
+    hasUserChangedRef.current = false;
+    lastUrlSyncRef.current = fromUrl;
+    setPreferencesState(fromUrl);
+  }, [searchParams, canExec, canUsePublishedRange]);
 
   useEffect(() => {
     if (!hasUserChangedRef.current) return;

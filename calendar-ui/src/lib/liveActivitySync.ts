@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import type { ActivityListItem } from '@corpcal/shared/api/types';
 
-import { reportQueryKeys } from './reportQueryKeys';
+import { isLookAheadReportDataQueryKey } from './reportQueryKeys';
 
 export type ActivityLockChangedPayload = {
   activityId: number;
@@ -138,7 +138,16 @@ function flushInvalidate(queryClient: QueryClient): void {
   const invalidateActivities = pendingInvalidateActivities;
   pendingInvalidateActivities = false;
 
-  void queryClient.invalidateQueries({ queryKey: reportQueryKeys.all });
+  if (
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'hidden'
+  ) {
+    // Skip LA report refetch while tab is in the background.
+  } else {
+    void queryClient.invalidateQueries({
+      predicate: (query) => isLookAheadReportDataQueryKey(query.queryKey),
+    });
+  }
   if (invalidateActivities) {
     void queryClient.invalidateQueries({ queryKey: ['activities'] });
   }

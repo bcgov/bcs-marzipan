@@ -1946,6 +1946,44 @@ export class ActivitiesService {
   }
 
   /**
+   * Openable ids among a report payload only (avoids loading the full visible-id corpus).
+   */
+  async resolveOpenableActivityIdsAmong(
+    ctx: RequestContextType | undefined,
+    activityIds: number[]
+  ): Promise<Set<number> | null> {
+    const uniqueIds = [...new Set(activityIds)];
+    if (uniqueIds.length === 0) {
+      return new Set();
+    }
+
+    const dataScope = resolveDataScope(ctx?.dataScope);
+    const canView =
+      ctx?.user?.permissions?.includes(PERMISSIONS.ACTIVITIES.VIEW) ?? false;
+    if (!canView) {
+      return new Set();
+    }
+    if (dataScope.bypass) {
+      return null;
+    }
+
+    const rows = await this.databaseService.db
+      .select({ id: activities.id })
+      .from(activities)
+      .where(
+        and(
+          inArray(activities.id, uniqueIds),
+          buildActivityVisibilityCondition(
+            this.databaseService.db,
+            dataScope.teamIds
+          )
+        )
+      );
+
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /**
    * Find all activities with optional filtering
    * @param filters - Optional query filters (title, dates, status, etc.)
    * @param ctx - Request context (user + dataScope). Enforces activity visibility by default;

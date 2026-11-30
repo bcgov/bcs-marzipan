@@ -3,7 +3,10 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 
 import { PERMISSIONS } from '@corpcal/shared';
-import type { ReportDataResponse } from '@corpcal/shared/api/types';
+import type {
+  LookAheadFamilyReportDataResponse,
+  ReportDataResponse,
+} from '@corpcal/shared/api/types';
 import {
   reportDataQuerySchema,
   type ReportDataQueryParams,
@@ -25,6 +28,29 @@ import { ReportsService } from './reports.service';
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
+
+  @Get('data/look-ahead-family')
+  @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
+  @ApiOperation({
+    summary:
+      'Curated Look Ahead family data (corporate and optional exec) in one request',
+  })
+  @ApiZodQueries(reportDataQuerySchema)
+  @ApiResponse({
+    status: 200,
+    description: 'Look Ahead family report payloads',
+  })
+  async getLookAheadFamilyReportData(
+    @Query(new ZodValidationPipe(reportDataQuerySchema))
+    query: ReportDataQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{ success: true; data: LookAheadFamilyReportDataResponse }> {
+    const data = await this.reportsService.getLookAheadFamilyReportData(
+      query,
+      ctx
+    );
+    return { success: true, data };
+  }
 
   @Get('data/:type')
   @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)

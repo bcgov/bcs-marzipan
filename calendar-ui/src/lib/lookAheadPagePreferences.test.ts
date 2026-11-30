@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   buildDefaultLookAheadPagePreferences,
   clearLookAheadCuratedFilters,
+  LOOK_AHEAD_PAGE_PREFERENCES_KEY,
   sanitizeLookAheadPagePreferences,
+  saveLookAheadPagePreferences,
 } from './lookAheadPagePreferences';
 import {
   getInitialLookAheadPagePreferences,
@@ -12,6 +14,10 @@ import {
 } from './lookAheadPagePreferencesParams';
 
 describe('lookAheadPagePreferences', () => {
+  afterEach(() => {
+    sessionStorage.removeItem(LOOK_AHEAD_PAGE_PREFERENCES_KEY);
+  });
+
   it('round-trips preferences through URL search params', () => {
     const defaults = buildDefaultLookAheadPagePreferences();
     const prefs = {
@@ -53,6 +59,20 @@ describe('lookAheadPagePreferences', () => {
     expect(prefs.filterState.categoryIds).toEqual([]);
   });
 
+  it('restores execMode from session storage when returning to the page', () => {
+    const stored = {
+      ...buildDefaultLookAheadPagePreferences(),
+      execMode: false,
+    };
+    saveLookAheadPagePreferences(stored);
+    const prefs = getInitialLookAheadPagePreferences({
+      canExec: true,
+      canUsePublishedRange: false,
+      searchParams: new URLSearchParams(),
+    });
+    expect(prefs.execMode).toBe(false);
+  });
+
   it('initial prefs default exec on when user has exec permission', () => {
     const prefs = getInitialLookAheadPagePreferences({
       canExec: true,
@@ -67,6 +87,7 @@ describe('lookAheadPagePreferences', () => {
     const prefs = buildDefaultLookAheadPagePreferences();
     const withFilters = {
       ...prefs,
+      execMode: true,
       searchKeyword: 'foo',
       filterState: {
         ...prefs.filterState,
@@ -81,7 +102,7 @@ describe('lookAheadPagePreferences', () => {
     expect(cleared.filterState.dateRange).toEqual(
       withFilters.filterState.dateRange
     );
-    expect(cleared.execMode).toBe(false);
+    expect(cleared.execMode).toBe(true);
   });
 
   it('sanitizeLookAheadPagePreferences clears exec mode without permission', () => {

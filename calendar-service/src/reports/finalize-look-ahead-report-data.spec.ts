@@ -35,10 +35,11 @@ function minimalReport(activities: ActivityListItem[]): ReportDataResponse {
 
 describe('finalizeLookAheadFamilyReportData', () => {
   it('sets canOpenActivity from openable id set and redacts corporate fields', async () => {
+    const resolveOpenableActivityIdsAmong = vi
+      .fn()
+      .mockResolvedValue(new Set([7]));
     const activitiesService = {
-      resolveOpenableActivityIdsForRequest: vi
-        .fn()
-        .mockResolvedValue(new Set([7])),
+      resolveOpenableActivityIdsAmong,
     } as unknown as ActivitiesService;
 
     const ctx = {} as RequestContext;
@@ -58,5 +59,6 @@ describe('finalizeLookAheadFamilyReportData', () => {
     expect(rows[0].canOpenActivity).toBe(true);
     expect(rows[0].title).toBe('');
     expect(rows[1].canOpenActivity).toBe(false);
+    expect(resolveOpenableActivityIdsAmong).toHaveBeenCalledWith(ctx, [7, 8]);
   });
 });

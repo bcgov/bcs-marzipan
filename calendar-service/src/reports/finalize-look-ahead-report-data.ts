@@ -35,8 +35,13 @@ export async function finalizeLookAheadFamilyReportData(
     return data;
   }
 
-  const openableIds =
-    await activitiesService.resolveOpenableActivityIdsForRequest(ctx);
+  const activityIds = data.sections.flatMap((section) =>
+    section.activities.map((activity) => activity.id)
+  );
+  const openableIds = await activitiesService.resolveOpenableActivityIdsAmong(
+    ctx,
+    activityIds
+  );
 
   return {
     ...data,
