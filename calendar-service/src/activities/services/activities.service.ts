@@ -1927,6 +1927,25 @@ export class ActivitiesService {
   }
 
   /**
+   * Activity ids the request may open on the detail page, or `null` when all ids
+   * are openable (data-scope bypass).
+   */
+  async resolveOpenableActivityIdsForRequest(
+    ctx?: RequestContextType
+  ): Promise<Set<number> | null> {
+    const dataScope = resolveDataScope(ctx?.dataScope);
+    const canView =
+      ctx?.user?.permissions?.includes(PERMISSIONS.ACTIVITIES.VIEW) ?? false;
+    if (!canView) {
+      return new Set();
+    }
+    if (dataScope.bypass) {
+      return null;
+    }
+    return this.getVisibleActivityIdsForTeams(dataScope.teamIds);
+  }
+
+  /**
    * Find all activities with optional filtering
    * @param filters - Optional query filters (title, dates, status, etc.)
    * @param ctx - Request context (user + dataScope). Enforces activity visibility by default;
@@ -1941,6 +1960,8 @@ export class ActivitiesService {
       outputShape: 'list';
       /** When true with list output, attaches active edit locks (activity list page only). */
       includeEditLocks?: boolean;
+      /** Curated Look Ahead publication: skip team visibility on the query. */
+      publicationScope?: boolean;
     }
   ): Promise<ActivityListItem[]>;
   async findAll(
@@ -1950,6 +1971,7 @@ export class ActivitiesService {
       profile?: ActivityHydrationProfile;
       outputShape?: 'detail';
       includeEditLocks?: boolean;
+      publicationScope?: boolean;
     }
   ): Promise<ActivityResponse[]>;
   async findAll(
@@ -1960,6 +1982,7 @@ export class ActivitiesService {
       outputShape?: 'list' | 'detail';
       /** When true with list output, attaches active edit locks (activity list page only). */
       includeEditLocks?: boolean;
+      publicationScope?: boolean;
     }
   ): Promise<ActivityListItem[] | ActivityResponse[]> {
     const profile = options?.profile ?? HYDRATION_PROFILES.detail;
@@ -2003,6 +2026,7 @@ export class ActivitiesService {
         canViewDeleted,
         db: this.databaseService.db,
         dataScope,
+        publicationScope: options?.publicationScope,
       });
 
       if (conditions.length > 0) {

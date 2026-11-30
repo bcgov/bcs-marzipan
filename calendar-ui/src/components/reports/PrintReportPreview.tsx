@@ -108,6 +108,7 @@ function PrintReportPreviewRoot({
         highlightActivityIds={highlightActivityIds}
         resolveTranslationLanguageLabel={resolveTranslationLanguageLabel}
         sectionAnchorIds={sectionAnchorIds}
+        linkMode="permissionAware"
       />
     );
   }

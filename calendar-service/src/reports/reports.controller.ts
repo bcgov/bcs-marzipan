@@ -18,6 +18,7 @@ import {
   RequirePermission,
 } from '../policy/decorators/require-permission.decorator';
 import type { RequestContext as RequestContextType } from '../policy/dto/user-context.dto';
+import { assertLookAheadPdfExportAccess } from './assert-report-type-access';
 import { ReportsService } from './reports.service';
 
 @ApiTags('reports')
@@ -105,7 +106,7 @@ export class ReportsController {
   }
 
   @Get('export/:type/pdf')
-  @RequirePermission(PERMISSIONS.REPORTS.VIEW)
+  @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
   @ApiOperation({ summary: 'Export report as PDF' })
   @ApiZodQueries(reportDataQuerySchema)
   @ApiResponse({
@@ -119,6 +120,7 @@ export class ReportsController {
     query: ReportDataQueryParams,
     @RequestContext() ctx: RequestContextType
   ): Promise<void> {
+    assertLookAheadPdfExportAccess(type, ctx.user?.permissions);
     const data = await this.reportsService.getReportData(type, query, ctx);
     const buffer = await this.reportsService.generateReportPdfBuffer(
       type,

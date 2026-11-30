@@ -172,7 +172,7 @@ describe('renderPrintReportFragmentHtml', () => {
     expect(html).not.toContain('Apr 27, 2026');
   });
 
-  it('renders the title and overview summary when executive summary is empty', () => {
+  it('renders lead org placeholder when executive summary is empty', () => {
     const activityWithoutExecutiveSummary = {
       ...BASE_ACTIVITY,
       executiveSummary: null,
@@ -192,14 +192,12 @@ describe('renderPrintReportFragmentHtml', () => {
       activityBaseUrl: 'https://corpcal.example.gov.bc.ca',
     });
 
-    expect(html).toContain(
-      '<strong>Minister announces housing investment</strong>'
-    );
-    expect(html).toContain('Overview summary for this activity.');
+    expect(html).toContain('Placeholder for Ministry of Housing.');
+    expect(html).not.toContain('Overview summary for this activity.');
     expect(html).not.toContain('Investment of $500M');
   });
 
-  it('renders the title and overview summary when executive summary is an empty rich-text document', () => {
+  it('renders lead org placeholder when executive summary is an empty rich-text document', () => {
     const activityWithoutExecutiveSummary = {
       ...BASE_ACTIVITY,
       executiveSummary: EMPTY_RICH_TEXT_DOC,
@@ -219,10 +217,8 @@ describe('renderPrintReportFragmentHtml', () => {
       activityBaseUrl: 'https://corpcal.example.gov.bc.ca',
     });
 
-    expect(html).toContain(
-      '<strong>Minister announces housing investment</strong>'
-    );
-    expect(html).toContain('Overview summary for this activity.');
+    expect(html).toContain('Placeholder for Ministry of Housing.');
+    expect(html).not.toContain('Overview summary for this activity.');
   });
 
   it('renders event lead below executive summary when an event planner lead exists', () => {

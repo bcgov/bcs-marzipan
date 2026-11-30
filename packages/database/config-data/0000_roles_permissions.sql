@@ -67,6 +67,7 @@ INSERT INTO permissions (key, display_name, category, subcategory, description, 
   ('look_ahead.view', 'View Look Ahead report', 'Reports', 'Basic', 'Curated Look Ahead page and look-ahead report data.', 'look_ahead', NULL, 'view', 23),
   ('look_ahead.exec.view', 'View Exec Look Ahead detail', 'Reports', 'Basic', 'Exec detail on the Look Ahead page and exec report data.', 'look_ahead', NULL, 'view', 24),
   ('reports.published_look_ahead_range', 'Use published Look Ahead date range', 'Reports', 'Admin', 'Select the publisher Look Ahead date preset (Next 7 days).', 'reports', 'published_look_ahead_range', 'view', 25),
+  ('reports.look_ahead.export', 'Export Look Ahead report PDF', 'Reports', 'Admin', 'Export PDF from the curated Look Ahead page (look-ahead and exec templates).', 'reports', 'look_ahead', 'export', 26),
   ('lookups.view', 'View lookups', 'Lookups', 'Basic', NULL, 'lookups', NULL, 'view', 30),
   ('lookups.manage', 'Manage lookups', 'Lookups', 'Admin', NULL, 'lookups', NULL, 'manage', 31),
   ('lookups.manage.comms_materials', 'Manage communications materials', 'Lookups', 'Admin', NULL, 'lookups', 'comms_materials', 'manage', 32),
@@ -274,6 +275,15 @@ WHERE r.name IN ('Admin', 'System Admin')
   AND p.key = 'reports.published_look_ahead_range'
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
+-- Look Ahead curated page PDF export: Admin and System Admin only
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name IN ('Admin', 'System Admin')
+  AND p.key = 'reports.look_ahead.export'
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
 INSERT INTO application_settings (key, value, updated_at)
 VALUES (
   'activity_review_exempt_field_keys',
@@ -312,7 +322,8 @@ WHERE key IN (
   'favourites.manage',
   'reports.view',
   'reports.export',
-  'reports.create_custom'
+  'reports.create_custom',
+  'reports.look_ahead.export'
 );
 
 -- Enable allow_user_override for permissions admins may grant/deny per user.

@@ -94,6 +94,11 @@ export interface BuildActivityFindAllConditionsOptions {
   db: DatabaseService['db'];
   /** Resolved request data scope; visibility is enforced unless bypass is true. */
   dataScope: DataScope;
+  /**
+   * Curated Look Ahead publication queries: omit team visibility (rows may
+   * include activities outside the viewer's team list scope).
+   */
+  publicationScope?: boolean;
 }
 
 /**
@@ -268,6 +273,15 @@ export function buildActivityFindAllConditions(
   if (filters.requireAssignedLookAheadSection === true) {
     conditions.push(isNotNull(activities.lookAheadSection));
     conditions.push(ne(activities.lookAheadSection, ''));
+  }
+
+  if (
+    filters.allowedLookAheadSectionKeys != null &&
+    filters.allowedLookAheadSectionKeys.length > 0
+  ) {
+    conditions.push(
+      inArray(activities.lookAheadSection, filters.allowedLookAheadSectionKeys)
+    );
   }
 
   if (
@@ -486,7 +500,9 @@ export function buildActivityFindAllConditions(
     );
   }
 
-  if (!dataScope.bypass) {
+  const skipTeamVisibility =
+    options.publicationScope === true || dataScope.bypass;
+  if (!skipTeamVisibility) {
     conditions.push(buildActivityVisibilityCondition(db, dataScope.teamIds));
   }
 

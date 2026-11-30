@@ -5,12 +5,61 @@ import {
   clearLookAheadCuratedFilters,
   sanitizeLookAheadPagePreferences,
 } from './lookAheadPagePreferences';
+import {
+  getInitialLookAheadPagePreferences,
+  lookAheadPreferencesToSearchParams,
+  parseLookAheadPreferencesFromSearchParams,
+} from './lookAheadPagePreferencesParams';
 
 describe('lookAheadPagePreferences', () => {
+  it('round-trips preferences through URL search params', () => {
+    const defaults = buildDefaultLookAheadPagePreferences();
+    const prefs = {
+      ...defaults,
+      searchKeyword: 'housing',
+      execMode: true,
+      activeCuratedPreset: 'inclusive7' as const,
+      filterState: {
+        ...defaults.filterState,
+        categoryIds: [1, 2],
+        leadTeamIds: [5],
+        dateRange: {
+          ...defaults.filterState.dateRange,
+          startDate: '2026-06-01',
+          endDate: '2026-06-07',
+        },
+      },
+    };
+    const params = lookAheadPreferencesToSearchParams(
+      prefs,
+      new URLSearchParams()
+    );
+    const parsed = parseLookAheadPreferencesFromSearchParams(params, {
+      canExec: true,
+    });
+    expect(parsed.searchKeyword).toBe('housing');
+    expect(parsed.execMode).toBe(true);
+    expect(parsed.activeCuratedPreset).toBe('inclusive7');
+    expect(parsed.filterState.categoryIds).toEqual([1, 2]);
+    expect(parsed.filterState.leadTeamIds).toEqual([5]);
+    expect(parsed.filterState.dateRange.startDate).toBe('2026-06-01');
+    expect(parsed.filterState.dateRange.endDate).toBe('2026-06-07');
+  });
+
   it('defaults to today preset', () => {
     const prefs = buildDefaultLookAheadPagePreferences();
     expect(prefs.activeCuratedPreset).toBe('today');
     expect(prefs.execMode).toBe(false);
+    expect(prefs.filterState.categoryIds).toEqual([]);
+  });
+
+  it('initial prefs default exec on when user has exec permission', () => {
+    const prefs = getInitialLookAheadPagePreferences({
+      canExec: true,
+      canUsePublishedRange: false,
+      searchParams: new URLSearchParams(),
+    });
+    expect(prefs.execMode).toBe(true);
     expect(prefs.filterState.categoryIds).toEqual([]);
   });
 

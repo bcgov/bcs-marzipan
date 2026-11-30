@@ -3,6 +3,7 @@ import { ExternalLink, Languages, NotebookText } from 'lucide-react';
 import { PrintRichText } from './PrintRichText';
 import {
   isExecLikeRollupVariant,
+  lookAheadExecutiveSummaryPlaceholder,
   splitActivityDisplayIdForPrint,
   type ColumnFlags,
   type PrintReportVariant,
@@ -255,10 +256,11 @@ function ActivityDetailsCell({
             </div>
           ) : (
             <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
-              {row.title ? <strong>{row.title}</strong> : null}
-              {row.title && row.summaryStored ? ' ' : null}
               <PrintRichText
-                value={row.summaryStored}
+                value={lookAheadExecutiveSummaryPlaceholder(
+                  row.lead.org,
+                  row.lead.ministryOrTeam
+                )}
                 className="corpcal-print-rich corpcal-print-rich-inline"
               />
             </div>
@@ -438,13 +440,19 @@ function ActivityCell({
               </div>
             ) : null}
             <div>
-              <ActivityIdLink
-                href={activityLink.href}
-                label={splitId.idForLink}
-              />
+              {activityLink.href ? (
+                <ActivityIdLink
+                  href={activityLink.href}
+                  label={splitId.idForLink}
+                />
+              ) : (
+                <span className="corpcal-print-meta-strong">
+                  {splitId.idForLink}
+                </span>
+              )}
             </div>
           </div>
-        ) : (
+        ) : activityLink.href ? (
           <a
             className="corpcal-print-link"
             href={activityLink.href}
@@ -453,6 +461,8 @@ function ActivityCell({
           >
             {activityLink.label}
           </a>
+        ) : (
+          <span className="corpcal-print-meta-strong">{activityLink.label}</span>
         )}
       </div>
       {variant === 'thirtySixtyNinety' && commsContactLead ? (

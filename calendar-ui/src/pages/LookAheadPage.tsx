@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { Download } from 'lucide-react';
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,11 +23,19 @@ import {
   ActivityConnectionStatusAlert,
   StatusMessage,
 } from '@/components/shared';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/useAuth';
 import { useAutoHideHeader } from '@/hooks/useAutoHideHeader';
 import { useLiveSyncConnectionAlert } from '@/hooks/useLiveSyncConnectionAlert';
+import { useLookAheadPagePreferences } from '@/hooks/useLookAheadPagePreferences';
+import { useLookAheadSavedFilters } from '@/hooks/useLookAheadSavedFilters';
 import { useActivityStatuses } from '@/hooks/useLookups';
 import { useReportDataFreshness } from '@/hooks/useReportDataFreshness';
 import {
@@ -35,15 +43,11 @@ import {
   useReportPreviewSheetWidth,
 } from '@/hooks/useReportPreviewSheetWidth';
 import analytics from '@/lib/analytics';
-import {
-  clearLookAheadCuratedFilters,
-  loadLookAheadPagePreferences,
-  sanitizeLookAheadPagePreferences,
-  saveLookAheadPagePreferences,
-  type LookAheadPagePreferences,
-} from '@/lib/lookAheadPagePreferences';
+import { showErrorToast } from '@/lib/error-toast';
+import { clearLookAheadCuratedFilters } from '@/lib/lookAheadPagePreferences';
+import { countReportActivities } from '@/lib/report-data-utils';
+import { handleReportExport } from '@/lib/report-export';
 import { stableSerializeReportQueryParams } from '@/lib/report-query-params';
-import { filterReportDataBySearchKeyword } from '@/lib/report-search-filter';
 import { reportQueryKeys } from '@/lib/reportQueryKeys';
 import { cn } from '@/lib/utils';
 
@@ -53,28 +57,24 @@ export function LookAheadPage() {
   const canUsePublishedRange = hasPermission(
     PERMISSIONS.REPORTS.PUBLISHED_LOOK_AHEAD_RANGE
   );
+  const canExportLookAhead = hasPermission(
+    PERMISSIONS.REPORTS.LOOK_AHEAD_EXPORT
+  );
   const headerVisible = useAutoHideHeader();
   const liveSyncConnectionAlert = useLiveSyncConnectionAlert();
   const stickyChromeRef = useRef<HTMLDivElement>(null);
   const [stickyChromeHeightPx, setStickyChromeHeightPx] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
 
-  const [preferences, setPreferences] = useState<LookAheadPagePreferences>(() =>
-    loadLookAheadPagePreferences()
-  );
+  const { preferences, setPreferences } = useLookAheadPagePreferences({
+    canExec,
+    canUsePublishedRange,
+  });
 
-  useEffect(() => {
-    setPreferences((prev) => {
-      const next = sanitizeLookAheadPagePreferences(prev, {
-        canExec,
-        canUsePublishedRange,
-      });
-      return next === prev ? prev : next;
-    });
-  }, [canExec, canUsePublishedRange]);
-
-  useEffect(() => {
-    saveLookAheadPagePreferences(preferences);
-  }, [preferences]);
+  const savedFilters = useLookAheadSavedFilters({
+    canViewDeleted: false,
+    setPreferences,
+  });
 
   useLayoutEffect(() => {
     const el = stickyChromeRef.current;
@@ -115,15 +115,19 @@ export function LookAheadPage() {
     };
   }, [activityStatusesForFilter]);
 
-  const reportFetchParams = useMemo(
-    () =>
-      activityFilterStateToQueryParams(
-        { filterState: preferences.filterState },
-        statusArchiveIds,
-        false
-      ),
-    [preferences.filterState, statusArchiveIds]
-  );
+  const searchTrimmed = preferences.searchKeyword.trim();
+
+  const reportFetchParams = useMemo(() => {
+    const params = activityFilterStateToQueryParams(
+      { filterState: preferences.filterState },
+      statusArchiveIds,
+      false
+    );
+    if (searchTrimmed) {
+      params.search = searchTrimmed;
+    }
+    return params;
+  }, [preferences.filterState, statusArchiveIds, searchTrimmed]);
 
   const reportFetchParamsKey = useMemo(
     () => stableSerializeReportQueryParams(reportFetchParams),
@@ -140,13 +144,14 @@ export function LookAheadPage() {
   } = useQuery({
     queryKey: reportQueryKeys.data(activeReport, reportFetchParamsKey),
     queryFn: () => fetchReportData(activeReport, reportFetchParams),
-    placeholderData: (previousData) => previousData,
+    placeholderData: (previousData, previousQuery) => {
+      if (!previousQuery) return undefined;
+      if (previousQuery.queryKey[1] !== activeReport) return undefined;
+      return previousData;
+    },
   });
 
-  const displayData = useMemo(
-    () => filterReportDataBySearchKeyword(data, preferences.searchKeyword),
-    [data, preferences.searchKeyword]
-  );
+  const displayData = data;
 
   const { isFresh, isWrongReport, isPreviewLoading } = useReportDataFreshness({
     activeReport,
@@ -157,15 +162,19 @@ export function LookAheadPage() {
   });
 
   const setPartialPreferences = useCallback(
-    (partial: Partial<LookAheadPagePreferences>) => {
-      setPreferences((prev) => ({ ...prev, ...partial }));
+    (partial: Parameters<typeof setPreferences>[0]) => {
+      if (typeof partial === 'function') {
+        setPreferences(partial);
+        return;
+      }
+      setPreferences(partial);
     },
-    []
+    [setPreferences]
   );
 
   const handleDateRangeChange = useCallback(
     (
-      dateRange: LookAheadPagePreferences['filterState']['dateRange'],
+      dateRange: (typeof preferences)['filterState']['dateRange'],
       activePreset: LookAheadCuratedPresetId | null
     ) => {
       setPreferences((prev) => ({
@@ -177,7 +186,7 @@ export function LookAheadPage() {
         },
       }));
     },
-    []
+    [setPreferences]
   );
 
   const handlePresetApplied = useCallback(
@@ -193,7 +202,57 @@ export function LookAheadPage() {
 
   const handleResetCuratedFilters = useCallback(() => {
     setPreferences((prev) => clearLookAheadCuratedFilters(prev));
-  }, []);
+  }, [setPreferences]);
+
+  const handleExecToggle = useCallback(
+    (checked: boolean) => {
+      setPartialPreferences({ execMode: checked });
+      analytics.trackLookAheadCuratedEvent({
+        event: 'exec_toggle',
+        report_name: activeReport,
+      });
+    },
+    [activeReport, setPartialPreferences]
+  );
+
+  const runExport = useCallback(async () => {
+    if (!displayData) return;
+    const startedAt = performance.now();
+    const rows = countReportActivities(displayData);
+    analytics.trackReportExportStarted({
+      report_name: activeReport,
+      export_type: 'pdf',
+      rows_count: rows,
+      active_filter_count: 0,
+      search_present: searchTrimmed.length > 0,
+    });
+    setIsExporting(true);
+    try {
+      await handleReportExport({
+        reportType: activeReport,
+        format: 'pdf',
+        data: displayData,
+        queryParams: reportFetchParams,
+      });
+      analytics.trackReportExportCompleted({
+        report_name: activeReport,
+        export_type: 'pdf',
+        status: 'success',
+        duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
+      });
+    } catch (err) {
+      analytics.trackReportExportCompleted({
+        report_name: activeReport,
+        export_type: 'pdf',
+        status: 'failure',
+        duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
+        error_category: err instanceof Error ? err.name : 'unknown',
+      });
+      showErrorToast(err, 'Failed to export PDF. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [activeReport, displayData, reportFetchParams, searchTrimmed]);
 
   if (error) {
     return (
@@ -207,6 +266,13 @@ export function LookAheadPage() {
     );
   }
 
+  const exportDisabled =
+    !displayData ||
+    !isFresh ||
+    isWrongReport ||
+    isExporting ||
+    isPreviewLoading;
+
   return (
     <div className="flex min-h-0 flex-col pb-12">
       <ActivityConnectionStatusAlert display={liveSyncConnectionAlert} />
@@ -216,7 +282,7 @@ export function LookAheadPage() {
         className={cn(
           'bg-background border-border sticky top-0 z-30 overflow-hidden border-b transition-[max-height] duration-200 ease-in-out motion-reduce:transition-none',
           headerVisible
-            ? 'max-h-[48rem] pb-3'
+            ? 'max-h-[48rem] pb-1'
             : 'max-h-0 border-transparent pb-0'
         )}
       >
@@ -231,17 +297,20 @@ export function LookAheadPage() {
             />
           }
           action={
-            dataUpdatedAt ? (
-              <span className="text-muted-foreground text-xs">
-                Refreshed at{' '}
-                {new Date(dataUpdatedAt).toLocaleTimeString(undefined, {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </span>
+            canExportLookAhead ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={exportDisabled}
+                onClick={() => void runExport()}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                {isExporting ? 'Exporting…' : 'Export PDF'}
+              </Button>
             ) : undefined
           }
-          className="mb-2"
+          className="mb-3"
         />
 
         <LookAheadCuratedFilters
@@ -258,30 +327,56 @@ export function LookAheadPage() {
             setPartialPreferences({ filterState })
           }
           onResetCuratedFilters={handleResetCuratedFilters}
+          savedFilters={savedFilters.savedFiltersHook}
+          onApplySavedFilter={savedFilters.handleApplySavedFilter}
+          activeSavedFilterId={savedFilters.activeSavedFilter?.id ?? null}
+          parseSavedFilterForDraft={savedFilters.parseSavedFilterForDraft}
+          appliedSavedFilterName={savedFilters.activeSavedFilter?.name ?? null}
           trailingContent={
-            <div className="flex flex-col items-end gap-2">
-              {canExec ? (
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id="look-ahead-exec-detail"
-                    checked={preferences.execMode}
-                    onCheckedChange={(checked) =>
-                      setPartialPreferences({ execMode: checked })
-                    }
-                    aria-label="Exec detail view"
-                  />
-                  <Label htmlFor="look-ahead-exec-detail" className="text-sm">
-                    Exec detail
-                  </Label>
-                </div>
-              ) : null}
-              {LOOK_AHEAD_PRINT_WIDTH_TOGGLE_VISIBLE ? (
-                <ReportPrintWidthToggle
-                  mode={previewSheetWidthMode}
-                  onModeChange={setPreviewSheetWidthMode}
-                />
-              ) : null}
-            </div>
+            LOOK_AHEAD_PRINT_WIDTH_TOGGLE_VISIBLE ? (
+              <ReportPrintWidthToggle
+                mode={previewSheetWidthMode}
+                onModeChange={setPreviewSheetWidthMode}
+              />
+            ) : null
+          }
+          summaryTrailing={
+            dataUpdatedAt || canExec ? (
+              <>
+                {dataUpdatedAt ? (
+                  <span className="text-muted-foreground text-xs">
+                    Refreshed at{' '}
+                    {new Date(dataUpdatedAt).toLocaleTimeString(undefined, {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                ) : null}
+                {canExec ? (
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="look-ahead-exec-detail"
+                      checked={preferences.execMode}
+                      onCheckedChange={handleExecToggle}
+                      aria-label="Exec view"
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Label
+                          htmlFor="look-ahead-exec-detail"
+                          className="text-sm"
+                        >
+                          Exec view
+                        </Label>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        Exec view shows full summary details
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                ) : null}
+              </>
+            ) : undefined
           }
         />
       </div>

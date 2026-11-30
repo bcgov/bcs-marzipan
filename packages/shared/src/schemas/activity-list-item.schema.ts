@@ -101,6 +101,11 @@ export const activityListItemSchema = z.object({
   flags: activityComputedFieldsSchema.shape.flags,
   /** Present on GET /activities list when another user (or self) holds the edit lock. */
   editLock: activityListEditLockSchema.nullable().optional(),
+  /**
+   * Report payloads only: whether the viewer may open the activity detail page
+   * (team visibility + `activities.view`).
+   */
+  canOpenActivity: z.boolean().optional(),
 });
 
 export type ActivityListItem = z.infer<typeof activityListItemSchema>;
