@@ -41,10 +41,7 @@ export function buildActivityTableFilterSummaryDetails(options: {
 
   if (
     options.statusArchiveIds != null &&
-    isImplicitCompletedWidenActive(
-      options.filterState,
-      options.statusArchiveIds
-    )
+    isImplicitCompletedWidenActive(options.filterState)
   ) {
     filterDetailLines.push({
       label: 'Completed',
