@@ -162,7 +162,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain('data-report-template="LOOK_AHEAD"');
-    expect(html).toContain('corpcal-print-flag-chip-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).toContain('Investment of $500M');
     expect(html).not.toContain('Minister announces housing investment');
@@ -292,7 +292,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain('data-report-template="EXEC_LOOK_AHEAD"');
-    expect(html).toContain('corpcal-print-flag-chip-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).toContain(
       '<strong>Minister announces housing investment</strong>'
@@ -345,7 +345,7 @@ describe('renderPrintReportFragmentHtml', () => {
     );
 
     expect(html).toContain('data-report-template="THIRTY_SIXTY_NINETY"');
-    expect(html).toContain('corpcal-print-flag-chip-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).not.toContain('>ISSUE</span>');
     expect(html).not.toContain('>CONFIDENTIAL</span>');
@@ -927,7 +927,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain(
-      'corpcal-print-flag-chip-confidential">Confidential</span>'
+      'corpcal-activity-flag-chip-confidential">Confidential</span>'
     );
     expect(html).toContain('Hold for GCPE.');
     expect(html).not.toContain('Sensitive cabinet briefing details.');
@@ -957,7 +957,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain(
-      'corpcal-print-flag-chip-confidential">Confidential</span>'
+      'corpcal-activity-flag-chip-confidential">Confidential</span>'
     );
     expect(html).toContain('Full summary text for executive readers.');
     expect(html).not.toContain('Hold for GCPE.');

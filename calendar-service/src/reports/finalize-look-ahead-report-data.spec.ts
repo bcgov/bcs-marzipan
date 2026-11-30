@@ -15,11 +15,22 @@ const BASE_ACTIVITY = {
   executiveSummary: 'E',
 } as ActivityListItem;
 
+const MINIMAL_LOOK_AHEAD_REPORT: ReportDataResponse['report'] = {
+  id: 1,
+  name: 'look-ahead',
+  displayName: 'Look Ahead',
+  sortOrder: 1,
+  isActive: true,
+  visibility: 'global',
+  config: null,
+  description: null,
+};
+
 function minimalReport(activities: ActivityListItem[]): ReportDataResponse {
   return {
-    reportName: 'look-ahead',
-    sections: [{ key: 'events', title: 'Events', activities }],
-  } as ReportDataResponse;
+    report: MINIMAL_LOOK_AHEAD_REPORT,
+    sections: [{ id: 'events', name: 'Events', order: 1, activities }],
+  };
 }
 
 describe('finalizeLookAheadFamilyReportData', () => {

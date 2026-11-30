@@ -405,33 +405,7 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   margin-bottom: 2px;
   line-height: 1.35;
 }
-/* Narrow inline chips (Confidential / Issue / FYI) in narrative or flag row */
-.corpcal-print-flag-chip {
-  display: inline;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding: 0 0.3em;
-  margin-right: 0.35em;
-  border-radius: 3px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-transform: uppercase;
-  vertical-align: baseline;
-  letter-spacing: 0.02em;
-}
-.corpcal-print-flag-chip-confidential {
-  background: var(--corpcal-print-flag-confidential-bg);
-  color: var(--corpcal-print-flag-confidential-fg);
-}
-.corpcal-print-flag-chip-issue {
-  background: var(--corpcal-print-flag-issue-bg);
-  color: var(--corpcal-print-flag-issue-fg);
-}
-.corpcal-print-flag-chip-fyi {
-  background: var(--corpcal-print-flag-fyi-bg);
-  color: var(--corpcal-print-flag-fyi-fg);
-}
+/* Flag chip visuals: corpcal-activity-flag-chip in corpcal-tokens.css (embedded above). */
 /* Shad-style badge: rounded-full, body em, font-semibold, border/padding */
 .corpcal-print-pill {
   display: inline-flex;
