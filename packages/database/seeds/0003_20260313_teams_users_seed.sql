@@ -84,21 +84,29 @@ UPDATE teams SET role_id = 5 WHERE id = 2;
 UPDATE teams SET role_id = 3 WHERE id IN (1, 3, 4, 5, 6, 7);
 UPDATE teams SET role_id = 1 WHERE id IN (33, 34, 36);
 
+-- Editors 2–12: each ministry comms team (8–27) has at least one eligible comms contact (activities.edit).
 INSERT INTO user_teams (user_id, team_id, role, is_active) VALUES
   (1, 16, 'member', true),
   (2, 8, 'member', true),
+  (2, 9, 'member', true),
   (2, 18, 'member', true),
   (3, 11, 'member', true),
   (3, 20, 'member', true),
   (4, 12, 'member', true),
   (5, 13, 'member', true),
+  (6, 10, 'member', true),
   (6, 14, 'member', true),
   (7, 15, 'member', true),
+  (8, 16, 'member', true),
   (8, 17, 'member', true),
   (9, 19, 'member', true),
+  (9, 23, 'member', true),
   (10, 21, 'member', true),
+  (10, 27, 'member', true),
   (11, 22, 'member', true),
+  (11, 26, 'member', true),
   (12, 24, 'member', true),
+  (12, 25, 'member', true),
   (13, 1, 'member', true),
   (13, 7, 'member', true),
   (14, 3, 'member', true),
