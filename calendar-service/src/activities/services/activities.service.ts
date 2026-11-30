@@ -9,7 +9,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, inArray, isNull, ne, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import {
   activities,
@@ -3084,8 +3084,9 @@ export class ActivitiesService {
 
       const updateConditions = [eq(activities.id, id)];
       if (concurrencyToken) {
+        // JSON round-trips lastUpdatedDateTime at millisecond precision; DB may store sub-ms (e.g. seed now()).
         updateConditions.push(
-          eq(activities.lastUpdatedDateTime, concurrencyToken)
+          sql`date_trunc('milliseconds', ${activities.lastUpdatedDateTime}) = date_trunc('milliseconds', ${ifUnmodifiedSince}::timestamptz)`
         );
       }
 
