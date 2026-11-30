@@ -196,10 +196,10 @@ describe('hint and summary helpers', () => {
 
   it('isImplicitCompletedWidenActive without status filter', () => {
     expect(
-      isImplicitCompletedWidenActive(
-        { ...DEFAULT_ACTIVITY_FILTER_STATE, dateRange: pastRange },
-        statusArchive
-      )
+      isImplicitCompletedWidenActive({
+        ...DEFAULT_ACTIVITY_FILTER_STATE,
+        dateRange: pastRange,
+      })
     ).toBe(true);
     expect(
       isNonTerminalStatusFilterOnly(
