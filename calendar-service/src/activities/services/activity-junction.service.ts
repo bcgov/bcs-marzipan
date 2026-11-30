@@ -3,15 +3,27 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import {
   activityCommsContacts,
-  activityReportSettings,
+  activityEventPlanners,
+  activityOrganizations,
   activityRepresentatives,
   governmentRepresentatives,
-  reports,
   venueAddresses,
 } from '@corpcal/database/schema';
-import type { VenueAddress } from '@corpcal/shared/schemas';
+import type { VenueAddress, VenueAddressBase } from '@corpcal/shared/schemas';
 
 import { DatabaseService } from '../../database/database.service';
+
+/** Maps API venue fields to DB column values (null for unset). */
+function venueAddressToRowFields(venueAddress: VenueAddressBase) {
+  return {
+    venueName: venueAddress.venueName ?? null,
+    addressLine1: venueAddress.addressLine1 ?? null,
+    addressLine2: venueAddress.addressLine2 ?? null,
+    city: venueAddress.city ?? null,
+    provinceOrState: venueAddress.provinceOrState ?? null,
+    country: venueAddress.country ?? null,
+  };
+}
 
 /**
  * Service for managing activity junction table relationships
@@ -137,6 +149,173 @@ export class ActivityJunctionService {
           toInsert.map((id) => ({
             activityId,
             ...idMapper(id),
+            isActive: true,
+            timestamp: now,
+          }))
+        );
+      }
+    }
+  }
+
+  /**
+   * Insert event planners into activityEventPlanners table
+   * Backend prefers eventPlannerId when present, else eventPlannerName (one-off). isLead marks the lead planner.
+   */
+  async insertEventPlanners(
+    tx: Parameters<
+      Parameters<typeof this.databaseService.db.transaction>[0]
+    >[0],
+    activityId: number,
+    eventPlanners:
+      | Array<{
+          eventPlannerId?: number;
+          eventPlannerName?: string;
+          isLead?: boolean;
+        }>
+      | undefined,
+    now: Date
+  ): Promise<void> {
+    if (
+      !eventPlanners ||
+      !Array.isArray(eventPlanners) ||
+      eventPlanners.length === 0
+    ) {
+      return;
+    }
+    const valid = eventPlanners.filter(
+      (p) =>
+        (typeof p.eventPlannerId === 'number' && p.eventPlannerId > 0) ||
+        (typeof p.eventPlannerName === 'string' &&
+          p.eventPlannerName.trim().length > 0)
+    );
+    if (valid.length === 0) return;
+    await tx.insert(activityEventPlanners).values(
+      valid.map((p) => ({
+        activityId,
+        eventPlannerId: p.eventPlannerId ?? null,
+        eventPlannerName: p.eventPlannerName?.trim() ?? null,
+        isLead: p.isLead ?? false,
+        isActive: true,
+        timestamp: now,
+      }))
+    );
+  }
+
+  /**
+   * Update event planners: replaces all existing with the new set (soft-delete old, insert new).
+   */
+  async updateEventPlanners(
+    tx: Parameters<
+      Parameters<typeof this.databaseService.db.transaction>[0]
+    >[0],
+    activityId: number,
+    eventPlanners:
+      | Array<{
+          eventPlannerId?: number;
+          eventPlannerName?: string;
+          isLead?: boolean;
+        }>
+      | undefined,
+    now: Date
+  ): Promise<void> {
+    await tx
+      .update(activityEventPlanners)
+      .set({ isActive: false })
+      .where(eq(activityEventPlanners.activityId, activityId));
+    if (eventPlanners && eventPlanners.length > 0) {
+      const valid = eventPlanners.filter(
+        (p) =>
+          (typeof p.eventPlannerId === 'number' && p.eventPlannerId > 0) ||
+          (typeof p.eventPlannerName === 'string' &&
+            p.eventPlannerName.trim().length > 0)
+      );
+      if (valid.length > 0) {
+        await tx.insert(activityEventPlanners).values(
+          valid.map((p) => ({
+            activityId,
+            eventPlannerId: p.eventPlannerId ?? null,
+            eventPlannerName: p.eventPlannerName?.trim() ?? null,
+            isLead: p.isLead ?? false,
+            isActive: true,
+            timestamp: now,
+          }))
+        );
+      }
+    }
+  }
+
+  async insertOrganizations(
+    tx: Parameters<
+      Parameters<typeof this.databaseService.db.transaction>[0]
+    >[0],
+    activityId: number,
+    organizations:
+      | Array<{
+          organizationId?: number;
+          organizationName?: string;
+          isLead?: boolean;
+        }>
+      | undefined,
+    now: Date
+  ): Promise<void> {
+    if (
+      !organizations ||
+      !Array.isArray(organizations) ||
+      organizations.length === 0
+    ) {
+      return;
+    }
+    const valid = organizations.filter(
+      (o) =>
+        (typeof o.organizationId === 'number' && o.organizationId > 0) ||
+        (typeof o.organizationName === 'string' &&
+          o.organizationName.trim().length > 0)
+    );
+    if (valid.length === 0) return;
+    await tx.insert(activityOrganizations).values(
+      valid.map((o) => ({
+        activityId,
+        organizationId: o.organizationId ?? null,
+        organizationName: o.organizationName?.trim() ?? null,
+        isLead: o.isLead ?? false,
+        isActive: true,
+        timestamp: now,
+      }))
+    );
+  }
+
+  async updateOrganizations(
+    tx: Parameters<
+      Parameters<typeof this.databaseService.db.transaction>[0]
+    >[0],
+    activityId: number,
+    organizations:
+      | Array<{
+          organizationId?: number;
+          organizationName?: string;
+          isLead?: boolean;
+        }>
+      | undefined,
+    now: Date
+  ): Promise<void> {
+    await tx
+      .update(activityOrganizations)
+      .set({ isActive: false })
+      .where(eq(activityOrganizations.activityId, activityId));
+    if (organizations && organizations.length > 0) {
+      const valid = organizations.filter(
+        (o) =>
+          (typeof o.organizationId === 'number' && o.organizationId > 0) ||
+          (typeof o.organizationName === 'string' &&
+            o.organizationName.trim().length > 0)
+      );
+      if (valid.length > 0) {
+        await tx.insert(activityOrganizations).values(
+          valid.map((o) => ({
+            activityId,
+            organizationId: o.organizationId ?? null,
+            organizationName: o.organizationName?.trim() ?? null,
+            isLead: o.isLead ?? false,
             isActive: true,
             timestamp: now,
           }))
@@ -329,11 +508,7 @@ export class ActivityJunctionService {
 
     await tx.insert(venueAddresses).values({
       activityId,
-      venueName: venueAddress.venueName,
-      street: venueAddress.street,
-      city: venueAddress.city,
-      provinceOrState: venueAddress.provinceOrState,
-      country: venueAddress.country,
+      ...venueAddressToRowFields(venueAddress),
     });
   }
 
@@ -375,107 +550,14 @@ export class ActivityJunctionService {
       // Update existing address
       await tx
         .update(venueAddresses)
-        .set({
-          venueName: venueAddress.venueName,
-          street: venueAddress.street,
-          city: venueAddress.city,
-          provinceOrState: venueAddress.provinceOrState,
-          country: venueAddress.country,
-        })
+        .set(venueAddressToRowFields(venueAddress))
         .where(eq(venueAddresses.activityId, activityId));
     } else {
       // Insert new address
       await tx.insert(venueAddresses).values({
         activityId,
-        venueName: venueAddress.venueName,
-        street: venueAddress.street,
-        city: venueAddress.city,
-        provinceOrState: venueAddress.provinceOrState,
-        country: venueAddress.country,
+        ...venueAddressToRowFields(venueAddress),
       });
-    }
-  }
-
-  /**
-   * Create default report settings for a new activity
-   * Creates rows for all active reports with omitted=false
-   * @param tx - Database transaction
-   * @param activityId - ID of the newly created activity
-   */
-  async createDefaultReportSettings(
-    tx: Parameters<
-      Parameters<typeof this.databaseService.db.transaction>[0]
-    >[0],
-    activityId: number
-  ): Promise<void> {
-    // Get all active reports
-    const activeReports = await tx
-      .select({
-        id: reports.id,
-      })
-      .from(reports)
-      .where(eq(reports.isActive, true));
-
-    if (activeReports.length === 0) {
-      return;
-    }
-
-    // Insert default rows for all active reports (omitted=false by default)
-    await tx.insert(activityReportSettings).values(
-      activeReports.map((report) => ({
-        activityId,
-        reportId: report.id,
-        omitted: false,
-      }))
-    );
-  }
-
-  /**
-   * Update report settings for an activity
-   * Updates omitted flags for specified activity-report combinations
-   * @param tx - Database transaction
-   * @param activityId - ID of the activity
-   * @param reportSettings - Map of reportId to omitted boolean value
-   */
-  async updateActivityReportSettings(
-    tx: Parameters<
-      Parameters<typeof this.databaseService.db.transaction>[0]
-    >[0],
-    activityId: number,
-    reportSettings: Map<number, boolean>
-  ): Promise<void> {
-    for (const [reportId, omitted] of reportSettings.entries()) {
-      // Check if row exists
-      const [existing] = await tx
-        .select()
-        .from(activityReportSettings)
-        .where(
-          and(
-            eq(activityReportSettings.activityId, activityId),
-            eq(activityReportSettings.reportId, reportId)
-          )
-        )
-        .limit(1);
-
-      if (existing) {
-        // Update existing row
-        await tx
-          .update(activityReportSettings)
-          .set({ omitted })
-          .where(
-            and(
-              eq(activityReportSettings.activityId, activityId),
-              eq(activityReportSettings.reportId, reportId)
-            )
-          );
-      } else {
-        // Insert new row
-        await tx.insert(activityReportSettings).values({
-          activityId,
-          reportId,
-          omitted,
-        });
-      }
     }
   }
 

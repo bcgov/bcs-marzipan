@@ -1,23 +1,28 @@
-import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { Route, Routes } from 'react-router-dom';
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { PERMISSIONS } from '@corpcal/shared';
+import type { LoginModalSettings } from '@corpcal/shared/api/types';
+import {
+  GlobalErrorBoundary,
+  Layout,
+  LoginModal,
+  ProtectedRoute,
+} from '@/components/layout';
 
-import { GlobalErrorBoundary } from './components/GlobalErrorBoundary';
-import { Layout } from './components/Layout';
-import { ProtectedRoute } from './components/ProtectedRoute';
+import { fetchActiveLoginModal } from './api/loginModalApi';
 import { Toaster } from './components/ui/sonner';
 import { AuthProvider } from './contexts/AuthContext';
+import { useAuth } from './hooks/useAuth';
 import { lazyWithRetry } from './lib/lazy-with-retry';
 
 import './styles/App.css';
 
 // Route-based code splitting: each page is loaded only when its route is visited.
 // lazyWithRetry adds a single retry on chunk-load failure (stale deploys).
-const CalendarEntriesList = lazyWithRetry(() =>
-  import('./pages/CalendarEntriesList').then((m) => ({
-    default: m.CalendarEntriesList,
+const ActivityListPage = lazyWithRetry(() =>
+  import('./pages/ActivityListPage').then((m) => ({
+    default: m.ActivityListPage,
   }))
 );
 const Dashboard = lazyWithRetry(() =>
@@ -28,20 +33,33 @@ const CreateActivityForm = lazyWithRetry(() =>
     default: m.CreateActivityForm,
   }))
 );
-const DraftsPage = lazyWithRetry(() =>
-  import('./pages/Drafts').then((m) => ({ default: m.DraftsPage }))
+const ActivityLayout = lazyWithRetry(() =>
+  import('./pages/ActivityLayout').then((m) => ({
+    default: m.ActivityLayout,
+  }))
 );
-const EditActivityForm = lazyWithRetry(() =>
-  import('./pages/EditActivityForm').then((m) => ({
-    default: m.EditActivityForm,
+const LegacyActivityLayout = lazyWithRetry(() =>
+  import('./pages/LegacyActivityLayout').then((m) => ({
+    default: m.LegacyActivityLayout,
   }))
 );
 const Login = lazyWithRetry(() =>
   import('./pages/Login').then((m) => ({ default: m.Login }))
 );
-const LookAheadReport = lazyWithRetry(() =>
-  import('./pages/LookAheadReport').then((m) => ({
-    default: m.LookAheadReport,
+
+const LookAheadPage = lazyWithRetry(() =>
+  import('./pages/LookAheadPage').then((m) => ({
+    default: m.LookAheadPage,
+  }))
+);
+const GlobalHistory = lazyWithRetry(() =>
+  import('./pages/GlobalHistory').then((m) => ({
+    default: m.GlobalHistory,
+  }))
+);
+const NotificationsPage = lazyWithRetry(() =>
+  import('./pages/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
   }))
 );
 const NotFound = lazyWithRetry(() =>
@@ -50,11 +68,52 @@ const NotFound = lazyWithRetry(() =>
 const Settings = lazyWithRetry(() =>
   import('./pages/Settings').then((m) => ({ default: m.Settings }))
 );
+const Users = lazyWithRetry(() =>
+  import('./pages/UserManagement').then((m) => ({ default: m.Users }))
+);
+const TeamDetails = lazyWithRetry(() =>
+  import('./pages/TeamDetails').then((m) => ({ default: m.TeamDetails }))
+);
+const UserDetailPage = lazyWithRetry(() =>
+  import('./pages/UserDetailPage').then((m) => ({ default: m.default }))
+);
+
+function LoginModalContainer() {
+  const { isAuthenticated, isLoading, pendingLoginModal, dismissLoginModal } =
+    useAuth();
+  const [modal, setModal] = useState<LoginModalSettings | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !pendingLoginModal) return;
+    fetchActiveLoginModal()
+      .then((data) => {
+        if (data) {
+          setModal(data);
+          setOpen(true);
+        } else {
+          dismissLoginModal();
+        }
+      })
+      .catch(() => {
+        dismissLoginModal();
+      });
+  }, [isLoading, isAuthenticated, pendingLoginModal, dismissLoginModal]);
+
+  const handleDismiss = () => {
+    setOpen(false);
+    dismissLoginModal();
+  };
+
+  if (!modal) return null;
+  return <LoginModal modal={modal} open={open} onDismiss={handleDismiss} />;
+}
 
 function App() {
   return (
-    <AuthProvider>
-      <FluentProvider theme={webLightTheme}>
+    <div data-testid="app-shell">
+      <AuthProvider>
+        <LoginModalContainer />
         <GlobalErrorBoundary>
           <Toaster position="top-right" />
           <Suspense
@@ -77,9 +136,8 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route index element={<CalendarEntriesList />} />
+                <Route index element={<ActivityListPage />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                <Route path="drafts" element={<DraftsPage />} />
                 <Route
                   path="create-activity"
                   element={
@@ -91,12 +149,22 @@ function App() {
                   }
                 />
                 <Route
-                  path="activities/:id/edit"
+                  path="activity/:id"
                   element={
                     <ProtectedRoute
-                      requiredPermission={PERMISSIONS.ACTIVITIES.EDIT}
+                      requiredPermission={PERMISSIONS.ACTIVITIES.VIEW}
                     >
-                      <EditActivityForm />
+                      <ActivityLayout />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="legacy-activities/:id"
+                  element={
+                    <ProtectedRoute
+                      requiredPermission={PERMISSIONS.ACTIVITIES.VIEW}
+                    >
+                      <LegacyActivityLayout />
                     </ProtectedRoute>
                   }
                 />
@@ -111,15 +179,51 @@ function App() {
                   }
                 />
                 <Route
-                  path="reports/look-ahead"
+                  path="users"
                   element={
-                    <ProtectedRoute
-                      requiredPermission={PERMISSIONS.REPORTS.VIEW}
-                    >
-                      <LookAheadReport />
+                    <ProtectedRoute requiredPermission={PERMISSIONS.USERS.VIEW}>
+                      <Users />
                     </ProtectedRoute>
                   }
                 />
+                <Route
+                  path="teams/:id"
+                  element={
+                    <ProtectedRoute requiredPermission={PERMISSIONS.USERS.VIEW}>
+                      <TeamDetails />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="users/:id"
+                  element={
+                    <ProtectedRoute requiredPermission={PERMISSIONS.USERS.VIEW}>
+                      <UserDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="look-ahead"
+                  element={
+                    <ProtectedRoute
+                      requiredPermission={PERMISSIONS.LOOK_AHEAD.VIEW}
+                    >
+                      <LookAheadPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="notifications"
+                  element={
+                    <ProtectedRoute
+                      requiredPermission={PERMISSIONS.NOTIFICATIONS.VIEW}
+                    >
+                      <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="global-history" element={<GlobalHistory />} />
               </Route>
 
               {/* Catch-all: unknown paths (authed -> return home, unauthed -> return to login) */}
@@ -127,8 +231,8 @@ function App() {
             </Routes>
           </Suspense>
         </GlobalErrorBoundary>
-      </FluentProvider>
-    </AuthProvider>
+      </AuthProvider>
+    </div>
   );
 }
 

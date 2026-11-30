@@ -1,74 +1,80 @@
 import { BadRequestException } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import { describe, expect, it } from 'vitest';
 
-import { DatabaseService } from '../../database/database.service';
+import {
+  buildActivityDisplayId,
+  normalizeTeamAbbreviationForActivityDisplayId,
+} from '@corpcal/shared';
+
 import { ActivityUtilsService } from './activity-utils.service';
 
 describe('ActivityUtilsService', () => {
-  let service: ActivityUtilsService;
-  let mockWhere: ReturnType<typeof vi.fn>;
+  const service = new ActivityUtilsService({} as never);
 
-  beforeEach(async () => {
-    mockWhere = vi.fn().mockResolvedValue([{ id: 1 }]);
-    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
-    const mockSelect = vi.fn().mockReturnValue({ from: mockFrom });
-    const mockDb = { select: mockSelect };
-    const mockDatabaseService = { db: mockDb };
-
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        ActivityUtilsService,
-        { provide: DatabaseService, useValue: mockDatabaseService },
-      ],
-    }).compile();
-
-    service = module.get(ActivityUtilsService);
+  describe('getDisplayIdPrefixFromTeamAbbreviation', () => {
+    it('normalizes values like seed MR', () => {
+      expect(service.getDisplayIdPrefixFromTeamAbbreviation('  mr  ')).toBe(
+        'MR'
+      );
+    });
+    it('uses fallback when abbreviation is empty after normalizing', () => {
+      expect(service.getDisplayIdPrefixFromTeamAbbreviation('   ')).toBe(
+        normalizeTeamAbbreviationForActivityDisplayId('   ')
+      );
+    });
+    it('uses fallback for null or undefined', () => {
+      expect(service.getDisplayIdPrefixFromTeamAbbreviation(null)).toBe(
+        normalizeTeamAbbreviationForActivityDisplayId(null)
+      );
+      expect(service.getDisplayIdPrefixFromTeamAbbreviation(undefined)).toBe(
+        normalizeTeamAbbreviationForActivityDisplayId(undefined)
+      );
+    });
   });
 
-  describe('generateDisplayId', () => {
-    it('formats ("AG", 123) as "AG-000123"', () => {
-      expect(service.generateDisplayId('AG', 123)).toBe('AG-000123');
+  describe('computeDisplayIdFromLeadContext', () => {
+    it('uses lead team abbreviation for the prefix', () => {
+      expect(
+        service.computeDisplayIdFromLeadContext({
+          activityId: 123,
+          teamAbbreviation: 'MR',
+        })
+      ).toBe('MR-000123');
     });
 
-    it('formats ("hlth", 456789) as "HLTH-456789"', () => {
-      expect(service.generateDisplayId('hlth', 456789)).toBe('HLTH-456789');
+    it('normalizes team abbreviation (spaces, case)', () => {
+      expect(
+        service.computeDisplayIdFromLeadContext({
+          activityId: 7,
+          teamAbbreviation: 'my team',
+        })
+      ).toBe('MYTEAM-000007');
     });
 
-    it('trims abbreviation', () => {
-      expect(service.generateDisplayId('  AG  ', 123)).toBe('AG-000123');
+    it('uses team abbreviation fallback when team abbreviation is empty', () => {
+      expect(
+        service.computeDisplayIdFromLeadContext({
+          activityId: 1,
+          teamAbbreviation: '   ',
+        })
+      ).toBe(
+        buildActivityDisplayId(
+          normalizeTeamAbbreviationForActivityDisplayId('   '),
+          1
+        )
+      );
     });
   });
 
   describe('validateCategoryIds', () => {
     it('does not throw for empty array', async () => {
       await expect(service.validateCategoryIds([])).resolves.toBeUndefined();
-      expect(mockWhere).not.toHaveBeenCalled();
     });
 
-    it('does not throw when all IDs exist', async () => {
-      mockWhere.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
-      await expect(
-        service.validateCategoryIds([1, 2, 3])
-      ).resolves.toBeUndefined();
-    });
-
-    it('throws BadRequestException with missing IDs listed when some are missing', async () => {
-      mockWhere.mockResolvedValue([{ id: 1 }]);
-      await expect(service.validateCategoryIds([1, 2, 3])).rejects.toThrow(
+    it('throws when more than one category id is provided', async () => {
+      await expect(service.validateCategoryIds([1, 2])).rejects.toThrow(
         BadRequestException
       );
-      try {
-        await service.validateCategoryIds([1, 2, 3]);
-      } catch (e: unknown) {
-        const res = (e as { getResponse: () => unknown }).getResponse();
-        const msg =
-          typeof res === 'object' && res !== null && 'message' in res
-            ? String((res as { message: unknown }).message)
-            : String(res);
-        expect(msg).toContain('2');
-        expect(msg).toContain('3');
-        expect(msg).toMatch(/do not exist or are not active/);
-      }
     });
   });
 });

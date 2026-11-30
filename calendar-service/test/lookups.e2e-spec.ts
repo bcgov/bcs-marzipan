@@ -41,11 +41,19 @@ describe('LookupsController (e2e)', () => {
         });
     });
 
-    it('should have cache-control headers', () => {
+    it('should set Cache-Control: private on the normal (scoped) request', () => {
       return createAuthRequest(app, accessToken)
         .get('/lookups/categories')
         .expect(200)
-        .expect('Cache-Control', /public/);
+        .expect('Cache-Control', /private, max-age=300/);
+    });
+
+    it('should set Cache-Control: no-store when includeAll=true (admin user)', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/categories')
+        .query({ includeAll: 'true' })
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
     });
   });
 
@@ -87,7 +95,7 @@ describe('LookupsController (e2e)', () => {
     it('should filter organizations by organizationId', () => {
       return createAuthRequest(app, accessToken)
         .get('/lookups/organizations')
-        .query({ organizationId: 'test-org-id' })
+        .query({ organizationId: 1 })
         .expect(200)
         .expect((res) => {
           expect(res.body).toHaveProperty('success', true);
@@ -122,16 +130,29 @@ describe('LookupsController (e2e)', () => {
     });
   });
 
-  describe('/lookups/pitch-statuses (GET)', () => {
-    it('should return all pitch statuses', () => {
+  describe('/lookups/venue-presets (GET)', () => {
+    it('should return venue presets array', () => {
       return createAuthRequest(app, accessToken)
-        .get('/lookups/pitch-statuses')
+        .get('/lookups/venue-presets')
         .expect(200)
         .expect((res) => {
           expect(res.body).toHaveProperty('success', true);
           expect(res.body).toHaveProperty('data');
           expect(Array.isArray(res.body.data)).toBe(true);
+          if (res.body.data.length > 0) {
+            expect(res.body.data[0]).toHaveProperty('id');
+            expect(res.body.data[0]).toHaveProperty('venueName');
+            expect(res.body.data[0]).toHaveProperty('isPinned');
+            expect(res.body.data[0]).toHaveProperty('pinnedSortOrder');
+          }
         });
+    });
+
+    it('should set a revalidation-first Cache-Control header', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/venue-presets')
+        .expect(200)
+        .expect('Cache-Control', /no-store|no-cache/);
     });
   });
 
@@ -142,7 +163,7 @@ describe('LookupsController (e2e)', () => {
         '/lookups/organizations',
         '/lookups/users',
         '/lookups/activity-statuses',
-        '/lookups/pitch-statuses',
+        '/lookups/translation-required-statuses',
       ];
 
       for (const endpoint of endpoints) {
@@ -162,6 +183,61 @@ describe('LookupsController (e2e)', () => {
           });
         }
       }
+    });
+  });
+
+  describe('/lookups/tags (GET)', () => {
+    it('should return tags visible to the current user', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/tags')
+        .expect(200)
+        .expect((res) => {
+          expect(res.body).toHaveProperty('success', true);
+          expect(res.body).toHaveProperty('data');
+          expect(Array.isArray(res.body.data)).toBe(true);
+
+          if (res.body.data.length > 0) {
+            const tag = res.body.data[0];
+            expect(tag).toHaveProperty('id');
+            expect(tag).toHaveProperty('label');
+          }
+        });
+    });
+
+    it('should set Cache-Control: private on the normal (scoped) request', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/tags')
+        .expect(200)
+        .expect('Cache-Control', /private/);
+    });
+
+    it('should NOT set Cache-Control: public on the scoped request', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .get('/lookups/tags')
+        .expect(200);
+
+      expect(res.headers['cache-control']).not.toMatch(/public/);
+    });
+
+    it('should set Cache-Control: no-store when includeAll=true (admin user)', () => {
+      // The default e2e user (thomas.garcia) has the Admin role which includes
+      // lookups.manage, so the server honours includeAll=true.
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/tags')
+        .query({ includeAll: 'true' })
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
+    });
+
+    it('should return all tags (including team-scoped) when includeAll=true', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/lookups/tags')
+        .query({ includeAll: 'true' })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body).toHaveProperty('success', true);
+          expect(Array.isArray(res.body.data)).toBe(true);
+        });
     });
   });
 });

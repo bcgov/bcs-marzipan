@@ -31,16 +31,19 @@
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "clean": "rm -rf dist",
     "db:generate": "node scripts/drizzle-migration-helper.js",
+    "db:add-extensions": "node scripts/ensure-postgresql-extensions-first.js",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:cov": "vitest run --coverage"
+    "test:cov": "vitest run --coverage",
+    "erd:build": "npx @liam-hq/cli erd build --format drizzle --input \"src/schema/*.ts\"",
+    "erd:serve": "npx serve dist/"
   },
   "dependencies": {
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.2",
     "postgres": "^3.4.3"
   },
   "devDependencies": {

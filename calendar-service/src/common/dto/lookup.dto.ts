@@ -2,6 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 
 import {
   activityStatusResponseSchema,
+  activityTeamSharingResponseSchema,
   categoryResponseSchema,
   cityResponseSchema,
   commsMaterialsResponseSchema,
@@ -11,23 +12,37 @@ import {
   createCityRequestSchema,
   createCommsMaterialRequestSchema,
   createGovernmentRepresentativeRequestSchema,
+  createMinistryGroupRequestSchema,
   createMinistryRequestSchema,
+  createReleaseTypeRequestSchema,
   createResponseWrapperSchema,
   createTagRequestSchema,
   createThemeRequestSchema,
+  createTranslationLanguageRequestSchema,
+  createVenuePresetRequestSchema,
   governmentRepresentativeResponseSchema,
   lookupItemSchema,
+  ministryGroupResponseSchema,
   ministryResponseSchema,
+  releaseTypeResponseSchema,
+  reorderLookupRequestSchema,
   tagResponseSchema,
   themeResponseSchema,
+  translationLanguageResponseSchema,
   updateActivityStatusRequestSchema,
   updateCategoryRequestSchema,
   updateCityRequestSchema,
   updateCommsMaterialRequestSchema,
   updateGovernmentRepresentativeRequestSchema,
+  updateLookupSortModeRequestSchema,
+  updateMinistryGroupRequestSchema,
   updateMinistryRequestSchema,
+  updateReleaseTypeRequestSchema,
   updateTagRequestSchema,
   updateThemeRequestSchema,
+  updateTranslationLanguageRequestSchema,
+  updateVenuePresetRequestSchema,
+  venuePresetItemSchema,
 } from '@corpcal/shared/schemas';
 
 /**
@@ -115,6 +130,17 @@ export class CreateCityDto extends createZodDto(createCityRequestSchema) {}
 export class UpdateCityDto extends createZodDto(updateCityRequestSchema) {}
 
 /**
+ * DTO for reordering lookup items (ids in new display order)
+ */
+export class ReorderLookupDto extends createZodDto(
+  reorderLookupRequestSchema
+) {}
+
+export class UpdateLookupSortModeDto extends createZodDto(
+  updateLookupSortModeRequestSchema
+) {}
+
+/**
  * DTO for city response
  */
 export class CityResponseDto extends createZodDto(cityResponseSchema) {}
@@ -157,6 +183,31 @@ export class MinistryResponseWrapperDto extends createZodDto(
 ) {}
 
 // ============================================
+// Ministry group DTOs
+// ============================================
+
+export class CreateMinistryGroupDto extends createZodDto(
+  createMinistryGroupRequestSchema
+) {}
+
+export class UpdateMinistryGroupDto extends createZodDto(
+  updateMinistryGroupRequestSchema
+) {}
+
+export class MinistryGroupResponseDto extends createZodDto(
+  ministryGroupResponseSchema
+) {}
+
+export class MinistryGroupResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(ministryGroupResponseSchema)
+) {}
+
+/** Wrapped list: `{ success: true, data: MinistryGroupResponse[] }` */
+export class MinistryGroupArrayResponseWrapperDto extends createZodDto(
+  createArrayResponseWrapperSchema(ministryGroupResponseSchema)
+) {}
+
+// ============================================
 // Comms Material DTOs
 // ============================================
 
@@ -186,6 +237,54 @@ export class CommsMaterialResponseDto extends createZodDto(
  */
 export class CommsMaterialResponseWrapperDto extends createZodDto(
   createResponseWrapperSchema(commsMaterialsResponseSchema)
+) {}
+
+// ============================================
+// Release Type DTOs
+// ============================================
+
+export class CreateReleaseTypeDto extends createZodDto(
+  createReleaseTypeRequestSchema
+) {}
+
+export class UpdateReleaseTypeDto extends createZodDto(
+  updateReleaseTypeRequestSchema
+) {}
+
+export class ReleaseTypeResponseDto extends createZodDto(
+  releaseTypeResponseSchema
+) {}
+
+// ============================================
+// Translation Language DTOs
+// ============================================
+
+/**
+ * DTO for creating a new translation language
+ */
+export class CreateTranslationLanguageDto extends createZodDto(
+  createTranslationLanguageRequestSchema
+) {}
+
+/**
+ * DTO for updating a translation language
+ */
+export class UpdateTranslationLanguageDto extends createZodDto(
+  updateTranslationLanguageRequestSchema
+) {}
+
+/**
+ * DTO for translation language response
+ */
+export class TranslationLanguageResponseDto extends createZodDto(
+  translationLanguageResponseSchema
+) {}
+
+/**
+ * DTO for wrapped translation language response
+ */
+export class TranslationLanguageResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(translationLanguageResponseSchema)
 ) {}
 
 // ============================================
@@ -276,4 +375,28 @@ export class ActivityStatusResponseDto extends createZodDto(
  */
 export class ActivityStatusResponseWrapperDto extends createZodDto(
   createResponseWrapperSchema(activityStatusResponseSchema)
+) {}
+
+// ============================================
+// Venue Preset DTOs
+// ============================================
+
+export class CreateVenuePresetDto extends createZodDto(
+  createVenuePresetRequestSchema
+) {}
+
+export class UpdateVenuePresetDto extends createZodDto(
+  updateVenuePresetRequestSchema
+) {}
+
+export class VenuePresetResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(venuePresetItemSchema)
+) {}
+
+export class VenuePresetArrayResponseWrapperDto extends createZodDto(
+  createArrayResponseWrapperSchema(venuePresetItemSchema)
+) {}
+
+export class ActivityTeamSharingResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(activityTeamSharingResponseSchema)
 ) {}

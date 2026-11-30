@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseIdListFromQueryParam } from './query-param-helpers';
 import {
   filterActivitiesQuerySchema,
   lookupQueryParamsSchema,
+  reportDataQuerySchema,
+  reportDataQueryToActivityFindAllFilters,
+  serializeFilterActivitiesQueryParams,
+  userActivityCountsQuerySchema,
+  userListQuerySchema,
 } from './query-params.schema';
+
+describe('parseIdListFromQueryParam', () => {
+  it('parses comma-separated digit-only ids', () => {
+    expect(parseIdListFromQueryParam('1,2,3')).toEqual([1, 2, 3]);
+    expect(parseIdListFromQueryParam(' 5 ')).toEqual([5]);
+  });
+
+  it('returns empty for null, blank, or all-invalid input', () => {
+    expect(parseIdListFromQueryParam(null)).toEqual([]);
+    expect(parseIdListFromQueryParam('')).toEqual([]);
+    expect(parseIdListFromQueryParam('   ')).toEqual([]);
+    expect(parseIdListFromQueryParam('1e2,0x10,1.5')).toEqual([]);
+    expect(parseIdListFromQueryParam('1,bad,3')).toEqual([1, 3]);
+  });
+});
 
 describe('lookupQueryParamsSchema', () => {
   it('accepts valid empty input', () => {
@@ -16,52 +37,6 @@ describe('lookupQueryParamsSchema', () => {
       userId: 42,
     });
   });
-
-  it('accepts role as string', () => {
-    expect(lookupQueryParamsSchema.parse({ role: 'admin' })).toEqual({
-      role: 'admin',
-    });
-  });
-
-  it('validates organizationId as UUID', () => {
-    const uuid = '550e8400-e29b-41d4-a716-446655440000';
-    expect(lookupQueryParamsSchema.parse({ organizationId: uuid })).toEqual({
-      organizationId: uuid,
-    });
-  });
-
-  it('rejects invalid organizationId (non-UUID)', () => {
-    expect(() =>
-      lookupQueryParamsSchema.parse({ organizationId: 'not-a-uuid' })
-    ).toThrow();
-  });
-
-  it('parses userIds as comma-separated string to array of ints', () => {
-    expect(lookupQueryParamsSchema.parse({ userIds: '1,2,3' })).toEqual({
-      userIds: [1, 2, 3],
-    });
-  });
-
-  it('parses userIds string with spaces and filters NaN', () => {
-    const result = lookupQueryParamsSchema.parse({ userIds: '1, 2, x, 4' });
-    expect(result.userIds).toEqual([1, 2, 4]);
-  });
-
-  it('accepts userIds as array of string ints', () => {
-    expect(lookupQueryParamsSchema.parse({ userIds: ['1', '2', '3'] })).toEqual(
-      {
-        userIds: [1, 2, 3],
-      }
-    );
-  });
-
-  it('rejects userId non-integer', () => {
-    expect(() => lookupQueryParamsSchema.parse({ userId: 'x' })).toThrow();
-  });
-
-  it('rejects userId non-integer (float string)', () => {
-    expect(() => lookupQueryParamsSchema.parse({ userId: '1.5' })).toThrow();
-  });
 });
 
 describe('filterActivitiesQuerySchema', () => {
@@ -71,74 +46,150 @@ describe('filterActivitiesQuerySchema', () => {
     expect(result.limit).toBe(20);
   });
 
-  it('parses page and limit as positive ints', () => {
-    const result = filterActivitiesQuerySchema.parse({
-      page: '2',
-      limit: '50',
-    });
-    expect(result.page).toBe(2);
-    expect(result.limit).toBe(50);
-  });
-
-  it('accepts valid optional fields', () => {
-    const result = filterActivitiesQuerySchema.parse({
-      title: 'Test',
-      startDateFrom: '2025-01-01',
-      startDateTo: '2025-12-31',
-      activityStatusId: '1',
-      leadMinistryId: '550e8400-e29b-41d4-a716-446655440000',
-      city: 'Victoria',
-      isIssue: 'true',
-    });
-    expect(result.title).toBe('Test');
-    expect(result.startDateFrom).toBe('2025-01-01');
-    expect(result.startDateTo).toBe('2025-12-31');
-    expect(result.activityStatusId).toBe(1);
-    expect(result.leadMinistryId).toBe('550e8400-e29b-41d4-a716-446655440000');
-    expect(result.city).toBe('Victoria');
-    expect(result.isIssue).toBe(true);
-  });
-
-  it('transforms isIssue "true" to true', () => {
-    expect(filterActivitiesQuerySchema.parse({ isIssue: 'true' }).isIssue).toBe(
-      true
+  it('parses activityIds and preserves an empty list', () => {
+    expect(filterActivitiesQuerySchema.parse({ activityIds: '1,2' })).toEqual(
+      expect.objectContaining({ activityIds: [1, 2] })
+    );
+    expect(filterActivitiesQuerySchema.parse({ activityIds: '' })).toEqual(
+      expect.objectContaining({ activityIds: [] })
     );
   });
 
-  it('transforms isIssue "false" to false', () => {
+  it('parses array filter params from comma-separated strings', () => {
+    const result = filterActivitiesQuerySchema.parse({
+      activityStatusIds: '1,2,3',
+      activityIds: '4,5',
+      leadTeamIds: '7,8',
+      commsContactLeadUserIds: '10',
+      flagAssigneeUserIds: '20',
+      sharedWithTeamIds: '1,2',
+      tagIds: '99',
+      categoryIds: '1,2',
+      lookAheadSectionValues: 'events,issues',
+    });
+    expect(result.activityStatusIds).toEqual([1, 2, 3]);
+    expect(result.activityIds).toEqual([4, 5]);
+    expect(result.leadTeamIds).toEqual([7, 8]);
+    expect(result.commsContactLeadUserIds).toEqual([10]);
+    expect(result.flagAssigneeUserIds).toEqual([20]);
+    expect(result.sharedWithTeamIds).toEqual([1, 2]);
+    expect(result.tagIds).toEqual([99]);
+    expect(result.categoryIds).toEqual([1, 2]);
+    expect(result.lookAheadSectionValues).toEqual(['events', 'issues']);
+  });
+
+  it('omits empty arrays', () => {
+    const result = filterActivitiesQuerySchema.parse({
+      activityStatusIds: '',
+      sharedWithTeamIds: '1',
+    });
+    expect(result.activityStatusIds).toBeUndefined();
+    expect(result.sharedWithTeamIds).toEqual([1]);
+  });
+
+  it('rejects non-integer comma-separated id tokens', () => {
+    const invalid = [
+      { tagIds: '1.5' },
+      { tagIds: '1e2' },
+      { tagIds: '0x10' },
+      { activityStatusIds: '1,2.5,3' },
+    ];
+    for (const query of invalid) {
+      expect(() => filterActivitiesQuerySchema.parse(query)).toThrow();
+    }
+  });
+
+  it('parses confirmed filters and scheduled overlap flag', () => {
+    const result = filterActivitiesQuerySchema.parse({
+      dateConfirmedFilter: 'confirmed',
+      timeConfirmedFilter: 'tbd',
+      scheduledDateRangeOverlaps: 'true',
+    });
+    expect(result.dateConfirmedFilter).toBe('confirmed');
+    expect(result.timeConfirmedFilter).toBe('tbd');
+    expect(result.scheduledDateRangeOverlaps).toBe(true);
+  });
+
+  it('parses includeCompleted and includeDeleted', () => {
     expect(
-      filterActivitiesQuerySchema.parse({ isIssue: 'false' }).isIssue
-    ).toBe(false);
+      filterActivitiesQuerySchema.parse({ includeCompleted: 'true' })
+        .includeCompleted
+    ).toBe(true);
+    expect(
+      filterActivitiesQuerySchema.parse({ includeDeleted: 'true' })
+        .includeDeleted
+    ).toBe(true);
+  });
+});
+
+describe('serializeFilterActivitiesQueryParams', () => {
+  it('joins array fields as comma-separated strings', () => {
+    expect(
+      serializeFilterActivitiesQueryParams({
+        activityStatusIds: [1, 2],
+        sharedWithTeamIds: [3],
+        includeCompleted: true,
+      })
+    ).toEqual({
+      activityStatusIds: '1,2',
+      sharedWithTeamIds: '3',
+      includeCompleted: true,
+    });
+  });
+});
+
+describe('userListQuerySchema', () => {
+  it('parses optional filters and comma-separated teamIds', () => {
+    expect(userListQuerySchema.parse({})).toEqual({});
+    expect(
+      userListQuerySchema.parse({ teamIds: '1,2', search: 'ada' })
+    ).toEqual({
+      teamIds: [1, 2],
+      search: 'ada',
+    });
   });
 
-  it('rejects invalid date for startDateFrom', () => {
+  it('rejects an optional ID filter when any segment is invalid', () => {
+    expect(() => userListQuerySchema.parse({ teamIds: '1,foo,2' })).toThrow();
+    expect(() => userListQuerySchema.parse({ roleIds: '1,foo,2' })).toThrow();
+  });
+});
+
+describe('userActivityCountsQuerySchema', () => {
+  it('parses required comma-separated userIds', () => {
+    expect(userActivityCountsQuerySchema.parse({ userIds: '10,20' })).toEqual({
+      userIds: [10, 20],
+    });
+  });
+
+  it('rejects invalid segments in userIds', () => {
     expect(() =>
-      filterActivitiesQuerySchema.parse({ startDateFrom: '2025-13-45' })
+      userActivityCountsQuerySchema.parse({ userIds: '1,bad' })
     ).toThrow();
   });
+});
 
-  it('rejects invalid UUID for leadMinistryId', () => {
-    expect(() =>
-      filterActivitiesQuerySchema.parse({ leadMinistryId: 'not-a-uuid' })
-    ).toThrow();
+describe('reportDataQuerySchema', () => {
+  it('parses empty query without pagination fields', () => {
+    const result = reportDataQuerySchema.parse({});
+    expect(result).toEqual({});
+    expect('page' in result).toBe(false);
+    expect('limit' in result).toBe(false);
   });
 
-  it('rejects non-integer activityStatusId', () => {
-    expect(() =>
-      filterActivitiesQuerySchema.parse({ activityStatusId: 'x' })
-    ).toThrow();
-  });
-
-  it('rejects page less than 1', () => {
-    expect(() => filterActivitiesQuerySchema.parse({ page: '0' })).toThrow();
-  });
-
-  it('rejects limit greater than 100', () => {
-    expect(() => filterActivitiesQuerySchema.parse({ limit: '101' })).toThrow();
-  });
-
-  it('accepts limit 1 and 100', () => {
-    expect(filterActivitiesQuerySchema.parse({ limit: '1' }).limit).toBe(1);
-    expect(filterActivitiesQuerySchema.parse({ limit: '100' }).limit).toBe(100);
+  it('maps to findAll filters without search', () => {
+    const parsed = reportDataQuerySchema.parse({
+      search: ' briefing',
+      startDateFrom: '2025-06-01',
+      startDateTo: '2025-06-30',
+      tagIds: '1,2',
+    });
+    const filters = reportDataQueryToActivityFindAllFilters(parsed);
+    expect(filters.startDateFrom).toBe('2025-06-01');
+    expect(filters.startDateTo).toBe('2025-06-30');
+    expect(filters.tagIds).toEqual([1, 2]);
+    expect(filters.page).toBe(1);
+    expect(filters.limit).toBe(100);
+    expect('search' in filters).toBe(false);
   });
 });

@@ -12,6 +12,10 @@
       "require": "./dist/cjs/index.js",
       "default": "./dist/esm/index.js"
     },
+    "./styles/bcds-primitives.css": "./styles/bcds-primitives.css",
+    "./styles/bcsans-font-face.css": "./styles/bcsans-font-face.css",
+    "./styles/corpcal-tokens.css": "./styles/corpcal-tokens.css",
+    "./assets/logo/bc-logo.svg": "./assets/logo/bc-logo.svg",
     "./schemas": {
       "types": "./dist/esm/schemas/index.d.ts",
       "import": "./dist/esm/schemas/index.js",
@@ -23,6 +27,12 @@
       "import": "./dist/esm/utils/index.js",
       "require": "./dist/cjs/utils/index.js",
       "default": "./dist/esm/utils/index.js"
+    },
+    "./validation": {
+      "types": "./dist/esm/validation/index.d.ts",
+      "import": "./dist/esm/validation/index.js",
+      "require": "./dist/cjs/validation/index.js",
+      "default": "./dist/esm/validation/index.js"
     },
     "./api": {
       "types": "./dist/esm/api/index.d.ts",
@@ -48,6 +58,12 @@
       "require": "./dist/cjs/constants/constants.js",
       "default": "./dist/esm/constants/constants.js"
     },
+    "./datetime": {
+      "types": "./dist/esm/datetime/index.d.ts",
+      "import": "./dist/esm/datetime/index.js",
+      "require": "./dist/cjs/datetime/index.js",
+      "default": "./dist/esm/datetime/index.js"
+    },
     "./auth": {
       "types": "./dist/esm/auth/index.d.ts",
       "import": "./dist/esm/auth/index.js",
@@ -59,10 +75,60 @@
       "import": "./dist/esm/test-utils/index.js",
       "require": "./dist/cjs/test-utils/index.js",
       "default": "./dist/esm/test-utils/index.js"
+    },
+    "./reports/reportTypeConfig": {
+      "types": "./dist/esm/reports/reportTypeConfig.d.ts",
+      "import": "./dist/esm/reports/reportTypeConfig.js",
+      "require": "./dist/cjs/reports/reportTypeConfig.js",
+      "default": "./dist/esm/reports/reportTypeConfig.js"
+    },
+    "./reports/reportExportFormat": {
+      "types": "./dist/esm/reports/reportExportFormat.d.ts",
+      "import": "./dist/esm/reports/reportExportFormat.js",
+      "require": "./dist/cjs/reports/reportExportFormat.js",
+      "default": "./dist/esm/reports/reportExportFormat.js"
+    },
+    "./reports/reportPrintHtml": {
+      "types": "./dist/esm/reports/reportPrintHtml.d.ts",
+      "import": "./dist/esm/reports/reportPrintHtml.js",
+      "require": "./dist/cjs/reports/reportPrintHtml.js",
+      "default": "./dist/esm/reports/reportPrintHtml.js"
+    },
+    "./reports/print/react": {
+      "types": "./dist/esm/reports/print/react/index.d.ts",
+      "import": "./dist/esm/reports/print/react/index.js",
+      "require": "./dist/cjs/reports/print/react/index.js",
+      "default": "./dist/esm/reports/print/react/index.js"
+    },
+    "./reports/customReportFieldConfig": {
+      "types": "./dist/esm/reports/customReportFieldConfig.d.ts",
+      "import": "./dist/esm/reports/customReportFieldConfig.js",
+      "require": "./dist/cjs/reports/customReportFieldConfig.js",
+      "default": "./dist/esm/reports/customReportFieldConfig.js"
+    },
+    "./reports/look-ahead": {
+      "types": "./dist/esm/reports/look-ahead/index.d.ts",
+      "import": "./dist/esm/reports/look-ahead/index.js",
+      "require": "./dist/cjs/reports/look-ahead/index.js",
+      "default": "./dist/esm/reports/look-ahead/index.js"
+    },
+    "./reports/thirty-sixty-ninety": {
+      "types": "./dist/esm/reports/thirty-sixty-ninety/index.d.ts",
+      "import": "./dist/esm/reports/thirty-sixty-ninety/index.js",
+      "require": "./dist/cjs/reports/thirty-sixty-ninety/index.js",
+      "default": "./dist/esm/reports/thirty-sixty-ninety/index.js"
+    },
+    "./reports/reportDateRange": {
+      "types": "./dist/esm/reports/reportDateRange.d.ts",
+      "import": "./dist/esm/reports/reportDateRange.js",
+      "require": "./dist/cjs/reports/reportDateRange.js",
+      "default": "./dist/esm/reports/reportDateRange.js"
     }
   },
   "scripts": {
-    "build": "npm run build:esm && npm run build:cjs",
+    "build": "npm run build:tokens && npm run build:esm && npm run build:cjs",
+    "build:embed-logo": "node scripts/embed-bc-logo-print-data-url.mjs",
+    "build:tokens": "node scripts/build-corpcal-tokens.mjs",
     "build:esm": "tsc -p tsconfig.esm.json",
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "clean": "rm -rf dist",
@@ -75,11 +141,28 @@
   },
   "dependencies": {
     "@corpcal/database": "*",
-    "drizzle-orm": "^0.44.7",
-    "zod": "^4.1.12"
+    "@tiptap/core": "^3.22.3",
+    "@tiptap/extension-link": "^3.22.3",
+    "@tiptap/html": "^3.22.3",
+    "@tiptap/markdown": "^3.22.3",
+    "@tiptap/starter-kit": "^3.22.3",
+    "drizzle-orm": "^0.45.2",
+    "happy-dom": "^21.0.4",
+    "lucide-react": "^1.47.0",
+    "sanitize-html": "^2.17.4",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
+    "@types/react": "^19.2.3",
+    "@types/react-dom": "^19.2.3",
+    "@types/sanitize-html": "^2.16.1",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
     "typescript": "^5.3.3"
   }
 }

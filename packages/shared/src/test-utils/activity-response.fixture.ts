@@ -45,9 +45,7 @@ export function createMockActivityResponse(
     summary: 'Test summary',
     significance: 'Test significance',
 
-    // Lead organization
-    leadOrgId: null,
-    leadOrgName: null,
+    organizationDetails: [],
 
     // Scheduling
     isAllDay: false,
@@ -57,16 +55,15 @@ export function createMockActivityResponse(
     startTime: '10:00',
     endTime: '12:00',
     timeStatusId: 1,
+    venueStatusId: 1,
     schedulingNotes: null,
 
     // News Release
     newsReleaseOriginId: null,
-    newsReleaseId: null,
     newsReleaseDistributionId: null,
-
-    // Event lead/planner
-    eventPlannerLeadId: null,
-    eventPlannerLeadName: null,
+    releaseSchedulingMode: null,
+    releaseTimeOffsetMinutes: null,
+    releaseTime: null,
 
     // Look Ahead
     executiveSummary: null,
@@ -75,13 +72,12 @@ export function createMockActivityResponse(
 
     // Notes and additional fields
     notes: null,
-    pitchDate: null,
-    pitchRequired: null,
+    translationsRequiredStatusId: null,
     premierRequestedId: null,
     visibility: DEFAULT_VISIBILITY,
 
     // Ownership
-    leadMinistryId: '00000000-0000-4000-8000-000000000000',
+    leadTeamId: 1,
     activityStatusId: 1,
 
     // Audit fields (fixed timestamps for deterministic tests)
@@ -89,25 +85,37 @@ export function createMockActivityResponse(
     lastUpdatedBy: 1,
     createdDateTime: '2025-01-15T12:00:00.000Z',
     lastUpdatedDateTime: '2025-01-15T12:00:00.000Z',
+    publicLastUpdatedBy: 1,
+    publicLastUpdatedDateTime: '2025-01-15T12:00:00.000Z',
 
     // Computed fields (from joins/lookups)
     category: [],
+    categoryIds: [],
     tags: [],
     commsMaterials: [],
+    commsMaterialReleases: [],
     translationsRequired: [],
     representativesAttending: [],
     sharedWith: [],
+    sharedWithTeamIds: [],
     commsContacts: [],
     leadOrg: null,
-    eventLead: null,
+    eventPlannerDetails: [],
+    eventPlanners: [],
+    eventPlannerLeadIds: [],
     dateStatus: 'Set',
     timeStatus: 'Set',
+    venueStatus: 'Venue TBD',
     activityStatus: DEFAULT_ACTIVITY_STATUS,
     newsReleaseOrigin: null,
     newsReleaseDistribution: null,
     premierRequested: null,
+    translationsRequiredStatus: null,
+    leadMinistry: null,
+    leadMinistryAbbreviation: null,
+    leadTeamDisplayName: null,
     venueAddress: null,
-    reportSettings: [],
+    flags: [],
 
     // Apply overrides
     ...overrides,

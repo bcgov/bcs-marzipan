@@ -8,8 +8,8 @@ This document provides a comprehensive mapping between the legacy database schem
 
 ### Database Layer
 
-- **Serial IDs**: Most lookup tables use `serial` (integer) primary keys
-- **UUID IDs**: ministries, organizations, themes, sectors use UUID primary keys
+- **Serial IDs**: Most lookup tables use `serial` (integer) primary keys, including ministries, organizations, and themes (legacy: these used UUID).
+- **UUID IDs**: sectors and some integration FKs (e.g. news release) use UUID
 
 ### API Response Layer
 
@@ -28,6 +28,13 @@ When migrating legacy data:
 - GUID/UUID fields map to UUID columns
 - Legacy `RowGuid` field has been removed (unused in business logic)
 
+### Lookup Table Conventions
+
+Lookup tables use a consistent shape for type safety and generic UI components:
+
+- `**name`\*\* (notNull): Stable key or code (e.g. slug, abbreviation, internal identifier).
+- `**display_name**` (notNull): User-facing label for UI display.
+
 ## Table of Contents
 
 1. [Activity](#activity)
@@ -35,13 +42,15 @@ When migrating legacy data:
 3. [Categories](#categories)
 4. [Pods](#pods)
 5. [Reports](#reports)
-6. [ActivityReportSettings](#activityreportsettings)
-7. [Users](#users)
-8. [Roles](#roles)
-9. [Permissions](#permissions)
-10. [RolePermissions](#rolepermissions)
-11. [Sessions](#sessions)
-12. [UserTeams](#userteams)
+6. [Users](#users)
+7. [Roles](#roles)
+8. [Permissions](#permissions)
+9. [RolePermissions](#rolepermissions)
+10. [Sessions](#sessions)
+11. [UserTeams](#userteams)
+12. [Venue addresses](#venue-addresses)
+13. [Venue Presets](#venue-presets)
+14. [Ministries and government representatives](#ministries-and-government-representatives)
 
 ---
 
@@ -54,85 +63,84 @@ When migrating legacy data:
 
 ### Field Mappings
 
-| Legacy Field Name                   | Legacy Type         | New Field Name                                | New Type                   | New Constraints                                         | Mapping Notes                                                                                                                                      |
-| ----------------------------------- | ------------------- | --------------------------------------------- | -------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                | `int` (serial)      | `id`                                          | `serial`                   | `notNull`, primary key                                  | Direct mapping - Primary key                                                                                                                       |
-| `StartDateTime`                     | `datetime`          | `startDate` + `startTime`                     | `date` + `time`            | nullable                                                | Split into separate date and time fields                                                                                                           |
-| `EndDateTime`                       | `datetime`          | `endDate` + `endTime`                         | `date` + `time`            | nullable                                                | Split into separate date and time fields                                                                                                           |
-| `PotentialDates`                    | `nvarchar(70)`      | _Removed_                                     | -                          | -                                                       | Field removed in new schema (deprecated in legacy)                                                                                                 |
-| `Title`                             | `nvarchar(500)`     | `title`                                       | `varchar(255)`             | `notNull`                                               | Direct mapping, length reduced from 500 to 255, now required (not nullable)                                                                        |
-| `Details`                           | `nvarchar(700)`     | `summary`                                     | `text`                     | `notNull`                                               | Renamed from Details to Summary, type changed to text (unlimited length), now required (not nullable)                                              |
-| `Schedule`                          | `nvarchar(500)`     | `schedulingNotes`                             | `text`                     | nullable                                                | Renamed and type changed to text (500 char limit in comments)                                                                                      |
-| `Significance`                      | `nvarchar(500)`     | `significance`                                | `text`                     | `notNull`                                               | Type changed from varchar(500) to text, now required (not nullable)                                                                                |
-| `Strategy`                          | `nvarchar(500)`     | `strategy`                                    | `text`                     | nullable                                                | Type changed from varchar(500) to text                                                                                                             |
-| `Comments`                          | `nvarchar(4000)`    | `notes`                                       | `text`                     | nullable                                                | Renamed from Comments to notes, type changed to text (nullable)                                                                                    |
-| `HqComments`                        | `nvarchar(2000)`    | `executiveSummary`                            | `text`                     | nullable                                                | Renamed from HqComments to executiveSummary, type changed to text                                                                                  |
-| `LeadOrganization`                  | `nvarchar(100)`     | `leadOrgId` + `leadOrgName`                   | `uuid` + `varchar(255)`    | nullable (XOR constraint: exactly one must be provided) | Split into FK to Organizations table (leadOrgId) or free text (leadOrgName) - mutually exclusive (XOR)                                             |
-| `Translations`                      | `nvarchar(500)`     | _Moved to activityTranslationsRequired_       | -                          | -                                                       | Moved to junction table activityTranslationsRequired                                                                                               |
-| `StatusId`                          | `int`               | `activityStatusId`                            | `integer`                  | `notNull`, FK                                           | Renamed, now required (not nullable), FK to ActivityStatus (replaces generic Status)                                                               |
-| `HqStatusId`                        | `int`               | `lookAheadStatus`                             | `varchar(50)`              | nullable                                                | Changed from FK to Status to enum-like varchar: 'none', 'new', 'changed'                                                                           |
-| `HqSection`                         | `int`               | `lookAheadSection`                            | `varchar(50)`              | nullable                                                | Changed from integer to enum-like varchar: 'events', 'issues', 'news', 'awareness'                                                                 |
-| `IsConfidential`                    | `bit`               | `isConfidential`                              | `boolean`                  | `notNull`, `default(false)`                             | Returned to activities table - activity-level property that determines placeholder inclusion                                                       |
-| `NRDateTime`                        | `datetime`          | `newsReleaseDateTime`                         | `timestamp with time zone` | nullable                                                | Renamed from NRDateTime to newsReleaseDateTime                                                                                                     |
-| `NRDistributionId`                  | `int`               | `newsReleaseDistributionId`                   | `integer`                  | nullable, FK                                            | Direct mapping, FK to NRDistribution (nullable)                                                                                                    |
-| `PremierRequestedId`                | `int`               | `premierRequestedId`                          | `integer`                  | nullable, FK                                            | Direct mapping, FK to PremierRequested (nullable)                                                                                                  |
-| `ContactMinistryId`                 | `unique identifier` | `leadMinistryId`                              | `uuid`                     | `notNull`, FK                                           | Renamed from ContactMinistryId to leadMinistryId, now required (not nullable) - required for displayId generation                                  |
-| `GovernmentRepresentativeId`        | `int`               | _Moved to activityRepresentatives_            | -                          | -                                                       | Moved to junction table activityRepresentatives                                                                                                    |
-| `CommunicationContactId`            | `int`               | _Moved to activityCommsContacts_              | -                          | -                                                       | Moved to activityCommsContacts junction table with isLead flag. Lead contact has isLead=true.                                                      |
-| `EventPlannerId`                    | `int`               | `eventPlannerLeadId` + `eventPlannerLeadName` | `integer` + `varchar(255)` | nullable (XOR constraint: exactly one must be provided) | Split into FK to EventPlanner lookup table (eventPlannerLeadId) or free text (eventPlannerLeadName) - mutually exclusive (XOR)                     |
-| `VideographerId`                    | `int`               | _Removed_                                     | -                          | -                                                       | Field removed - no longer needed                                                                                                                   |
-| `Venue`                             | `nvarchar(150)`     | _Moved to venueAddresses table_               | -                          | -                                                       | Moved to separate venueAddresses table                                                                                                             |
-| `CityId`                            | `int`               | _Moved to venueAddresses table_               | -                          | -                                                       | Moved to separate venueAddresses table                                                                                                             |
-| `OtherCity`                         | `nvarchar(150)`     | _Moved to venueAddresses table_               | -                          | -                                                       | Moved to separate venueAddresses table                                                                                                             |
-| `IsActive`                          | `bit`               | _Removed_                                     | -                          | -                                                       | Removed - replaced with `activityStatusId` filtering. Use `activityStatusId` with 'deleted' status for soft delete functionality.                  |
-| `IsConfirmed`                       | `bit`               | `dateStatusId`                                | `integer`                  | `notNull`, FK                                           | Replaced with FK to DateStatus lookup table                                                                                                        |
-| `IsIssue`                           | `bit`               | `isIssue`                                     | `boolean`                  | `notNull`, `default(false)`                             | Direct mapping                                                                                                                                     |
-| `IsAllDay`                          | `bit`               | `isAllDay`                                    | `boolean`                  | `notNull`, `default(false)`                             | Direct mapping                                                                                                                                     |
-| `IsAtLegislature`                   | `bit`               | _Removed_                                     | -                          | -                                                       | Redundant with venue                                                                                                                               |
-| `IsCrossGovernment`                 | `bit`               | `visibility`                                  | `varchar(50)`              | `notNull`, `default('global')`                          | Changed from boolean to enum-like varchar: 'global' (maps to IsCrossGovernment=true) or 'team' (maps to IsCrossGovernment=false), default 'global' |
-| `IsMilestone`                       | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed in new schema (deprecated in legacy)                                                                                                 |
-| `IsTitleNeedsReview`                | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsDetailsNeedsReview`              | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsRepresentativeNeedsReview`       | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsCityNeedsReview`                 | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsStartDateNeedsReview`            | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsEndDateNeedsReview`              | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsCategoriesNeedsReview`           | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsCommMaterialsNeedsReview`        | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsActiveNeedsReview`               | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsSignificanceNeedsReview`         | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsStrategyNeedsReview`             | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsschedulingNotesNeedsReview`      | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsInternalNotesNeedsReview`        | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsLeadOrganizationNeedsReview`     | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsInitiativesNeedsReview`          | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsTagsNeedsReview`                 | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsOriginNeedsReview`               | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsDistributionNeedsReview`         | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsTranslationsRequiredNeedsReview` | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsPremierRequestedNeedsReview`     | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsVenueNeedsReview`                | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsEventPlannerNeedsReview`         | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `IsDigitalNeedsReview`              | `bit`               | _Removed_                                     | -                          | -                                                       | Field removed - change status will be tracked elsewhere                                                                                            |
-| `CreatedDateTime`                   | `datetime`          | `createdDateTime`                             | `timestamp with time zone` | `notNull`, `defaultNow()`                               | Direct mapping, now required (not nullable) with defaultNow()                                                                                      |
-| `CreatedBy`                         | `int`               | `createdBy`                                   | `integer`                  | `notNull`, FK                                           | Direct mapping, now required (not nullable)                                                                                                        |
-| `LastUpdatedDateTime`               | `datetime`          | `lastUpdatedDateTime`                         | `timestamp with time zone` | `notNull`, `defaultNow()`                               | Direct mapping, now required (not nullable) with defaultNow()                                                                                      |
-| `LastUpdatedBy`                     | `int`               | `lastUpdatedBy`                               | `integer`                  | `notNull`, FK                                           | Direct mapping, now required (not nullable)                                                                                                        |
-| `TimeStamp`                         | `timestamp`         | `rowVersion`                                  | `bigint`                   | `notNull`, `default(0)`                                 | Renamed from TimeStamp to rowVersion, type changed to bigint for optimistic concurrency control                                                    |
-| `RowGuid`                           | `unique identifier` | _Removed_                                     | -                          | -                                                       | Field removed - unused in business logic                                                                                                           |
+| Legacy Field Name | Legacy Type | New Field Name | New Type | New Constraints | Mapping Notes |
+| ----------------------------------- | ------------------- | --------------------------------------- | -------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id` | `int` (serial) | `id` | `serial` | `notNull`, primary key | Direct mapping - Primary key |
+| `StartDateTime` | `datetime` | `startDate` + `startTime` | `date` + `time` | nullable | Split into separate date and time fields |
+| `EndDateTime` | `datetime` | `endDate` + `endTime` | `date` + `time` | nullable | Split into separate date and time fields |
+| `PotentialDates` | `nvarchar(70)` | _Removed_ | - | - | Field removed in new schema (deprecated in legacy) |
+| `Title` | `nvarchar(500)` | `title` | `varchar(255)` | `notNull` | Direct mapping, length reduced from 500 to 255, now required (not nullable) |
+| `Details` | `nvarchar(700)` | `summary` | `text` | `notNull` | Renamed from Details to Summary, type changed to text (unlimited length), now required (not nullable) |
+| `Schedule` | `nvarchar(500)` | `schedulingNotes` | `text` | nullable | Renamed and type changed to text (500 char limit in comments) |
+| `Significance` | `nvarchar(500)` | `significance` | `text` | nullable | Type changed from varchar(500) to text; optional on create/update (API + Zod) |
+| `Strategy` | `nvarchar(500)` | _Removed_ | - | - | Field removed in activity form restructure (CORPCAL-318). |
+| `Comments` | `nvarchar(4000)` | `notes` | `text` | nullable | Activity notes (`notes`); field access governed by `activities.notes.view` / `activities.notes.edit`. |
+| `HqComments` | `nvarchar(2000)` | `executiveSummary` | `text` | nullable | Renamed from HqComments to executiveSummary, type changed to text |
+| `LeadOrganization` | `nvarchar(100)` | `leadOrgId` + `leadOrgName` | `integer` + `varchar(255)` | nullable (XOR constraint: exactly one must be provided) | Split into FK to Organizations table (leadOrgId) or free text (leadOrgName) - mutually exclusive (XOR) |
+| `Translations` | `nvarchar(500)` | _Moved to activityTranslationsRequired_ | - | - | Moved to junction table activityTranslationsRequired |
+| `StatusId` | `int` | `activityStatusId` | `integer` | `notNull`, FK | Renamed, now required (not nullable), FK to ActivityStatus (replaces generic Status) |
+| `HqStatusId` | `int` | `lookAheadStatus` | `varchar(50)` | nullable | Changed from FK to Status to enum-like varchar: 'none', 'new', 'changed' |
+| `HqSection` | `int` | `lookAheadSection` | `varchar(50)` | nullable | Changed from integer to enum-like varchar: 'events', 'issues', 'news', 'awareness' |
+| `IsConfidential` | `bit` | `isConfidential` | `boolean` | `notNull`, `default(false)` | Activity-level sensitivity flag (badges, team visibility); Look Ahead print may show placeholder copy when true — does not remove activities from report datasets |
+| `NRDateTime` | `datetime` | _Removed_ | - | - | Legacy absolute instant column dropped. Release timing uses `releaseSchedulingMode` (`relative` | `on_signal`), optional `releaseTimeOffsetMinutes` when `relative`, and server-derived `releaseTime` (`release_time` timestamptz) when mode is `relative` and date/time are confirmed; `on_signal` keeps offset and instant null. |
+| `NRDistributionId` | `int` | `newsReleaseDistributionId` | `integer` | nullable, FK | Direct mapping, FK to NRDistribution (nullable) |
+| `PremierRequestedId` | `int` | `premierRequestedId` | `integer` | nullable, FK | Direct mapping, FK to PremierRequested (nullable) |
+| `ContactMinistryId` | `unique identifier` | `leadMinistryId` | `integer` | `notNull`, FK | Renamed from ContactMinistryId to leadMinistryId, now required (not nullable) - required for displayId generation. Ministries now use serial PK. |
+| `GovernmentRepresentativeId` | `int` | _Moved to activityRepresentatives_ | - | - | Moved to junction table activityRepresentatives |
+| `CommunicationContactId` | `int` | _Moved to activityCommsContacts_ | - | - | Moved to activityCommsContacts junction table with isLead flag. Lead contact has isLead=true. |
+| `EventPlannerId` | `int` | _Moved to activity_event_planners_ | - | - | Moved to junction table activity_event_planners. Each row has optional eventPlannerId (FK to users; users with is_event_planner) or eventPlannerName (free text), and isLead. Multiple planners per activity; exactly one lead when non-empty. |
+| `VideographerId` | `int` | _Removed_ | - | - | Field removed - no longer needed |
+| `Venue` | `nvarchar(150)` | _Moved to venueAddresses table_ | - | - | Moved to separate venueAddresses table |
+| `CityId` | `int` | _Moved to venueAddresses table_ | - | - | Moved to separate venueAddresses table |
+| `OtherCity` | `nvarchar(150)` | _Moved to venueAddresses table_ | - | - | Moved to separate venueAddresses table |
+| `IsActive` | `bit` | _Removed_ | - | - | Removed - replaced with `activityStatusId` filtering. Use `activityStatusId` with 'deleted' status for soft delete functionality. |
+| `IsConfirmed` | `bit` | `dateStatusId` | `integer` | `notNull`, FK | Replaced with FK to DateStatus lookup table |
+| `IsIssue` | `bit` | `isIssue` | `boolean` | `notNull`, `default(false)` | Direct mapping |
+| `IsAllDay` | `bit` | `isAllDay` | `boolean` | `notNull`, `default(false)` | Direct mapping |
+| `IsAtLegislature` | `bit` | _Removed_ | - | - | Redundant with venue |
+| `IsCrossGovernment` | `bit` | `visibility` | `varchar(50)` | `notNull`, `default('global')` | Changed from boolean to enum-like varchar: 'global' (maps to IsCrossGovernment=true) or 'team' (maps to IsCrossGovernment=false), default 'global' |
+| `IsMilestone` | `bit` | _Removed_ | - | - | Field removed in new schema (deprecated in legacy) |
+| `IsTitleNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsDetailsNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsRepresentativeNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsCityNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsStartDateNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsEndDateNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsCategoriesNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsCommMaterialsNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsActiveNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsSignificanceNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsStrategyNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsschedulingNotesNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsInternalNotesNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsLeadOrganizationNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsInitiativesNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsTagsNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsOriginNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsDistributionNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsTranslationsRequiredNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsPremierRequestedNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsVenueNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsEventPlannerNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `IsDigitalNeedsReview` | `bit` | _Removed_ | - | - | Field removed - change status will be tracked elsewhere |
+| `CreatedDateTime` | `datetime` | `createdDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()` | Direct mapping, now required (not nullable) with defaultNow() |
+| `CreatedBy` | `int` | `createdBy` | `integer` | `notNull`, FK | Direct mapping, now required (not nullable) |
+| `LastUpdatedDateTime` | `datetime` | `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()` | Direct mapping, now required (not nullable) with defaultNow() |
+| `LastUpdatedBy` | `int` | `lastUpdatedBy` | `integer` | `notNull`, FK | Direct mapping, now required (not nullable) |
+| `TimeStamp` | `timestamp` | `rowVersion` | `bigint` | `notNull`, `default(0)` | Renamed from TimeStamp to rowVersion, type changed to bigint for optimistic concurrency control |
+| `RowGuid` | `unique identifier` | _Removed_ | - | - | Field removed - unused in business logic |
 
 ### New Fields (Not in Legacy Schema)
 
-| New Field Name        | Type          | New Constraints             | Description                                                                                      |
-| --------------------- | ------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `displayId`           | `varchar(50)` | `unique`                    | Computed field: {ministryAbbreviation}-{paddedLast6Digits} format (e.g., AG-000123, HLTH-456789) |
-| `dateStatusId`        | `integer`     | `notNull`, FK               | FK to DateStatus - replaces legacy IsConfirmed boolean                                           |
-| `timeStatusId`        | `integer`     | `notNull`, FK               | FK to TimeStatus - new field for time confirmation status                                        |
-| `newsReleaseOriginId` | `integer`     | nullable, FK                | FK to NewsReleaseOrigin lookup table                                                             |
-| `newsReleaseId`       | `uuid`        | nullable                    | Reference to news release                                                                        |
-| `pitchDate`           | `date`        | nullable                    | Date when activity was or will be pitched (nullable)                                             |
-| `pitchRequired`       | `boolean`     | nullable                    | Whether pitch is required for this activity (nullable - can override category default)           |
-| `isConfidential`      | `boolean`     | `notNull`, `default(false)` | Activity-level property - if true, activity shows as placeholder in reports (default: false)     |
+| New Field Name                 | Type          | New Constraints             | Description                                                                                                              |
+| ------------------------------ | ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `displayId`                    | `varchar(50)` | `unique`                    | Computed: ministry or team prefix + numeric segment (`buildActivityDisplayId` in shared); e.g. AG-000123, HLTH-123456789 |
+| `dateStatusId`                 | `integer`     | `notNull`, FK               | FK to DateStatus - replaces legacy IsConfirmed boolean                                                                   |
+| `timeStatusId`                 | `integer`     | `notNull`, FK               | FK to TimeStatus - new field for time confirmation status                                                                |
+| `newsReleaseOriginId`          | `integer`     | nullable, FK                | FK to NewsReleaseOrigin lookup table                                                                                     |
+| `newsReleaseId`                | `uuid`        | nullable                    | Reference to news release                                                                                                |
+| `translationsRequiredStatusId` | `integer`     | nullable, FK                | FK to translation_required_statuses (`tbd`, `required` implicit w/ languages, `no_translations`, or null when N/A)       |
+| `isConfidential`               | `boolean`     | `notNull`, `default(false)` | Activity-level sensitivity flag (badges, team visibility); does not remove activities from report datasets               |
 
 ### Moved to Separate Tables
 
@@ -146,76 +154,79 @@ When migrating legacy data:
 
 ### Junction Table Mappings
 
-| Legacy Junction Table            | New Junction Table             | Notes                                                                                                                                                           |
-| -------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ActivityCategories`             | `activityCategories`           | Direct mapping                                                                                                                                                  |
-| `ActivityThemes`                 | `activityThemes`               | Direct mapping                                                                                                                                                  |
-| `ActivityKeywords`               | `activityTags`                 | Renamed from activityKeywords (misaligned naming in legacy). Tags now use integer IDs (renamed from keywords table).                                            |
-| `ActivityTags`                   | `activitySubscriptions`        | Renamed from activityTags (misaligned naming in legacy). This table is for activity subscriptions to tags.                                                      |
-| `ActivitySharedWith`             | `activitySharedWithTeams`      | Renamed from ministries to teams - sharing grants access when visibility='team' and marks activities as important/highlighted                                   |
-| `ActivityCommunicationMaterials` | `activityCommsMaterials`       | Renamed                                                                                                                                                         |
-| `ActivityNROrigins`              | _Removed_                      | Replaced with direct FK `newsReleaseOriginId` on activities table (single optional reference)                                                                   |
-| `ActivitySectors`                | `activitySectors`              | Direct mapping                                                                                                                                                  |
-| `FavoriteActivity`               | `favoriteActivities`           | Renamed (pluralized)                                                                                                                                            |
-| -                                | `activityTranslationsRequired` | New - replaces legacy Translations field                                                                                                                        |
-| -                                | `activityRepresentatives`      | New - replaces legacy GovernmentRepresentativeId (allows multiple)                                                                                              |
-| -                                | `activityCommsContacts`        | New - all comms contacts with isLead flag. Replaces commsContactLeadId on activities table. Exactly one contact per activity must have isLead=true.             |
-| -                                | `activityReportSettings`       | New - replaces legacy IsConfidential and notForThirtySixtyNinety boolean flags. Uses `omitted` boolean to control whether activities are excluded from reports. |
-| -                                | `teamCategories`               | New - controls team access to categories (access control)                                                                                                       |
+| Legacy Junction Table            | New Junction Table             | Notes                                                                                                                                                                                                                                |
+| -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ActivityCategories`             | `activityCategories`           | Direct mapping. Create/update API (`categoryIds`) requires exactly one category when provided; service enforces on create.                                                                                                           |
+| `ActivityThemes`                 | `activityThemes`               | Direct mapping                                                                                                                                                                                                                       |
+| `ActivityKeywords`               | `activityTags`                 | Renamed from activityKeywords (misaligned naming in legacy). Tags now use integer IDs (renamed from keywords table).                                                                                                                 |
+| `ActivityTags`                   | `activitySubscriptions`        | Renamed from activityTags (misaligned naming in legacy). This table is for activity subscriptions to tags.                                                                                                                           |
+| `ActivitySharedWith`             | `activitySharedWithTeams`      | Renamed from ministries to teams - sharing grants access when visibility='team' and marks activities as important/highlighted                                                                                                        |
+| `ActivityCommunicationMaterials` | `activityCommsMaterials`       | Renamed                                                                                                                                                                                                                              |
+| `ActivityNROrigins`              | _Removed_                      | Replaced with direct FK `newsReleaseOriginId` on activities table (single optional reference)                                                                                                                                        |
+| `ActivitySectors`                | `activitySectors`              | Direct mapping                                                                                                                                                                                                                       |
+| `FavoriteActivity`               | `userActivityFavourites`       | Replaced legacy `favorite_activities` junction table                                                                                                                                                                                 |
+| -                                | `activityTranslationsRequired` | New - replaces legacy Translations field                                                                                                                                                                                             |
+| -                                | `activityEventPlanners`        | New - replaces single event planner on activities. Allows multiple planners per activity; each row has optional eventPlannerId (user id) or eventPlannerName (free text), and isLead (exactly one per activity when planners exist). |
+| -                                | `activityRepresentatives`      | New - replaces legacy GovernmentRepresentativeId (allows multiple)                                                                                                                                                                   |
+| -                                | `activityCommsContacts`        | New - all comms contacts with isLead flag. Replaces commsContactLeadId on activities table. Exactly one contact per activity must have isLead=true.                                                                                  |
+| -                                | `teamCategories`               | New - controls team access to categories (access control)                                                                                                                                                                            |
 
 ### Key Transformations
 
 1. **Date/Time Split**: `StartDateTime` and `EndDateTime` have been split into separate `startDate`/`startTime` and `endDate`/`endTime` fields, allowing for more flexible scheduling.
-
 2. **Status Fields**:
-   - `StatusId` → `activityStatusId` (now required, FK to ActivityStatus)
-   - `HqStatusId` → `lookAheadStatus` (changed from FK to enum-like varchar)
-   - `IsConfirmed` → `dateStatusId` (replaced boolean with FK to DateStatus)
-   - New: `timeStatusId` (FK to TimeStatus)
+
+- `StatusId` → `activityStatusId` (now required, FK to ActivityStatus)
+- `HqStatusId` → `lookAheadStatus` (changed from FK to enum-like varchar)
+- `IsConfirmed` → `dateStatusId` (replaced boolean with FK to DateStatus)
+- New: `timeStatusId` (FK to TimeStatus)
 
 3. **Organization Fields**:
-   - `LeadOrganization` → Split into `leadOrgId` (FK) or `leadOrgName` (free text) with XOR constraint
-   - News Release Origin: Handled through `ActivityNROrigins` junction table in legacy, now uses direct FK `newsReleaseOriginId` (integer FK to NewsReleaseOrigin lookup table) for a single optional reference per activity
+
+- `LeadOrganization` → Split into `leadOrgId` (FK) or `leadOrgName` (free text) with XOR constraint
+- News Release Origin: Handled through `ActivityNROrigins` junction table in legacy, now uses direct FK `newsReleaseOriginId` (integer FK to NewsReleaseOrigin lookup table) for a single optional reference per activity
 
 4. **Text Field Expansions**: Several varchar fields have been changed to `text` type for unlimited length:
-   - `Details` → `summary` (text, required)
-   - `Significance` → `significance` (text, required)
-   - `Schedule` → `schedulingNotes` (text)
-   - `Strategy` → `strategy` (text)
-   - `HqComments` → `executiveSummary` (text)
 
-5. **Venue Management**: Venue-related fields (`Venue`, `CityId`, `OtherCity`) have been moved to a separate `venueAddresses` table for better normalization.
+- `Details` → `summary` (text, required)
+- `Significance` → `significance` (text, nullable)
+- `Schedule` → `schedulingNotes` (text)
+- `Strategy` (removed from activities)
+- `HqComments` → `executiveSummary` (text)
 
+5. **Venue Management**: Venue-related fields (`Venue`, `CityId`, `OtherCity`) have been moved to a separate `venueAddresses` table for better normalization. Per-activity **venue status** (TBC/TBD/tentative/confirmed) is stored as nullable `venue_status_id` on `activities` (FK to `venue_statuses`); it is null when the activity has no venue or no status is set.
 6. **Audit Fields**:
-   - `TimeStamp` → `rowVersion` (bigint for optimistic concurrency control)
-   - `CreatedDateTime` and `LastUpdatedDateTime` are now required with default values
-   - `CreatedBy` and `LastUpdatedBy` are now required
-   - `RowGuid` field has been removed (unused in business logic)
+
+- `TimeStamp` → `rowVersion` (bigint for optimistic concurrency control)
+- `CreatedDateTime` and `LastUpdatedDateTime` are now required with default values
+- `CreatedBy` and `LastUpdatedBy` are now required
+- `RowGuid` field has been removed (unused in business logic)
 
 7. **Removed Fields**: Several legacy fields have been removed:
-   - `PotentialDates` (deprecated in legacy)
-   - `VideographerId` (removed - no longer needed)
-   - `IsAtLegislature` (redundant with venue)
-   - `IsConfidential` → `isConfidential` on activities table (returned to activities)
-   - `IsMilestone` (deprecated in legacy)
-   - `pitchStatusId` (removed - pitch workflow simplified)
-   - `pitchComments` (removed - pitch workflow simplified)
-   - `calendarVisibility` (removed)
-   - `venueStatusId` (removed)
-   - `eventLeadOrgId` and `eventLeadOrgName` (removed)
+
+- `PotentialDates` (deprecated in legacy)
+- `VideographerId` (removed - no longer needed)
+- `IsAtLegislature` (redundant with venue)
+- `IsConfidential` → `isConfidential` on activities table (returned to activities)
+- `IsMilestone` (deprecated in legacy)
+- `pitchStatusId`, `pitchDate`, and pitch lookup tables (removed - pitch workflow retired)
+- `newsReleaseDateTime` / `news_release_date_time` (removed - replaced by offset + derived `release_time`)
+- `calendarVisibility` (removed)
+- `eventLeadOrgId` and `eventLeadOrgName` (removed)
 
 8. **New Features**:
-   - `displayId`: Computed display identifier with ministry prefix
-   - `activityReportSettings`: Junction table for per-activity report settings. Uses `omitted` boolean to control whether activities are excluded from reports. Combined with `isConfidential` on activities to determine inclusion behavior.
-   - `reports`: Lookup table for report types (e.g., 'look-ahead', 'thirty-sixty-ninety'). Includes `visibility` (global/team) and `config` (JSONB) for configurable report structure.
-   - `isConfidential`: Activity-level boolean property that determines placeholder inclusion when combined with `omitted` flag.
-   - `activityCommsContacts`: Junction table for all comms contacts with isLead flag. Replaces commsContactLeadId on activities table. Exactly one contact per activity must have isLead=true.
-   - `leadMinistryId`: Renamed from contactMinistryId
-   - `pitchDate`: Date tracking for pitch workflow
-   - `notes`: General notes field (mapped from legacy Comments)
-   - `newsReleaseDistributionId`: News release distribution (mapped from legacy NRDistributionId)
-   - `premierRequestedId`: Premier request tracking (mapped from legacy PremierRequestedId)
-   - `visibility`: Activity visibility control - 'global' (visible to all teams) or 'team' (visible only to creator's team + special teams), default 'global' (mapped from legacy IsCrossGovernment)
+
+- `displayId`: Computed display identifier with ministry prefix
+- `reports`: Lookup table for report types (e.g., 'look-ahead', 'thirty-sixty-ninety'). Includes `visibility` (global/team) and `config` (JSONB) for configurable report structure.
+- `isConfidential`: Activity-level sensitivity flag (badges, team visibility); Look Ahead print may redact details when true.
+- `lookAheadSection` / `lookAheadStatus`: Look Ahead report grouping and change markers; Look Ahead reports require a non-null `lookAheadSection`.
+- `activityCommsContacts`: Junction table for all comms contacts with isLead flag. Replaces commsContactLeadId on activities table. Exactly one contact per activity must have isLead=true.
+- `leadMinistryId`: Renamed from contactMinistryId
+- `notes`: General notes field (mapped from legacy Comments)
+- `newsReleaseDistributionId`: News release distribution (mapped from legacy NRDistributionId)
+- `premierRequestedId`: Premier request tracking (mapped from legacy PremierRequestedId)
+- `visibility`: Activity visibility control - 'global' (visible to all teams) or 'team' (visible only to creator's team + special teams), default 'global' (mapped from legacy IsCrossGovernment)
+- `venue_presets`: Admin-defined named venues for the activity form; active rows appear in the combobox, pinned rows as badges (see [Venue Presets](#venue-presets))
 
 ### Visibility and Sharing
 
@@ -231,8 +242,7 @@ Activities use a two-layer visibility and sharing model. For detailed usage info
 
 The new schema includes several CHECK constraints to enforce mutual exclusivity (see "New Constraints" column in Field Mappings above for field-level constraints):
 
-- `lead_org_xor`: Exactly one of `leadOrgId` or `leadOrgName` must be provided (XOR constraint)
-- `event_planner_lead_xor`: Exactly one of `eventPlannerLeadId` or `eventPlannerLeadName` must be provided (XOR constraint)
+- `lead_org_at_most_one`: At most one of `leadOrgId` or `leadOrgName` (both null allowed). Event planners moved to `activity_event_planners` junction table (no constraint on activities).
 
 Field-level constraints are documented in the "New Constraints" column of the Field Mappings table above. Common constraint types include:
 
@@ -246,37 +256,102 @@ Field-level constraints are documented in the "New Constraints" column of the Fi
 
 ---
 
+## Venue addresses
+
+**Legacy Table Name:** _N/A (venue data was split from legacy `Activity` fields `Venue`, `CityId`, `OtherCity`; see [Activity](#activity) Field Mappings)_  
+**New Table Name:** `venue_addresses`
+
+**Description:** One-to-one with `activities`. Stores venue display name and structured address lines for event activities. API and app use camelCase (`venueName`, `addressLine1`, `addressLine2`, …); database columns use snake_case (`venue_name`, `address_line1`, `address_line2`, …).
+
+### Field Mappings
+
+| DB column (`snake_case`) | Type           | Nullable          | Description                                                                                        |
+| ------------------------ | -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `id`                     | `serial`       | PK                | Surrogate key                                                                                      |
+| `activity_id`            | `integer`      | `notNull`, unique | FK to `activities.id` (one row per activity)                                                       |
+| `venue_name`             | `varchar(255)` | yes               | Venue / building name shown to users                                                               |
+| `address_line1`          | `varchar(255)` | yes               | Primary address line (street; aligns with API `addressLine1`; renamed from legacy column `street`) |
+| `address_line2`          | `varchar(255)` | yes               | Secondary line (suite, floor, room; aligns with API `addressLine2`)                                |
+| `city`                   | `varchar(255)` | yes               | City                                                                                               |
+| `province_or_state`      | `varchar(255)` | yes               | Province or state                                                                                  |
+| `country`                | `varchar(255)` | yes               | Country                                                                                            |
+
+### Notes
+
+- **Activity form**: The venue name control uses the `venueName` label (DB `venue_name`). The nested object for the full `venue_addresses` row is `venueAddress` in API payloads; confirm/history labels that whole object as "Venue address". Users can select venue presets, enter a custom venue name, or choose "Venue TBD"; address lines are edited separately.
+- **Migrations**: `address_line2` was added in migration `0001_venue_address_line2`; `street` was renamed to `address_line1` in `0002_rename_street_to_address_line1` for naming parity with `address_line2`.
+
+---
+
+## Venue Presets
+
+**Legacy Table Name:** _N/A (New table, no legacy mapping)_  
+**New Table Name:** `venue_presets`
+
+**Description:** Admin-defined named venues for the activity form. All active presets appear in the Venue Name combobox; pinned presets are also shown as quick-select badges beneath the input. Managed via the admin UI; not migrated from legacy.
+
+### Field Mappings
+
+| New Field Name        | New Type                   | New Constraints             | Description                                                       |
+| --------------------- | -------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `id`                  | `serial`                   | `notNull`, primary key      | Primary key                                                       |
+| `venueName`           | `varchar(255)`             | `notNull`                   | Display name for the venue (e.g. "BC Legislature")                |
+| `addressLine1`        | `varchar(255)`             | nullable                    | Primary address line (DB: `address_line1`; renamed from `street`) |
+| `addressLine2`        | `varchar(255)`             | nullable                    | Secondary line (suite, floor, room; DB: `address_line2`)          |
+| `city`                | `varchar(255)`             | nullable                    | City                                                              |
+| `provinceOrState`     | `varchar(255)`             | nullable                    | Province or state                                                 |
+| `country`             | `varchar(255)`             | nullable                    | Country                                                           |
+| `sortOrder`           | `integer`                  | `notNull`, `default(0)`     | Display order in combobox (lower first)                           |
+| `isActive`            | `boolean`                  | `notNull`, `default(true)`  | Whether the preset is shown in the combobox                       |
+| `isPinned`            | `boolean`                  | `notNull`, `default(false)` | Whether the preset is shown as a quick-select badge               |
+| `pinnedSortOrder`     | `integer`                  | `notNull`, `default(0)`     | Badge display order among pinned presets (lower first)            |
+| `createdDateTime`     | `timestamp with time zone` | `notNull`, `defaultNow()`   | When the record was created                                       |
+| `createdBy`           | `integer`                  | `notNull`, FK               | FK to users - user who created the record                         |
+| `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()`   | When the record was last updated                                  |
+| `lastUpdatedBy`       | `integer`                  | `notNull`, FK               | FK to users - user who last updated the record                    |
+
+### Notes
+
+- **No legacy mapping**: This table is new; data is entered via the admin UI.
+- **Purpose**: Provides admin-defined venue presets for the Create/Edit Activity form. All active presets populate the Venue Name combobox. Pinned presets additionally appear as one-click badges that auto-fill the full venue address (including optional line 2, same semantics as `venue_addresses`). Duplicate addresses (`address_line1` + `address_line2`) are rejected.
+
+---
+
 ## Teams
 
 **Legacy Table Name:** _N/A (New table) users were previously grouped by ministries_  
 **New Table Name:** `teams`
 
-**Description:** Groups of system users for team-based access control. This is a placeholder table that represents a group of users that can be used for category access control. Full implementation is pending.
+**Description:** Groups of system users for team-based access control, membership, and data scoping (activities, categories, etc.).
 
 ### Field Mappings
 
-| New Field Name        | New Type                   | New Constraints            | Description                                                        |
-| --------------------- | -------------------------- | -------------------------- | ------------------------------------------------------------------ |
-| `id`                  | `serial`                   | `notNull`, primary key     | Primary key                                                        |
-| `name`                | `varchar(255)`             | `notNull`                  | Team name (required)                                               |
-| `displayName`         | `varchar(255)`             | nullable                   | Display name for the team (nullable)                               |
-| `description`         | `text`                     | nullable                   | Team description (nullable)                                        |
-| `isActive`            | `boolean`                  | `notNull`, `default(true)` | Whether the team is active (default: true)                         |
-| `createdDateTime`     | `timestamp with time zone` | `notNull`, `defaultNow()`  | Date and time the record was created (required, default: now)      |
-| `createdBy`           | `integer`                  | `notNull`, FK              | FK to User - user who created the record (required)                |
-| `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()`  | Date and time the record was last updated (required, default: now) |
-| `lastUpdatedBy`       | `integer`                  | `notNull`, FK              | FK to User - user who last updated the record (required)           |
+| New Field Name        | New Type                   | New Constraints            | Description                                                                                                                               |
+| --------------------- | -------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | `serial`                   | `notNull`, primary key     | Primary key                                                                                                                               |
+| `name`                | `varchar(255)`             | `notNull`                  | Team name (required)                                                                                                                      |
+| `displayName`         | `varchar(255)`             | nullable                   | Display name for the team (nullable)                                                                                                      |
+| `abbreviation`        | `varchar(6)`               | `notNull`                  | Short stable code; used in activity `displayId` when the team has no lead ministry (see `calendar-service` activity displayId generation) |
+| `description`         | `text`                     | nullable                   | Team description (nullable)                                                                                                               |
+| `sortOrder`           | `integer`                  | `notNull`, `default(0)`    | Sort order for display                                                                                                                    |
+| `isActive`            | `boolean`                  | `notNull`, `default(true)` | Whether the team is active (default: true)                                                                                                |
+| `roleId`              | `integer`                  | nullable, FK               | FK to Role - default role for team members                                                                                                |
+| `ministryId`          | `integer`                  | nullable, FK               | FK to Ministry - team's ministry for data scoping (create/visibility)                                                                     |
+| `createdDateTime`     | `timestamp with time zone` | `notNull`, `defaultNow()`  | Date and time the record was created (required, default: now)                                                                             |
+| `createdBy`           | `integer`                  | `notNull`, FK              | FK to User - user who created the record (required)                                                                                       |
+| `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()`  | Date and time the record was last updated (required, default: now)                                                                        |
+| `lastUpdatedBy`       | `integer`                  | `notNull`, FK              | FK to User - user who last updated the record (required)                                                                                  |
 
 ### Notes
 
-- **Placeholder Table**: This table is marked as a placeholder with TODO comments. Full implementation is pending.
-- **Purpose**: Used for team-based access control, particularly for controlling which teams can view specific categories via the `teamCategories` junction table.
-- **Future Implementation**: A `teamUsers` junction table will be added when teams are fully implemented to link teams to users.
+- **Purpose**: Used for team-based access control and data scoping. Activity create and visibility use `teams.ministry_id` (the team's single ministry) for scoping; users see activities whose lead ministry matches one of their teams' ministry. **`abbreviation`** is required for all teams: it feeds activity **`displayId`** (prefix before the numeric suffix) when the activity has no lead ministry, so it must be set via admin API or seed.
+- **Data scoping**: Only `teams.ministry_id` is used for activity scoping (not a junction table). The former `team_ministries` junction table has been removed.
 
 ### Related Tables
 
 - **Junction Tables**:
   - `teamCategories`: Many-to-many relationship between Teams and Categories for access control
+  - `userTeams`: Many-to-many relationship between Users and Teams (membership)
 
 ---
 
@@ -289,20 +364,19 @@ Field-level constraints are documented in the "New Constraints" column of the Fi
 
 ### Field Mappings
 
-| Legacy Field Name     | Legacy Type     | New Field Name        | New Type                   | New Constraints                | Mapping Notes                                                                                                                                                     |
-| --------------------- | --------------- | --------------------- | -------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | `int` (serial)  | `id`                  | `serial`                   | `notNull`, primary key         | Direct mapping - Primary key                                                                                                                                      |
-| `name`                | `nvarchar(255)` | `name`                | `varchar(255)`             | `notNull`                      | Direct mapping                                                                                                                                                    |
-| `displayName`         | `nvarchar(255)` | `displayName`         | `varchar(255)`             | `notNull`                      | Direct mapping                                                                                                                                                    |
-| `sortOrder`           | `int`           | `sortOrder`           | `integer`                  | `notNull`, `default(0)`        | Direct mapping                                                                                                                                                    |
-| `pitchRequired`       | `bit`           | `allowsPitch`         | `boolean`                  | `notNull`, `default(true)`     | **Direct mapping** - `pitchRequired=true` in legacy maps to `allowsPitch=true` in new schema. Categories where pitch is allowed/required have `allowsPitch=true`. |
-| -                     | -               | `visibility`          | `varchar(50)`              | `notNull`, `default('global')` | **New field** - Controls category visibility: 'global' (visible to all teams) or 'team' (visible only to teams in teamCategories junction table)                  |
-| `isActive`            | `bit`           | `isActive`            | `boolean`                  | `notNull`, `default(true)`     | Direct mapping                                                                                                                                                    |
-| `description`         | `nvarchar(max)` | `description`         | `text`                     | nullable                       | Direct mapping                                                                                                                                                    |
-| `createdDateTime`     | `datetime`      | `createdDateTime`     | `timestamp with time zone` | `notNull`, `defaultNow()`      | Direct mapping                                                                                                                                                    |
-| `createdBy`           | `int`           | `createdBy`           | `integer`                  | `notNull`, FK                  | Direct mapping - FK to User                                                                                                                                       |
-| `lastUpdatedDateTime` | `datetime`      | `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()`      | Direct mapping                                                                                                                                                    |
-| `lastUpdatedBy`       | `int`           | `lastUpdatedBy`       | `integer`                  | `notNull`, FK                  | Direct mapping - FK to User                                                                                                                                       |
+| Legacy Field Name     | Legacy Type     | New Field Name        | New Type                   | New Constraints                | Mapping Notes                                                                                                                                    |
+| --------------------- | --------------- | --------------------- | -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                  | `int` (serial)  | `id`                  | `serial`                   | `notNull`, primary key         | Direct mapping - Primary key                                                                                                                     |
+| `name`                | `nvarchar(255)` | `name`                | `varchar(255)`             | `notNull`                      | Direct mapping                                                                                                                                   |
+| `displayName`         | `nvarchar(255)` | `displayName`         | `varchar(255)`             | `notNull`                      | Direct mapping                                                                                                                                   |
+| `sortOrder`           | `int`           | `sortOrder`           | `integer`                  | `notNull`, `default(0)`        | Direct mapping                                                                                                                                   |
+| -                     | -               | `visibility`          | `varchar(50)`              | `notNull`, `default('global')` | **New field** - Controls category visibility: 'global' (visible to all teams) or 'team' (visible only to teams in teamCategories junction table) |
+| `isActive`            | `bit`           | `isActive`            | `boolean`                  | `notNull`, `default(true)`     | Direct mapping                                                                                                                                   |
+| `description`         | `nvarchar(max)` | `description`         | `text`                     | nullable                       | Direct mapping                                                                                                                                   |
+| `createdDateTime`     | `datetime`      | `createdDateTime`     | `timestamp with time zone` | `notNull`, `defaultNow()`      | Direct mapping                                                                                                                                   |
+| `createdBy`           | `int`           | `createdBy`           | `integer`                  | `notNull`, FK                  | Direct mapping - FK to User                                                                                                                      |
+| `lastUpdatedDateTime` | `datetime`      | `lastUpdatedDateTime` | `timestamp with time zone` | `notNull`, `defaultNow()`      | Direct mapping                                                                                                                                   |
+| `lastUpdatedBy`       | `int`           | `lastUpdatedBy`       | `integer`                  | `notNull`, FK                  | Direct mapping - FK to User                                                                                                                      |
 
 ### Access Control
 
@@ -312,6 +386,47 @@ Categories use an explicit visibility model aligned with the pods visibility pat
 
 - **Junction Tables**:
   - `teamCategories`: Many-to-many relationship between Categories and Teams for team-scoped access control (used when `visibility = 'team'`)
+
+---
+
+## Translation Required Statuses
+
+**Table Name:** `translation_required_statuses`
+
+**Description:** Lookup for translation intent on activities (`tbd`, `required`, `no_translations`). `required` is set when translation languages are selected. Activities reference it via nullable FK `translationsRequiredStatusId` (null when translations do not apply).
+
+### Field Mappings (each table)
+
+| Column         | Type           | Constraints            | Notes                                         |
+| -------------- | -------------- | ---------------------- | --------------------------------------------- |
+| `id`           | `serial`       | primary key            | 1=tbd, 2=required, 3=no_translations (seeded) |
+| `name`         | `varchar(255)` | notNull                | Internal name                                 |
+| `display_name` | `varchar(255)` | notNull                | Display label                                 |
+| `sort_order`   | `integer`      | notNull, default(0)    | Order in UI                                   |
+| `is_active`    | `boolean`      | notNull, default(true) |                                               |
+| `description`  | `text`         | nullable               |                                               |
+| Audit columns  |                |                        | created_by, last_updated_by, etc.             |
+
+---
+
+## Translated Languages
+
+**Table Name:** `translated_languages`
+
+**Description:** Lookup table for languages used for activity translations. Used by the `activityTranslationsRequired` junction table. Each row has an optional **BCP 47** language tag in `shortcode` for use in the UI (e.g. `lang` attributes) or external systems.
+
+### Field Mappings
+
+| Column         | Type           | Constraints            | Notes                                  |
+| -------------- | -------------- | ---------------------- | -------------------------------------- |
+| `id`           | `serial`       | primary key            |                                        |
+| `name`         | `varchar(255)` | notNull                | Internal name                          |
+| `display_name` | `varchar(255)` | nullable               | Display label                          |
+| `shortcode`    | `varchar(15)`  | nullable               | BCP 47 language tag (e.g. ar, zh-Hans) |
+| `sort_order`   | `integer`      | notNull, default(0)    | Order in UI                            |
+| `is_active`    | `boolean`      | notNull, default(true) |                                        |
+| `description`  | `text`         | nullable               |                                        |
+| Audit columns  |                |                        | created_by, last_updated_by, etc.      |
 
 ---
 
@@ -348,6 +463,43 @@ Pods use an explicit visibility model with three levels: 'global', 'team', and '
 
 ---
 
+## Ministry groups
+
+**Legacy Table Name:** _N/A_  
+**New Table Name:** `ministry_groups`
+
+**Description:** Named groups used as shortcuts in the activity form (“Shared with teams”). Each ministry may optionally belong to one group via `ministries.ministry_group_id` (`ON DELETE SET NULL`). The UI resolves a group to team IDs via `teams.ministry_id`. Separate from `pods`.
+
+### `ministry_groups`
+
+| New Field Name | New Type       | New Constraints      | Description                                 |
+| -------------- | -------------- | -------------------- | ------------------------------------------- |
+| `id`           | `serial`       | primary key          |                                             |
+| `name`         | `varchar(200)` | `notNull`            | Group label (e.g. Social, Resource)         |
+| `sort_order`   | `integer`      | `notNull`, default 0 | Display order                               |
+| Audit columns  |                |                      | `created_by`, `last_updated_by`, timestamps |
+
+### `ministries.ministry_group_id`
+
+| New Field Name      | New Type  | New Constraints                                         | Description             |
+| ------------------- | --------- | ------------------------------------------------------- | ----------------------- |
+| `ministry_group_id` | `integer` | nullable, FK to `ministry_groups`, `ON DELETE SET NULL` | Optional shortcut group |
+
+---
+
+## Ministries and government representatives
+
+**Description:** A ministry’s **designated minister** (or premier for the Office of the Premier) is stored only on the ministry row: `ministries.minister_government_rep_id` → `government_representatives.id` (`ON DELETE SET NULL`). The `government_representatives` table **does not** have a `ministry_id` column; that relationship was removed in favor of this single source of truth. Admin UX assigns the minister from **Settings → Ministries**; when `minister_government_rep_id` is set, the lookups service clears the same representative from any **other** ministry that previously pointed at it. **`ministries.abbreviation`** is `varchar(5) not null` and is used as the **prefix in activity `displayId`** when the lead ministry applies (e.g. `AG-000123`); keep in sync with the lookups admin API and Zod `createMinistryRequestSchema` / `updateMinistryRequestSchema`.
+
+| Table / field                             | Notes                                                                                                                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ministries.minister_government_rep_id`   | Nullable FK to `government_representatives.id`. Display name for the minister in lists comes from a join on that representative.                                                 |
+| `ministries.minister_name`                | **Removed** (replaced by the representative row + join).                                                                                                                         |
+| `government_representatives.ministry_id`  | **Removed**. Portfolio link exists only on `ministries`.                                                                                                                         |
+| GET `/lookups/government-representatives` | May include a derived **`ministryId`** on each item: the ministry whose `minister_government_rep_id` equals that representative’s `id`, if any (left join). Not a stored column. |
+
+---
+
 ## Reports
 
 **Legacy Table Name:** _N/A (New table)_  
@@ -378,49 +530,10 @@ The `config` field stores a JSONB object that defines how activities are include
 
 ### Report Visibility
 
-- **`visibility = 'global'`**: Report is visible to all teams (e.g., Look Ahead)
-- **`visibility = 'team'`**: Report is visible only to the creator's team (e.g., 30/60/90)
+- `**visibility = 'global'`\*\*: Report is visible to all teams (e.g., Look Ahead)
+- `**visibility = 'team'**`: Report is visible only to the creator's team (e.g., 30/60/90)
 
-### Related Tables
-
-- **Junction Tables**:
-  - `activityReportSettings`: Many-to-many relationship between Activities and Reports - stores per-activity omitted flags
-
----
-
-## ActivityReportSettings
-
-**Legacy Table Name:** `activity_report_exclusions` (renamed and transformed)  
-**New Table Name:** `activity_report_settings`
-
-**Description:** Per-activity report settings. Stores whether an activity is omitted from a specific report. Every activity must have a setting for every active report. When an activity is created, default rows are created with `omitted=false`. Users can update the omitted value to exclude activities from specific reports.
-
-### Field Mappings
-
-| Legacy Field Name | Legacy Type | New Field Name | New Type                   | New Constraints                      | Mapping Notes                                                                           |
-| ----------------- | ----------- | -------------- | -------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
-| `activity_id`     | `integer`   | `activityId`   | `integer`                  | `notNull`, FK, primary key component | FK to Activities - primary key component (required)                                     |
-| `report_id`       | `integer`   | `reportId`     | `integer`                  | `notNull`, FK, primary key component | FK to Reports - primary key component (required)                                        |
-| `is_active`       | `bit`       | _Removed_      | -                          | -                                    | Replaced by `omitted` field                                                             |
-| -                 | -           | `omitted`      | `boolean`                  | `notNull`, `default(false)`          | **New field** - Whether activity is omitted from this report (required, default: false) |
-| `timestamp`       | `timestamp` | `timestamp`    | `timestamp with time zone` | `notNull`, `defaultNow()`            | Book-keeping timestamp (required, default: now)                                         |
-
-### Inclusion Logic
-
-Activity inclusion in reports is determined by `isConfidential` (on activities) and `omitted` (on activityReportSettings). For detailed inclusion logic, behavior, and legacy mapping information, see [Activity Report Settings](./SCHEMA_USAGE.md#activity-report-settings) in the usage guide.
-
-### Legacy Mapping
-
-This table replaces the legacy boolean flags on the Activity table:
-
-- **`IsConfidential` (notForLookAhead)**: `isConfidential=true` on activities (for placeholder) + `omitted=true` in activityReportSettings (for omission)
-- **`notForThirtySixtyNinety`**: `omitted=true` for 'thirty-sixty-ninety' report
-
-### Related Tables
-
-- **Foreign Keys**:
-  - `activityId` → `activities.id`
-  - `reportId` → `reports.id`
+Report datasets include activities the user can view that match each report’s date window and section filters. Look Ahead reports require `lookAheadSection` to be assigned (not null). See [Report activity inclusion](./SCHEMA_USAGE.md#report-activity-inclusion).
 
 ---
 
@@ -457,21 +570,20 @@ This table replaces the legacy boolean flags on the Activity table:
 
 ### New Fields (Not in Legacy Schema)
 
-| New Field Name      | Type                       | New Constraints | Description                                          |
-| ------------------- | -------------------------- | --------------- | ---------------------------------------------------- |
-| `externalId`        | `varchar(255)`             | nullable        | Active Directory user ID (for AD integration)        |
-| `adDivision`        | `varchar(255)`             | nullable        | Active Directory division                            |
-| `adDepartment`      | `varchar(255)`             | nullable        | Active Directory department                          |
-| `phone`             | `varchar(50)`              | nullable        | User's phone (separate from AD phone)                |
-| `groupId`           | `integer`                  | nullable        | FK to Groups (TODO - for future group functionality) |
-| `lastLoginDateTime` | `timestamp with time zone` | nullable        | Last login timestamp for audit purposes              |
+| New Field Name      | Type                       | New Constraints | Description                                           |
+| ------------------- | -------------------------- | --------------- | ----------------------------------------------------- |
+| `externalId`        | `varchar(255)`             | nullable        | Active Directory user ID (for AD integration)         |
+| `adDivision`        | `varchar(255)`             | nullable        | Active Directory division                             |
+| `adDepartment`      | `varchar(255)`             | nullable        | Active Directory department                           |
+| `phone`             | `varchar(50)`              | nullable        | User's phone (separate from AD phone)                 |
+| `groupId`           | `integer`                  | nullable        | FK to Groups (TODO - for future group functionality)  |
+| `lastLoginDateTime` | `timestamp with time zone` | nullable        | Last login timestamp for audit purposes               |
+| `displayName`       | `varchar(255)`             | nullable        | CorpCal display label (admin override; not AD-synced) |
 
 ### Key Transformations
 
-1. **AD Fields**: User profile fields have been prefixed with `ad` to clearly indicate they come from Active Directory integration. This allows for separate local overrides if needed.
-
-2. **Role Assignment**: The `RoleId` FK remains the same, but now references the expanded `roles` table with 5 system roles and extensible custom roles.
-
+1. **AD Fields**: User profile fields have been prefixed with `ad` to clearly indicate they come from Active Directory integration. `adDisplayName` and `adUsername` are refreshed on Microsoft sign-in. Optional `displayName` is the CorpCal label when set (`displayName ?? adDisplayName ?? adUsername ?? adEmail`).
+2. **Role Assignment**: The `RoleId` FK remains the same, but now references the expanded `roles` table with 6 system roles and extensible custom roles.
 3. **Removed UI Preferences**: `FilterDisplayValue` and `HiddenColumns` have been removed as UI preferences will be handled separately.
 
 ### Related Tables
@@ -491,7 +603,7 @@ This table replaces the legacy boolean flags on the Activity table:
 **Legacy Table Name:** `[Gcpe.Hub].[calendar].[Role]`  
 **New Table Name:** `roles`
 
-**Description:** System and custom roles for RBAC. Defines the 5 system roles (View Only, Editor, Advanced, Admin, System Admin) plus support for custom roles.
+**Description:** System and custom roles for RBAC. Defines the 6 system roles (Viewer, Editor, Advanced Viewer, Advanced Editor, Admin, System Admin) plus support for custom roles.
 
 ### Field Mappings
 
@@ -515,27 +627,29 @@ This table replaces the legacy boolean flags on the Activity table:
 
 ### System Roles
 
-The new schema includes 5 predefined system roles with `isSystem=true`:
+The new schema includes 6 predefined system roles with `isSystem=true`:
 
-| ID  | Name         | Description                                                     |
-| --- | ------------ | --------------------------------------------------------------- |
-| 1   | View Only    | Read-only access to view data                                   |
-| 2   | Editor       | Can create and edit activities and drafts                       |
-| 3   | Advanced     | Editor plus approve and export                                  |
-| 4   | Admin        | Full admin access including delete, publish, users, teams       |
-| 5   | System Admin | Complete system access including role and permission management |
+| ID  | Name            | Description                                                      |
+| --- | --------------- | ---------------------------------------------------------------- |
+| 1   | Viewer          | Read-only access to view data                                    |
+| 2   | Editor          | Can create and edit activities and drafts                        |
+| 3   | Advanced Viewer | View any team's activities; no create, edit, or delete           |
+| 4   | Advanced Editor | Editor plus approve and export; create/delete scoped to own team |
+| 5   | Admin           | Full admin access including delete, publish, users, teams        |
+| 6   | System Admin    | Complete system access including role and permission management  |
 
 ### Legacy Role Mapping
 
-| Legacy Role Value | New Role Name |
-| ----------------- | ------------- |
-| ReadOnly          | View Only     |
-| ViewOnly          | View Only     |
-| Editor            | Editor        |
-| Advanced          | Advanced      |
-| Admin             | Admin         |
-| SystemAdmin       | System Admin  |
-| System Admin      | System Admin  |
+| Legacy Role Value | New Role Name   |
+| ----------------- | --------------- |
+| ReadOnly          | Viewer          |
+| ViewOnly          | Viewer          |
+| View Only         | Viewer          |
+| Editor            | Editor          |
+| Advanced          | Advanced Editor |
+| Admin             | Admin           |
+| SystemAdmin       | System Admin    |
+| System Admin      | System Admin    |
 
 ### Related Tables
 
@@ -622,13 +736,14 @@ The `key` is the source of truth. `resource`, `scope`, and `action` are denormal
 
 ### Default Role-Permission Mappings
 
-| Role         | Permissions                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| View Only    | activities.view, drafts.view, reports.view, lookups.view                                             |
-| Editor       | View Only + activities.create/edit, drafts.create/edit/delete                                        |
-| Advanced     | Editor + activities.approve, reports.export, drafts.recover                                          |
-| Admin        | Advanced + activities.delete/publish/unpublish, users.view/edit, teams._, lookups.manage, settings._ |
-| System Admin | All permissions                                                                                      |
+| Role            | Permissions                                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| Viewer          | activities.view, drafts.view, reports.view, look_ahead.view, lookups.view                                   |
+| Editor          | Viewer + activities.create/edit, drafts.create/edit/delete, look_ahead.view                                 |
+| Advanced Viewer | Same as Viewer (view only; bypasses team scoping) + look_ahead.exec.view                                    |
+| Advanced Editor | Editor + activities.approve, reports.export, drafts.recover, look_ahead.exec.view                           |
+| Admin           | Advanced Editor + activities.delete/publish/unpublish, users.view/edit, teams._, lookups.manage, settings._ |
+| System Admin    | All permissions                                                                                             |
 
 ### Related Tables
 
@@ -675,7 +790,7 @@ The `key` is the source of truth. `resource`, `scope`, and `action` are denormal
 **Legacy Table Name:** `[Gcpe.Hub].[calendar].[SystemUserMinistry]` (partial mapping)  
 **New Table Name:** `user_teams`
 
-**Description:** Junction table defining user membership in teams. Used for data scoping (what data a user can see). Advanced, Admin, and System Admin roles bypass team scoping.
+**Description:** Junction table defining user membership in teams. Used for data scoping (what data a user can see). Advanced Viewer, Advanced Editor, Admin, and System Admin roles bypass team scoping.
 
 ### Field Mappings
 
@@ -694,14 +809,15 @@ The `key` is the source of truth. `resource`, `scope`, and `action` are denormal
 ### Key Transformations
 
 1. **Ministry to Team**: The legacy `SystemUserMinistry` table linked users to ministries. The new `user_teams` table links users to teams, which is a more flexible grouping concept. During migration, ministries may map to teams or a separate `ministryUsers` junction table.
-
 2. **Simplified Schema**: Audit fields (`CreatedBy`, `LastUpdatedBy`, etc.) have been removed from the junction table as they add overhead without significant value for this relationship type.
 
 ### Data Scoping Behavior
 
-- Users with `Advanced`, `Admin`, or `System Admin` roles bypass team-based data scoping and can see all data
+- Users with `Advanced Viewer`, `Advanced Editor`, `Admin`, or `System Admin` roles bypass team-based data scoping and can see all data
 - Other users can only see data associated with their team memberships
-- The `DataScopeInterceptor` in the backend sets `request.dataScope` based on user's team memberships
+- The `DataScopeInterceptor` in the backend sets `request.dataScope` based on user's team memberships and role
+
+For a full description of how dataScope and bypass work with teams and roles (including the request flow and how to use them in controllers and services), see [Authentication and RBAC - Data Scoping](../../../../../../docs/AUTH_AND_RBAC.md#data-scoping).
 
 ### Related Tables
 

@@ -1,0 +1,14 @@
+name: Code quality checks
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  quality-checks:
+    uses: ./.github/workflows/_code-quality.yaml

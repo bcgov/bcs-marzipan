@@ -1,12 +1,9 @@
-import {
-  LOOK_AHEAD_SECTION,
-  LOOK_AHEAD_STATUS,
-} from '@corpcal/shared/constants/constants';
+import { LOOK_AHEAD_STATUS } from '@corpcal/shared/constants/constants';
 
 /**
  * Get display label for Look Ahead Status value
  */
-function getLookAheadStatusLabel(value: string): string {
+export function getLookAheadStatusLabel(value: string): string {
   switch (value) {
     case 'none':
       return 'None';
@@ -20,24 +17,6 @@ function getLookAheadStatusLabel(value: string): string {
 }
 
 /**
- * Get display label for Look Ahead Section value
- */
-function getLookAheadSectionLabel(value: string): string {
-  switch (value) {
-    case 'events':
-      return 'Events';
-    case 'issues':
-      return 'Issues and reports';
-    case 'news':
-      return 'In the news';
-    case 'awareness':
-      return 'Awareness';
-    default:
-      return value;
-  }
-}
-
-/**
  * Form option labels for Look Ahead Status
  */
 export const lookAheadStatusOptions = LOOK_AHEAD_STATUS.map((value) => ({
@@ -45,10 +24,20 @@ export const lookAheadStatusOptions = LOOK_AHEAD_STATUS.map((value) => ({
   label: getLookAheadStatusLabel(value),
 }));
 
+/** RadioGroup value when no Look Ahead section is selected (clears DB column). */
+export const LOOK_AHEAD_SECTION_NONE_RADIO_VALUE = '';
+
+/** Clear option label for Look Ahead section radios (no LA/Exec bucket). */
+export const LOOK_AHEAD_SECTION_NONE_LABEL = 'None';
+
+/** First option for Look Ahead section radios — excludes activity from LA/Exec buckets. */
+export const lookAheadSectionNoneOption = {
+  value: LOOK_AHEAD_SECTION_NONE_RADIO_VALUE,
+  label: LOOK_AHEAD_SECTION_NONE_LABEL,
+} as const;
+
 /**
- * Form option labels for Look Ahead Section
+ * Look Ahead Section options now live in `useLookAheadSectionRows` (config-driven).
+ * Use that hook (and `rowsToSectionOptions` / `getLookAheadSectionLabelFromRows`)
+ * instead of importing the old static `lookAheadSectionOptions` from this file.
  */
-export const lookAheadSectionOptions = LOOK_AHEAD_SECTION.map((value) => ({
-  value,
-  label: getLookAheadSectionLabel(value),
-}));

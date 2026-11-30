@@ -1,23 +1,25 @@
 import { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 
 import { activities } from './schema/activity';
+import { activityFlags } from './schema/activityFlags';
 import { activityHistory } from './schema/activityHistory';
 import {
   activityStatuses,
   categories,
   cities,
-  commsContacts,
   dateStatuses,
   governmentRepresentatives,
-  pitchStatuses,
   tags,
   themes,
   timeStatuses,
+  translationRequiredStatuses,
   venueStatuses,
 } from './schema/lookups';
 import { ministries } from './schema/ministry';
 import { organizations } from './schema/organizations';
+import { teamHistory } from './schema/teamHistory';
 import { users } from './schema/user';
+import { userHistory } from './schema/userHistory';
 
 /**
  * TypeScript types inferred from Drizzle schema tables
@@ -69,9 +71,6 @@ export type NewGovernmentRepresentative = InferInsertModel<
   typeof governmentRepresentatives
 >;
 
-export type CommsContact = InferSelectModel<typeof commsContacts>;
-export type NewCommsContact = InferInsertModel<typeof commsContacts>;
-
 // Content Classification
 export type Category = InferSelectModel<typeof categories>;
 export type NewCategory = InferInsertModel<typeof categories>;
@@ -83,14 +82,18 @@ export type Tag = InferSelectModel<typeof tags>;
 export type NewTag = InferInsertModel<typeof tags>;
 
 // Status lookups
-export type PitchStatus = InferSelectModel<typeof pitchStatuses>;
-export type NewPitchStatus = InferInsertModel<typeof pitchStatuses>;
-
 export type DateStatus = InferSelectModel<typeof dateStatuses>;
 export type NewDateStatus = InferInsertModel<typeof dateStatuses>;
 
 export type TimeStatus = InferSelectModel<typeof timeStatuses>;
 export type NewTimeStatus = InferInsertModel<typeof timeStatuses>;
+
+export type TranslationRequiredStatus = InferSelectModel<
+  typeof translationRequiredStatuses
+>;
+export type NewTranslationRequiredStatus = InferInsertModel<
+  typeof translationRequiredStatuses
+>;
 
 export type VenueStatus = InferSelectModel<typeof venueStatuses>;
 export type NewVenueStatus = InferInsertModel<typeof venueStatuses>;
@@ -102,3 +105,15 @@ export type NewOrganization = InferInsertModel<typeof organizations>;
 // Activity History
 export type ActivityHistory = InferSelectModel<typeof activityHistory>;
 export type NewActivityHistory = InferInsertModel<typeof activityHistory>;
+
+// Activity Flags
+export type ActivityFlag = InferSelectModel<typeof activityFlags>;
+export type NewActivityFlag = InferInsertModel<typeof activityFlags>;
+
+// Team History
+export type TeamHistory = InferSelectModel<typeof teamHistory>;
+export type NewTeamHistory = InferInsertModel<typeof teamHistory>;
+
+// User History
+export type UserHistory = InferSelectModel<typeof userHistory>;
+export type NewUserHistory = InferInsertModel<typeof userHistory>;

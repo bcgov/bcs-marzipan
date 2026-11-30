@@ -3,15 +3,23 @@ import type {
   CategoryLookupItem,
   CityLookupItem,
   CommsMaterialsLookupItem,
+  DateStatusLookupItem,
+  ExtendedLookupItem,
   GovernmentRepresentativeLookupItem,
+  LookupItem,
+  MinistryGroupResponse,
   MinistryLookupItem,
   OrganizationLookupItem,
-  PitchStatusLookupItem,
+  ReleaseTypeLookupItem,
   ReportResponse,
   TagLookupItem,
   ThemeLookupItem,
+  TimeStatusLookupItem,
   TranslationLanguageLookupItem,
+  TranslationRequiredStatusLookupItem,
   UserLookupItem,
+  VenuePresetItem,
+  VenueStatusLookupItem,
 } from '@corpcal/shared/api/types';
 import type {
   CreateActivityStatusRequest,
@@ -19,38 +27,47 @@ import type {
   CreateCityRequest,
   CreateCommsMaterialRequest,
   CreateGovernmentRepresentativeRequest,
+  CreateMinistryGroupRequest,
   CreateMinistryRequest,
+  CreateReleaseTypeRequest,
   CreateTagRequest,
   CreateThemeRequest,
+  CreateTranslationLanguageRequest,
+  CreateVenuePresetRequest,
   UpdateActivityStatusRequest,
   UpdateCategoryRequest,
   UpdateCityRequest,
   UpdateCommsMaterialRequest,
   UpdateGovernmentRepresentativeRequest,
+  UpdateMinistryGroupRequest,
   UpdateMinistryRequest,
+  UpdateReleaseTypeRequest,
   UpdateTagRequest,
   UpdateThemeRequest,
+  UpdateTranslationLanguageRequest,
+  UpdateVenuePresetRequest,
 } from '@corpcal/shared/schemas';
 
 import api from './axios';
 
-export interface LookupItem {
-  id: string | number;
-  label: string;
-  value: string | number;
-  [key: string]: unknown;
-}
-
 export interface LookupQueryParams {
   userId?: number;
   role?: string;
-  organizationId?: string;
+  organizationId?: number;
   userIds?: number[];
 }
 
 export async function fetchCategories(): Promise<CategoryLookupItem[]> {
   const res = await api.get<{ success: boolean; data: CategoryLookupItem[] }>(
     '/lookups/categories'
+  );
+  return res.data.data;
+}
+
+export async function fetchAllCategories(): Promise<CategoryLookupItem[]> {
+  const res = await api.get<{ success: boolean; data: CategoryLookupItem[] }>(
+    '/lookups/categories',
+    { params: { includeAll: 'true' } }
   );
   return res.data.data;
 }
@@ -94,6 +111,14 @@ export async function fetchTags(): Promise<TagLookupItem[]> {
   return res.data.data;
 }
 
+export async function fetchAllTags(): Promise<TagLookupItem[]> {
+  const res = await api.get<{ success: boolean; data: TagLookupItem[] }>(
+    '/lookups/tags',
+    { params: { includeAll: 'true' } }
+  );
+  return res.data.data;
+}
+
 export async function fetchActivityStatuses(): Promise<
   ActivityStatusLookupItem[]
 > {
@@ -101,14 +126,6 @@ export async function fetchActivityStatuses(): Promise<
     success: boolean;
     data: ActivityStatusLookupItem[];
   }>('/lookups/activity-statuses');
-  return res.data.data;
-}
-
-export async function fetchPitchStatuses(): Promise<PitchStatusLookupItem[]> {
-  const res = await api.get<{
-    success: boolean;
-    data: PitchStatusLookupItem[];
-  }>('/lookups/pitch-statuses');
   return res.data.data;
 }
 
@@ -122,6 +139,32 @@ export async function fetchCommsMaterials(): Promise<
   return res.data.data;
 }
 
+export async function fetchAllCommsMaterials(): Promise<
+  CommsMaterialsLookupItem[]
+> {
+  const res = await api.get<{
+    success: boolean;
+    data: CommsMaterialsLookupItem[];
+  }>('/lookups/comms-materials', { params: { includeAll: 'true' } });
+  return res.data.data;
+}
+
+export async function fetchReleaseTypes(): Promise<ReleaseTypeLookupItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: ReleaseTypeLookupItem[];
+  }>('/lookups/release-types');
+  return res.data.data;
+}
+
+export async function fetchAllReleaseTypes(): Promise<ReleaseTypeLookupItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: ReleaseTypeLookupItem[];
+  }>('/lookups/release-types', { params: { includeAll: 'true' } });
+  return res.data.data;
+}
+
 export async function fetchTranslationLanguages(): Promise<
   TranslationLanguageLookupItem[]
 > {
@@ -129,6 +172,16 @@ export async function fetchTranslationLanguages(): Promise<
     success: boolean;
     data: TranslationLanguageLookupItem[];
   }>('/lookups/translation-languages');
+  return res.data.data;
+}
+
+export async function fetchAllTranslationLanguages(): Promise<
+  TranslationLanguageLookupItem[]
+> {
+  const res = await api.get<{
+    success: boolean;
+    data: TranslationLanguageLookupItem[];
+  }>('/lookups/translation-languages', { params: { includeAll: 'true' } });
   return res.data.data;
 }
 
@@ -163,8 +216,8 @@ export async function fetchPremierRequested(): Promise<LookupItem[]> {
   return res.data.data;
 }
 
-export async function fetchNewsReleaseOrigins(): Promise<LookupItem[]> {
-  const res = await api.get<{ success: boolean; data: LookupItem[] }>(
+export async function fetchNewsReleaseOrigins(): Promise<ExtendedLookupItem[]> {
+  const res = await api.get<{ success: boolean; data: ExtendedLookupItem[] }>(
     '/lookups/news-release-origins'
   );
   return res.data.data;
@@ -182,17 +235,37 @@ export async function fetchActivitiesForLookup(
   return res.data.data;
 }
 
-export async function fetchDateStatuses(): Promise<LookupItem[]> {
-  const res = await api.get<{ success: boolean; data: LookupItem[] }>(
-    '/lookups/date-statuses'
-  );
+export async function fetchDateStatuses(): Promise<DateStatusLookupItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: DateStatusLookupItem[];
+  }>('/lookups/date-statuses');
   return res.data.data;
 }
 
-export async function fetchTimeStatuses(): Promise<LookupItem[]> {
-  const res = await api.get<{ success: boolean; data: LookupItem[] }>(
-    '/lookups/time-statuses'
-  );
+export async function fetchTimeStatuses(): Promise<TimeStatusLookupItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: TimeStatusLookupItem[];
+  }>('/lookups/time-statuses');
+  return res.data.data;
+}
+
+export async function fetchVenueStatuses(): Promise<VenueStatusLookupItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: VenueStatusLookupItem[];
+  }>('/lookups/venue-statuses');
+  return res.data.data;
+}
+
+export async function fetchTranslationRequiredStatuses(): Promise<
+  TranslationRequiredStatusLookupItem[]
+> {
+  const res = await api.get<{
+    success: boolean;
+    data: TranslationRequiredStatusLookupItem[];
+  }>('/lookups/translation-required-statuses');
   return res.data.data;
 }
 
@@ -211,11 +284,64 @@ export async function fetchMinistries(): Promise<MinistryLookupItem[]> {
   return res.data.data;
 }
 
+/** Ministry shortcut groups (admin); includes displayName for GenericLookupAdmin table. */
+export type MinistryGroupListItem = MinistryGroupResponse & {
+  displayName: string;
+  isActive: boolean;
+};
+
+export async function fetchMinistryGroups(): Promise<MinistryGroupListItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: MinistryGroupResponse[];
+  }>('/lookups/ministry-groups');
+  return res.data.data.map((g) => ({
+    ...g,
+    displayName: g.name,
+    isActive: true,
+  }));
+}
+
 export async function fetchThemes(): Promise<ThemeLookupItem[]> {
   const res = await api.get<{ success: boolean; data: ThemeLookupItem[] }>(
     '/lookups/themes'
   );
   return res.data.data;
+}
+
+export async function fetchVenuePresets(): Promise<VenuePresetItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: VenuePresetItem[];
+  }>('/lookups/venue-presets');
+  return res.data.data;
+}
+
+export async function fetchAllVenuePresets(): Promise<VenuePresetItem[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: VenuePresetItem[];
+  }>('/lookups/venue-presets', { params: { includeAll: 'true' } });
+  return res.data.data;
+}
+
+export type LookupSortMode = 'manual' | 'alphabetical';
+
+export async function fetchLookupSortSettings(): Promise<
+  Record<string, LookupSortMode>
+> {
+  const res = await api.get<{
+    success: boolean;
+    data: Record<string, LookupSortMode>;
+  }>('/lookups/sort-settings');
+  return res.data.data;
+}
+
+export async function updateLookupSortMode(
+  entityKey: string,
+  sortMode: LookupSortMode
+): Promise<void> {
+  await api.patch(`/lookups/${entityKey}/sort-mode`, { sortMode });
 }
 
 // ============================================
@@ -266,6 +392,37 @@ export async function updateTag(
   return res.data;
 }
 
+// Venue presets
+export async function createVenuePreset(
+  data: CreateVenuePresetRequest
+): Promise<{ success: boolean; data: VenuePresetItem }> {
+  const res = await api.post<{ success: boolean; data: VenuePresetItem }>(
+    '/lookups/venue-presets',
+    data
+  );
+  return res.data;
+}
+
+export async function updateVenuePreset(
+  id: number,
+  data: UpdateVenuePresetRequest
+): Promise<{ success: boolean; data: VenuePresetItem }> {
+  const res = await api.patch<{ success: boolean; data: VenuePresetItem }>(
+    `/lookups/venue-presets/${id}`,
+    data
+  );
+  return res.data;
+}
+
+export async function deleteVenuePreset(
+  id: number
+): Promise<{ success: boolean }> {
+  const res = await api.delete<{ success: boolean }>(
+    `/lookups/venue-presets/${id}`
+  );
+  return res.data;
+}
+
 // Cities
 export async function createCity(
   data: CreateCityRequest
@@ -285,6 +442,121 @@ export async function updateCity(
     `/lookups/cities/${id}`,
     data
   );
+  return res.data;
+}
+
+// Permissions admin
+export async function fetchAllPermissions(): Promise<
+  {
+    id: number;
+    key: string;
+    displayName: string;
+    description: string | null;
+    showInUserManagement: boolean;
+  }[]
+> {
+  const res = await api.get<{ success: boolean; data: any[] }>(
+    `/lookups/permissions`
+  );
+  return res.data.data;
+}
+
+export type OverridablePermission = {
+  id: number;
+  key: string;
+  displayName: string;
+  description: string | null;
+  category: string;
+  sortOrder: number;
+};
+
+export type RolePermissionRow = {
+  key: string;
+  displayName?: string | null;
+  description?: string | null;
+  category: string;
+  sortOrder: number;
+  allowUserOverride: boolean;
+  hasPermission: boolean;
+};
+
+export type AdminRolePermissionRow = {
+  id: number;
+  key: string;
+  displayName: string;
+  description: string | null;
+  category: string;
+  sortOrder: number;
+  hasPermission: boolean;
+  locked: boolean;
+};
+
+export type PermissionAdminRole = {
+  id: number;
+  name: string;
+  description: string | null;
+};
+
+export async function fetchPermissionAdminRoles(): Promise<
+  PermissionAdminRole[]
+> {
+  const res = await api.get<{ success: boolean; data: PermissionAdminRole[] }>(
+    '/lookups/roles/admin'
+  );
+  return res.data.data;
+}
+
+export async function fetchAdminRolePermissions(
+  roleId: number
+): Promise<AdminRolePermissionRow[]> {
+  const res = await api.get<{
+    success: boolean;
+    data: AdminRolePermissionRow[];
+  }>(`/lookups/roles/admin/${roleId}/permissions`);
+  return res.data.data;
+}
+
+export async function updateAdminRolePermissions(
+  roleId: number,
+  permissionIds: number[]
+): Promise<AdminRolePermissionRow[]> {
+  const res = await api.put<{
+    success: boolean;
+    data: AdminRolePermissionRow[];
+  }>(`/lookups/roles/admin/${roleId}/permissions`, { permissionIds });
+  return res.data.data;
+}
+
+/** Permissions that admins may grant or deny for an individual user. */
+export async function fetchOverridablePermissions(): Promise<
+  OverridablePermission[]
+> {
+  const res = await api.get<{
+    success: boolean;
+    data: OverridablePermission[];
+  }>(`/lookups/permissions/overridable`);
+  return res.data.data;
+}
+
+export async function fetchRolesPermissionsMap(): Promise<
+  Record<number, any[]>
+> {
+  const res = await api.get<{ success: boolean; data: Record<number, any[]> }>(
+    `/lookups/roles/permissions`
+  );
+  return res.data.data;
+}
+
+export async function updatePermissionVisibility(
+  id: number,
+  showInUserManagement: boolean
+): Promise<{
+  success: boolean;
+  data: { id: number; key: string; showInUserManagement: boolean };
+}> {
+  const res = await api.patch(`/lookups/permissions/${id}/visibility`, {
+    showInUserManagement,
+  });
   return res.data;
 }
 
@@ -310,6 +582,36 @@ export async function updateMinistry(
   return res.data;
 }
 
+export async function createMinistryGroup(
+  data: CreateMinistryGroupRequest
+): Promise<{ success: boolean; data: MinistryGroupResponse }> {
+  const res = await api.post<{
+    success: boolean;
+    data: MinistryGroupResponse;
+  }>('/lookups/ministry-groups', data);
+  return res.data;
+}
+
+export async function updateMinistryGroup(
+  id: number,
+  data: UpdateMinistryGroupRequest
+): Promise<{ success: boolean; data: MinistryGroupResponse }> {
+  const res = await api.patch<{
+    success: boolean;
+    data: MinistryGroupResponse;
+  }>(`/lookups/ministry-groups/${id}`, data);
+  return res.data;
+}
+
+export async function deleteMinistryGroup(
+  id: number
+): Promise<{ success: boolean }> {
+  const res = await api.delete<{ success: boolean }>(
+    `/lookups/ministry-groups/${id}`
+  );
+  return res.data;
+}
+
 // Comms Materials
 export async function createCommsMaterial(
   data: CreateCommsMaterialRequest
@@ -327,6 +629,49 @@ export async function updateCommsMaterial(
 ): Promise<{ success: boolean; data: any }> {
   const res = await api.patch<{ success: boolean; data: any }>(
     `/lookups/comms-materials/${id}`,
+    data
+  );
+  return res.data;
+}
+
+export async function createReleaseType(
+  data: CreateReleaseTypeRequest
+): Promise<{ success: boolean; data: unknown }> {
+  const res = await api.post<{ success: boolean; data: unknown }>(
+    '/lookups/release-types',
+    data
+  );
+  return res.data;
+}
+
+export async function updateReleaseType(
+  id: number,
+  data: UpdateReleaseTypeRequest
+): Promise<{ success: boolean; data: unknown }> {
+  const res = await api.patch<{ success: boolean; data: unknown }>(
+    `/lookups/release-types/${id}`,
+    data
+  );
+  return res.data;
+}
+
+// Translation Languages
+export async function createTranslationLanguage(
+  data: CreateTranslationLanguageRequest
+): Promise<{ success: boolean; data: any }> {
+  const res = await api.post<{ success: boolean; data: any }>(
+    '/lookups/translation-languages',
+    data
+  );
+  return res.data;
+}
+
+export async function updateTranslationLanguage(
+  id: number,
+  data: UpdateTranslationLanguageRequest
+): Promise<{ success: boolean; data: any }> {
+  const res = await api.patch<{ success: boolean; data: any }>(
+    `/lookups/translation-languages/${id}`,
     data
   );
   return res.data;
@@ -407,16 +752,17 @@ export async function fetchReports(): Promise<ReportResponse[]> {
 }
 
 // Export types for use in other files
-// Export types for use in other files
 export type {
   CategoryLookupItem,
   OrganizationLookupItem,
   UserLookupItem,
   TagLookupItem,
-  PitchStatusLookupItem,
   ActivityStatusLookupItem,
   CommsMaterialsLookupItem,
   TranslationLanguageLookupItem,
   GovernmentRepresentativeLookupItem,
+  LookupItem,
   MinistryLookupItem,
+  ThemeLookupItem,
+  VenuePresetItem,
 };

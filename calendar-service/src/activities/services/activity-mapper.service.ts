@@ -2,18 +2,131 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import type { Activity } from '@corpcal/database/types';
 import {
-  DEFAULT_LOOK_AHEAD_SECTION,
   DEFAULT_LOOK_AHEAD_STATUS,
   DEFAULT_STATUS,
   DEFAULT_VISIBILITY,
-  LOOK_AHEAD_SECTION,
   LOOK_AHEAD_STATUS,
+  toCalendarDateStringFromDb,
+  toCivilTimeStringFromDb,
+  type ActivityListItem,
   type ActivityResponse,
-  type LookAheadSection,
+  type EventPlannerDetail,
   type LookAheadStatus,
+  type OrganizationDetail,
   type Visibility,
 } from '@corpcal/shared';
-import { activityResponseSchema } from '@corpcal/shared/schemas';
+import type { ActivityFlagResponse } from '@corpcal/shared/api/types';
+import {
+  ACTIVITY_LIST_ITEM_SHAPE,
+  activityListItemSchema,
+  activityResponseSchema,
+  type CommsMaterialReleaseSummary,
+} from '@corpcal/shared/schemas';
+import {
+  formatActivityOrganizationsGridSummary,
+  parseReleaseSchedulingMode,
+} from '@corpcal/shared/utils';
+
+type ActivityAuditTimestampsBase = {
+  createdDateTime: string;
+  createdBy: number;
+  publicLastUpdatedDateTime: string;
+  publicLastUpdatedBy: number;
+};
+
+type ActivityAuditTimestampsWithOperational = ActivityAuditTimestampsBase & {
+  lastUpdatedDateTime: string;
+  lastUpdatedBy: number;
+};
+
+function mapActivityAuditTimestamps(
+  activity: Activity,
+  includeOperationalLastUpdated: true
+): ActivityAuditTimestampsWithOperational;
+function mapActivityAuditTimestamps(
+  activity: Activity,
+  includeOperationalLastUpdated: false
+): ActivityAuditTimestampsBase;
+function mapActivityAuditTimestamps(
+  activity: Activity,
+  includeOperationalLastUpdated: boolean
+): ActivityAuditTimestampsBase | ActivityAuditTimestampsWithOperational;
+function mapActivityAuditTimestamps(
+  activity: Activity,
+  includeOperationalLastUpdated: boolean
+): ActivityAuditTimestampsBase | ActivityAuditTimestampsWithOperational {
+  const createdDateTime =
+    activity.createdDateTime?.toISOString() ?? new Date().toISOString();
+  const operationalLastUpdatedDateTime =
+    activity.lastUpdatedDateTime?.toISOString() ?? createdDateTime;
+  const publicLastUpdatedDateTime =
+    activity.publicLastUpdatedDateTime?.toISOString() ?? createdDateTime;
+  const publicLastUpdatedBy =
+    activity.publicLastUpdatedBy ?? activity.createdBy ?? 0;
+
+  const base: ActivityAuditTimestampsBase = {
+    createdDateTime,
+    createdBy: activity.createdBy ?? 0,
+    publicLastUpdatedDateTime,
+    publicLastUpdatedBy,
+  };
+
+  if (!includeOperationalLastUpdated) {
+    return base;
+  }
+
+  return {
+    ...base,
+    lastUpdatedDateTime: operationalLastUpdatedDateTime,
+    lastUpdatedBy: activity.lastUpdatedBy ?? 0,
+  };
+}
+
+/** Related rows joined when mapping an activity to API shapes. */
+export type ActivityMapperRelatedData = {
+  categories?: string[];
+  categoryIds?: number[];
+  tags?: Array<{ id: number; text: string }>;
+  activityStatus?: string;
+  dateStatus?: string;
+  timeStatus?: string;
+  venueStatus?: string;
+  newsReleaseOrigin?: string | null;
+  newsReleaseDistribution?: string | null;
+  premierRequested?: string | null;
+  venueAddress?: {
+    venueName: string | null;
+    addressLine1: string | null;
+    addressLine2: string | null;
+    city: string | null;
+    provinceOrState: string | null;
+    country: string | null;
+  } | null;
+  commsMaterials?: string[];
+  commsMaterialReleases?: CommsMaterialReleaseSummary[];
+  translationsRequired?: string[];
+  representativesAttending?: string[];
+  sharedWith?: string[];
+  sharedWithTeamIds?: number[];
+  commsContacts?: Array<{
+    userId: number;
+    name: string;
+    isLead: boolean;
+  }>;
+  eventPlannerDetails?: EventPlannerDetail[];
+  eventPlanners?: string[];
+  eventPlannerLeadIds?: number[];
+  organizationDetails?: OrganizationDetail[];
+  translationsRequiredStatus?: string | null;
+  leadMinistry?: string | null;
+  leadMinistryAbbreviation?: string | null;
+  leadTeamDisplayName?: string | null;
+  canEdit?: boolean;
+  /** When true, include operational last-updated on detail responses (e.g. authorized mutations). */
+  includeOperationalLastUpdated?: boolean;
+  changedFieldsSinceReview?: string[];
+  flags?: ActivityFlagResponse[];
+};
 
 /**
  * Service for mapping database Activity entities to API ActivityResponse DTOs
@@ -28,163 +141,16 @@ export class ActivityMapperService {
    */
   mapToResponseDto(
     activity: Activity,
-    relatedData?: {
-      categories?: string[];
-      categoryIds?: number[];
-      tags?: Array<{ id: number; text: string }>;
-      activityStatus?: string;
-      dateStatus?: string;
-      timeStatus?: string;
-      newsReleaseOrigin?: string | null;
-      newsReleaseDistribution?: string | null;
-      premierRequested?: string | null;
-      venueAddress?: {
-        venueName: string | null;
-        street: string | null;
-        city: string | null;
-        provinceOrState: string | null;
-        country: string | null;
-      } | null;
-      commsMaterials?: string[];
-      translationsRequired?: string[];
-      representativesAttending?: Array<{
-        representative: string;
-      }>;
-      sharedWith?: string[];
-      commsContacts?: Array<{
-        userId: number;
-        name: string;
-        isLead: boolean;
-      }>;
-      eventLeadName?: string | null;
-      leadOrgName?: string | null;
-      reportSettings?: Array<{
-        id: number;
-        name: string;
-        displayName: string;
-        omitted: boolean;
-      }>;
-    }
+    relatedData?: ActivityMapperRelatedData
   ): ActivityResponse {
-    // Format date to YYYY-MM-DD
-    const formatDate = (date: Date | string | null): string | null => {
-      if (!date) return null;
-      const d = typeof date === 'string' ? new Date(date) : date;
-      return d.toISOString().split('T')[0] ?? null;
-    };
-
-    // Format time to HH:mm
-    const formatTime = (time: string | null): string | null => {
-      if (!time) return null;
-      // If it's already in HH:mm format, return as is
-      if (time.match(/^\d{2}:\d{2}$/)) return time;
-      // If it's a full time string, extract HH:mm
-      return time.substring(0, 5);
-    };
-
-    const dto: ActivityResponse = {
-      id: activity.id,
-      displayId: activity.displayId ?? null,
-
-      // Activity status and category
-      activityStatusId: activity.activityStatusId ?? 0,
-      dateStatusId: activity.dateStatusId ?? 0,
-      timeStatusId: activity.timeStatusId ?? 0,
-      category: relatedData?.categories ?? [],
-
-      // Basic info
-      title: activity.title ?? '',
-      summary: activity.summary ?? '',
-      isIssue: activity.isIssue ?? false,
-      isConfidential: activity.isConfidential ?? false,
-
-      // Organizations
-      leadOrgId: activity.leadOrgId ?? null,
-      leadOrgName: activity.leadOrgName ?? null,
-      leadOrg: relatedData?.leadOrgName ?? null,
-
-      // Tags
-      tags: relatedData?.tags ?? [],
-
-      // Approvals
-      significance: activity.significance ?? '',
-      activityStatus: relatedData?.activityStatus ?? DEFAULT_STATUS,
-
-      // Scheduling
-      dateStatus: relatedData?.dateStatus ?? DEFAULT_STATUS,
-      timeStatus: relatedData?.timeStatus ?? DEFAULT_STATUS,
-      isAllDay: activity.isAllDay ?? false,
-      startDate: formatDate(activity.startDate),
-      startTime: formatTime(activity.startTime),
-      endDate: formatDate(activity.endDate),
-      endTime: formatTime(activity.endTime),
-      schedulingNotes: activity.schedulingNotes ?? null,
-
-      // Comms
-      commsMaterials: relatedData?.commsMaterials ?? [],
-      newsReleaseId: activity.newsReleaseId ?? null,
-      newsReleaseOriginId: activity.newsReleaseOriginId ?? null,
-      newsReleaseDistributionId: activity.newsReleaseDistributionId ?? null,
-      translationsRequired: relatedData?.translationsRequired ?? [],
-
-      // Event
-      representativesAttending: relatedData?.representativesAttending ?? [],
-      venueAddress: relatedData?.venueAddress ?? null,
-      eventPlannerLeadId: activity.eventPlannerLeadId ?? null,
-      eventLead:
-        // Use free-text name if available, otherwise use fetched user name
-        activity.eventPlannerLeadName ?? relatedData?.eventLeadName ?? null,
-      eventPlannerLeadName: activity.eventPlannerLeadName ?? null,
-
-      // Reports
-      executiveSummary: activity.executiveSummary ?? null,
-      lookAheadStatus: LOOK_AHEAD_STATUS.includes(
-        activity.lookAheadStatus as LookAheadStatus
-      )
-        ? (activity.lookAheadStatus as LookAheadStatus)
-        : (DEFAULT_LOOK_AHEAD_STATUS satisfies LookAheadStatus),
-      lookAheadSection: LOOK_AHEAD_SECTION.includes(
-        activity.lookAheadSection as LookAheadSection
-      )
-        ? (activity.lookAheadSection as LookAheadSection)
-        : (DEFAULT_LOOK_AHEAD_SECTION satisfies LookAheadSection),
-
-      // Notes and additional fields
-      notes: activity.notes ?? null,
-      pitchDate: formatDate(activity.pitchDate),
-      pitchRequired: activity.pitchRequired ?? null,
-      premierRequestedId: activity.premierRequestedId ?? null,
-      visibility:
-        (activity.visibility as Visibility) ??
-        (DEFAULT_VISIBILITY satisfies Visibility),
-
-      // Sharing
-      leadMinistryId: activity.leadMinistryId,
-      sharedWith: relatedData?.sharedWith ?? [],
-      commsContacts: relatedData?.commsContacts ?? [],
-
-      // Computed lookup names
-      newsReleaseOrigin: relatedData?.newsReleaseOrigin ?? null,
-      newsReleaseDistribution: relatedData?.newsReleaseDistribution ?? null,
-      premierRequested: relatedData?.premierRequested ?? null,
-
-      // Report settings
-      reportSettings: relatedData?.reportSettings ?? [],
-
-      // Meta
-      createdDateTime:
-        activity.createdDateTime?.toISOString() ?? new Date().toISOString(),
-      createdBy: activity.createdBy ?? 0,
-      lastUpdatedDateTime:
-        activity.lastUpdatedDateTime?.toISOString() ??
-        activity.createdDateTime?.toISOString() ??
-        new Date().toISOString(),
-      lastUpdatedBy: activity.lastUpdatedBy ?? 0,
-    };
+    const dto = this.buildResponseDto(activity, relatedData);
+    const forParse = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined)
+    ) as ActivityResponse;
 
     // Runtime validation to ensure response matches schema contract
     try {
-      return activityResponseSchema.parse(dto);
+      return activityResponseSchema.parse(forParse);
     } catch (error) {
       // Log validation errors with context for debugging
       const errorMessage =
@@ -198,5 +164,259 @@ export class ActivityMapperService {
         `Response validation failed: ${errorMessage}. This indicates a mismatch between the mapping logic and the ActivityResponse schema.`
       );
     }
+  }
+
+  /**
+   * Build the ActivityResponse DTO without schema validation.
+   * Used by performance-sensitive callers that need the mapped shape for
+   * internal comparison work before the public validated DTO is emitted.
+   */
+  buildResponseDto(
+    activity: Activity,
+    relatedData?: ActivityMapperRelatedData
+  ): ActivityResponse {
+    // Calendar dates and civil times come from `@corpcal/database` as strings
+    // (Drizzle's `date()` and `time()` default to mode `'string'`). The
+    // helpers below pass them through verbatim, and only fall back to UTC
+    // component extraction when a JS `Date` arrives — never reading
+    // host-local getters. See `docs/DATE_AND_TIMEZONE.md`.
+    const formatDate = (
+      value: Date | string | null | undefined
+    ): string | null => toCalendarDateStringFromDb(value);
+
+    const formatTime = (value: string | null | undefined): string | null =>
+      toCivilTimeStringFromDb(value);
+
+    const dto: ActivityResponse = {
+      id: activity.id,
+      displayId: activity.displayId ?? null,
+
+      // Activity status and category
+      activityStatusId: activity.activityStatusId ?? 0,
+      dateStatusId: activity.dateStatusId ?? 0,
+      timeStatusId: activity.timeStatusId ?? 0,
+      venueStatusId: activity.venueStatusId ?? null,
+      category: relatedData?.categories ?? [],
+      categoryIds: relatedData?.categoryIds ?? [],
+
+      // Basic info
+      title: activity.title ?? '',
+      summary: activity.summary ?? '',
+      isIssue: activity.isIssue ?? false,
+      isConfidential: activity.isConfidential ?? false,
+
+      organizationDetails: relatedData?.organizationDetails ?? [],
+      leadOrg: formatActivityOrganizationsGridSummary(
+        (relatedData?.organizationDetails ?? []).map((d) => ({
+          abbreviation: d.abbreviation,
+          displayName: d.name,
+          name: d.name,
+          isLead: d.isLead,
+        }))
+      ),
+
+      tags: relatedData?.tags ?? [],
+
+      // Approvals
+      significance: activity.significance ?? null,
+      activityStatus: relatedData?.activityStatus ?? DEFAULT_STATUS,
+
+      // Scheduling
+      dateStatus: relatedData?.dateStatus ?? DEFAULT_STATUS,
+      timeStatus: relatedData?.timeStatus ?? DEFAULT_STATUS,
+      venueStatus: relatedData?.venueStatus ?? null,
+      isAllDay: activity.isAllDay ?? false,
+      startDate: formatDate(activity.startDate),
+      startTime: formatTime(activity.startTime),
+      endDate: formatDate(activity.endDate),
+      endTime: formatTime(activity.endTime),
+      schedulingNotes: activity.schedulingNotes ?? null,
+
+      // Comms
+      commsMaterials: relatedData?.commsMaterials ?? [],
+      commsMaterialReleases: relatedData?.commsMaterialReleases ?? [],
+      newsReleaseOriginId: activity.newsReleaseOriginId ?? null,
+      newsReleaseDistributionId: activity.newsReleaseDistributionId ?? null,
+      releaseSchedulingMode: parseReleaseSchedulingMode(
+        activity.releaseSchedulingMode
+      ),
+      releaseTimeOffsetMinutes: activity.releaseTimeOffsetMinutes ?? null,
+      releaseTime: activity.releaseTime
+        ? activity.releaseTime.toISOString()
+        : null,
+      translationsRequired: relatedData?.translationsRequired ?? [],
+
+      // Event
+      representativesAttending: relatedData?.representativesAttending ?? [],
+      venueAddress: relatedData?.venueAddress ?? null,
+      eventPlannerDetails: (relatedData?.eventPlannerDetails ?? []).map(
+        (d) => ({
+          ...d,
+          eventPlannerName: d.eventPlannerName ?? undefined,
+        })
+      ),
+      eventPlanners: relatedData?.eventPlanners ?? [],
+      eventPlannerLeadIds: relatedData?.eventPlannerLeadIds ?? [],
+
+      // Reports
+      executiveSummary: activity.executiveSummary ?? null,
+      lookAheadStatus: LOOK_AHEAD_STATUS.includes(
+        activity.lookAheadStatus as LookAheadStatus
+      )
+        ? (activity.lookAheadStatus as LookAheadStatus)
+        : (DEFAULT_LOOK_AHEAD_STATUS satisfies LookAheadStatus),
+      // `lookAheadSection` is a free-form string bucket key (validated at write
+      // time against the report config allowlist via LookAheadPolicyService).
+      // Pass through whatever the DB stored, normalizing nullish to null.
+      lookAheadSection: activity.lookAheadSection ?? null,
+
+      // Notes and additional fields
+      notes: activity.notes ?? null,
+      translationsRequiredStatusId:
+        activity.translationsRequiredStatusId ?? null,
+      premierRequestedId: activity.premierRequestedId ?? null,
+      visibility:
+        (activity.visibility as Visibility) ??
+        (DEFAULT_VISIBILITY satisfies Visibility),
+
+      // Sharing
+      leadTeamId: activity.leadTeamId,
+      sharedWith: relatedData?.sharedWith ?? [],
+      sharedWithTeamIds: relatedData?.sharedWithTeamIds ?? [],
+      commsContacts: relatedData?.commsContacts ?? [],
+
+      // Computed lookup names
+      newsReleaseOrigin: relatedData?.newsReleaseOrigin ?? null,
+      newsReleaseDistribution: relatedData?.newsReleaseDistribution ?? null,
+      premierRequested: relatedData?.premierRequested ?? null,
+      translationsRequiredStatus:
+        relatedData?.translationsRequiredStatus ?? null,
+      leadMinistry: relatedData?.leadMinistry ?? null,
+      leadMinistryAbbreviation: relatedData?.leadMinistryAbbreviation ?? null,
+      leadTeamDisplayName: relatedData?.leadTeamDisplayName ?? null,
+
+      // Edit access for current user (set when authenticated)
+      ...(relatedData?.canEdit !== undefined && {
+        canEdit: relatedData.canEdit,
+      }),
+
+      // Review diff (only for activities.review users)
+      ...(relatedData?.changedFieldsSinceReview !== undefined && {
+        changedFieldsSinceReview: relatedData.changedFieldsSinceReview,
+      }),
+
+      // Flags: team-scoped activity assignments
+      flags: relatedData?.flags ?? [],
+
+      // Meta
+      ...mapActivityAuditTimestamps(
+        activity,
+        relatedData?.includeOperationalLastUpdated === true ||
+          relatedData?.canEdit === true
+      ),
+    };
+
+    return dto;
+  }
+
+  /**
+   * Map database Activity to API ActivityListItem (list/report bulk endpoints).
+   */
+  mapToListItemDto(
+    activity: Activity,
+    relatedData?: ActivityMapperRelatedData
+  ): ActivityListItem {
+    const formatDate = (
+      value: Date | string | null | undefined
+    ): string | null => toCalendarDateStringFromDb(value);
+
+    const formatTime = (value: string | null | undefined): string | null =>
+      toCivilTimeStringFromDb(value);
+
+    const eventPlannerDetails = (relatedData?.eventPlannerDetails ?? []).map(
+      (d) => ({
+        ...d,
+        eventPlannerName: d.eventPlannerName ?? undefined,
+      })
+    );
+
+    const dto: ActivityListItem = {
+      _shape: ACTIVITY_LIST_ITEM_SHAPE,
+      id: activity.id,
+      displayId: activity.displayId ?? null,
+      title: activity.title ?? '',
+      summary: activity.summary ?? '',
+      executiveSummary: activity.executiveSummary ?? null,
+      significance: activity.significance ?? null,
+      schedulingNotes: activity.schedulingNotes ?? null,
+      isIssue: activity.isIssue ?? false,
+      isConfidential: activity.isConfidential ?? false,
+      category: relatedData?.categories ?? [],
+      categoryIds: relatedData?.categoryIds ?? [],
+      tags: relatedData?.tags ?? [],
+      lookAheadStatus: LOOK_AHEAD_STATUS.includes(
+        activity.lookAheadStatus as LookAheadStatus
+      )
+        ? (activity.lookAheadStatus as LookAheadStatus)
+        : (DEFAULT_LOOK_AHEAD_STATUS satisfies LookAheadStatus),
+      lookAheadSection: activity.lookAheadSection ?? null,
+      isAllDay: activity.isAllDay ?? false,
+      startDate: formatDate(activity.startDate),
+      endDate: formatDate(activity.endDate),
+      startTime: formatTime(activity.startTime),
+      endTime: formatTime(activity.endTime),
+      dateStatus: relatedData?.dateStatus ?? DEFAULT_STATUS,
+      timeStatus: relatedData?.timeStatus ?? DEFAULT_STATUS,
+      venueAddress: relatedData?.venueAddress ?? null,
+      premierRequested: relatedData?.premierRequested ?? null,
+      representativesAttending: relatedData?.representativesAttending ?? [],
+      leadOrg: formatActivityOrganizationsGridSummary(
+        (relatedData?.organizationDetails ?? []).map((d) => ({
+          abbreviation: d.abbreviation,
+          displayName: d.name,
+          name: d.name,
+          isLead: d.isLead,
+        }))
+      ),
+      organizationDetails: relatedData?.organizationDetails ?? [],
+      leadMinistry: relatedData?.leadMinistry ?? null,
+      leadMinistryAbbreviation: relatedData?.leadMinistryAbbreviation ?? null,
+      leadTeamDisplayName: relatedData?.leadTeamDisplayName ?? null,
+      leadTeamId: activity.leadTeamId,
+      leadOrganizationId:
+        relatedData?.organizationDetails?.find((d) => d.isLead)
+          ?.organizationId ?? null,
+      sharedWith: relatedData?.sharedWith ?? [],
+      sharedWithTeamIds: relatedData?.sharedWithTeamIds ?? [],
+      visibility:
+        (activity.visibility as Visibility) ??
+        (DEFAULT_VISIBILITY satisfies Visibility),
+      commsContacts: relatedData?.commsContacts ?? [],
+      eventPlanners: relatedData?.eventPlanners ?? [],
+      eventPlannerLeadIds: relatedData?.eventPlannerLeadIds ?? [],
+      eventPlannerDetails,
+      translationsRequired: relatedData?.translationsRequired ?? [],
+      translationsRequiredStatus:
+        relatedData?.translationsRequiredStatus ?? null,
+      translationsRequiredStatusId:
+        activity.translationsRequiredStatusId ?? null,
+      commsMaterials: relatedData?.commsMaterials ?? [],
+      commsMaterialReleases: relatedData?.commsMaterialReleases ?? [],
+      newsReleaseOriginId: activity.newsReleaseOriginId ?? null,
+      newsReleaseOrigin: relatedData?.newsReleaseOrigin ?? null,
+      newsReleaseDistribution: relatedData?.newsReleaseDistribution ?? null,
+      activityStatus: relatedData?.activityStatus ?? DEFAULT_STATUS,
+      activityStatusId: activity.activityStatusId ?? 0,
+      ...mapActivityAuditTimestamps(activity, true),
+      ...(relatedData?.canEdit !== undefined && {
+        canEdit: relatedData.canEdit,
+      }),
+      ...(relatedData?.changedFieldsSinceReview !== undefined && {
+        changedFieldsSinceReview: relatedData.changedFieldsSinceReview,
+      }),
+      flags: relatedData?.flags ?? [],
+    };
+
+    return activityListItemSchema.parse(dto);
   }
 }

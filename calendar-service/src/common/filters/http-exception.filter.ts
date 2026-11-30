@@ -21,6 +21,16 @@ interface ProblemDetails {
   instance: string;
   correlationId: string;
   errors?: Array<{ path: string; message: string; code?: string }>;
+  reason?: string;
+  locked?: boolean;
+  lockRequired?: boolean;
+  lockedBy?: {
+    userId: number;
+    username: string | null;
+    acquiredAt: string | Date;
+    expiresAt: string | Date;
+    idleExpiresAt?: string | Date;
+  };
   timestamp?: string;
   /** Only included in non-production responses */
   stack?: string;
@@ -80,7 +90,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
       // Handle validation errors from ZodValidationPipe
       if (
-        status === (HttpStatus.BAD_REQUEST as number) &&
+        status === Number(HttpStatus.BAD_REQUEST) &&
         typeof exceptionResponse === 'object' &&
         exceptionResponse !== null &&
         'errors' in exceptionResponse
@@ -95,8 +105,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
           instance: path,
           correlationId,
           errors: (exceptionResponse as { errors?: unknown[] }).errors as
-            | Array<{ path: string; message: string; code?: string }>
-            | undefined,
+            Array<{ path: string; message: string; code?: string }> | undefined,
           timestamp: new Date().toISOString(),
         };
       }
@@ -108,6 +117,47 @@ export class HttpExceptionFilter implements ExceptionFilter {
           : (exceptionResponse as { message?: string | string[] }).message ||
             'An error occurred';
 
+      const extraFields =
+        typeof exceptionResponse === 'object' && exceptionResponse !== null
+          ? {
+              reason:
+                typeof (exceptionResponse as { reason?: unknown }).reason ===
+                'string'
+                  ? (exceptionResponse as { reason: string }).reason
+                  : undefined,
+              locked:
+                typeof (exceptionResponse as { locked?: unknown }).locked ===
+                'boolean'
+                  ? (exceptionResponse as { locked: boolean }).locked
+                  : undefined,
+              lockRequired:
+                typeof (exceptionResponse as { lockRequired?: unknown })
+                  .lockRequired === 'boolean'
+                  ? (
+                      exceptionResponse as {
+                        lockRequired: boolean;
+                      }
+                    ).lockRequired
+                  : undefined,
+              lockedBy:
+                typeof (exceptionResponse as { lockedBy?: unknown })
+                  .lockedBy === 'object' &&
+                (exceptionResponse as { lockedBy?: unknown }).lockedBy !== null
+                  ? (
+                      exceptionResponse as {
+                        lockedBy: {
+                          userId: number;
+                          username: string | null;
+                          acquiredAt: string | Date;
+                          expiresAt: string | Date;
+                          idleExpiresAt?: string | Date;
+                        };
+                      }
+                    ).lockedBy
+                  : undefined,
+            }
+          : {};
+
       return {
         type: this.getErrorType(status),
         title: this.getErrorTitle(status),
@@ -115,6 +165,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         detail: Array.isArray(message) ? message.join(', ') : message,
         instance: path,
         correlationId,
+        ...extraFields,
         timestamp: new Date().toISOString(),
       };
     }
@@ -134,20 +185,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
         };
       }
 
-      // Handle other Error instances
+      // Handle other Error instances (e.g. wrapped DB errors with no code on outer error)
+      const err = exception as Error & { cause?: Error };
+      let detail: string;
+      if (process.env.NODE_ENV === 'production') {
+        detail = 'An unexpected error occurred';
+      } else {
+        detail = err.cause?.message ?? err.message;
+      }
       return {
         type: 'https://api.example.com/errors/internal-server-error',
         title: 'Internal Server Error',
         status: HttpStatus.INTERNAL_SERVER_ERROR,
-        detail:
-          process.env.NODE_ENV === 'production'
-            ? 'An unexpected error occurred'
-            : exception.message,
+        detail,
         instance: path,
         correlationId,
         ...(process.env.NODE_ENV !== 'production' && {
-          // Include stack trace in development only
-          stack: exception.stack,
+          stack: exception instanceof Error ? exception.stack : undefined,
         }),
         timestamp: new Date().toISOString(),
       };

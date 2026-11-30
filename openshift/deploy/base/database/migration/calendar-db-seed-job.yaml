@@ -19,10 +19,12 @@ spec:
       restartPolicy: Never
       containers:
         - name: seed
-          image: image-registry.openshift-image-registry.svc:5000/${DEV_NAMESPACE}/calendar-db-seed:latest
+          image: image-registry.openshift-image-registry.svc:5000/${DEV_NAMESPACE}/calendar-db-seed:${APP_VERSION}
           env:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: calendar-service-secrets
                   key: DATABASE_URL
+            - name: SEED_SCOPE
+              value: '${SEED_SCOPE}'

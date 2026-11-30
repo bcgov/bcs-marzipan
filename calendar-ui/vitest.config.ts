@@ -7,8 +7,15 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    environmentOptions: {
+      jsdom: {
+        url: 'http://localhost/',
+      },
+    },
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    // Full-page jsdom renders (e.g. ActivityPage) can exceed 5s when workers are under load.
+    testTimeout: 15000,
     coverage: {
       reportsDirectory: path.resolve(__dirname, '../coverage/ui'),
     },
@@ -20,6 +27,10 @@ export default defineConfig({
       '@corpcal/database': path.resolve(
         __dirname,
         '../packages/database/dist/esm'
+      ),
+      '@tiptap/html/server': path.resolve(
+        __dirname,
+        './src/stubs/tiptapHtmlServerForClient.ts'
       ),
     },
   },

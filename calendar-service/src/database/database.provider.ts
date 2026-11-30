@@ -64,7 +64,7 @@ export const databaseProvider = {
     });
 
     // Create Drizzle client with schema
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
     const db = drizzle(queryClient, { schema });
 
     return db;
@@ -73,3 +73,11 @@ export const databaseProvider = {
 };
 
 export type Database = ReturnType<typeof drizzle<typeof schema>>;
+
+/**
+ * Root pool client or an open transaction client. Pass the transaction `tx` from
+ * `db.transaction()` for all queries in that callback so one connection is not held
+ * idle while awaiting a second pool checkout (avoids pool self-deadlock).
+ */
+export type DrizzleDbExecutor =
+  Database | Parameters<Parameters<Database['transaction']>[0]>[0];

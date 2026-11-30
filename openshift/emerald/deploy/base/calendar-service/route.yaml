@@ -1,0 +1,19 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: corpcal-service-route
+  labels:
+    app.kubernetes.io/name: corpcal
+    app.kubernetes.io/component: service
+    app.kubernetes.io/part-of: corporate-calendar
+    app.kubernetes.io/managed-by: github-actions
+  annotations:
+    aviinfrasetting.ako.vmware.com/name: dataclass-public
+spec:
+  to:
+    kind: Service
+    name: corpcal-service
+  port:
+    targetPort: http
+  tls:
+    termination: edge

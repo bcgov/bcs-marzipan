@@ -1,0 +1,137 @@
+name: Artifactory Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to build from
+        required: false
+        type: string
+      artifactory_image_repo:
+        description: Artifactory image repository to push to
+        required: false
+        type: string
+      target_environment:
+        description: Target environment for the build summary
+        required: false
+        type: string
+      image_tag:
+        description: Image tag to build and push
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build from
+        required: false
+        type: string
+      artifactory_image_repo:
+        description: Artifactory image repository to push to
+        required: true
+        type: string
+      target_environment:
+        description: Target environment for the build summary
+        required: false
+        type: string
+      image_tag:
+        description: Image tag to build and push
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ${{ vars.ARTIFACTORY_REGISTRY }}
+  ARTIFACTORY_DEV_IMAGE_REPO: ${{ vars.ARTIFACTORY_DEV_IMAGE_REPO }}
+  APP_VERSION: ${{ vars.APP_VERSION }}
+  BUILD_REF: ${{ inputs.ref || github.ref_name }}
+
+jobs:
+  artifactory-build:
+    name: Artifactory Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - name: Validate Artifactory configuration
+        run: |
+          if [[ -z "$REGISTRY" ]]; then
+            echo "::error::Set repo variable ARTIFACTORY_REGISTRY"
+            exit 1
+          fi
+
+          ARTIFACTORY_IMAGE_REPO="${{ inputs.artifactory_image_repo }}"
+          if [[ -z "$ARTIFACTORY_IMAGE_REPO" ]]; then
+            ARTIFACTORY_IMAGE_REPO="$ARTIFACTORY_DEV_IMAGE_REPO"
+          fi
+
+          if [[ -z "$ARTIFACTORY_IMAGE_REPO" ]]; then
+            echo "::error::Set repo variable ARTIFACTORY_DEV_IMAGE_REPO or pass artifactory_image_repo"
+            exit 1
+          fi
+
+          if [[ -z "${{ inputs.image_tag || vars.APP_VERSION }}" ]]; then
+            echo "::error::Set repo variable APP_VERSION or pass image_tag"
+            exit 1
+          fi
+
+          echo "ARTIFACTORY_IMAGE_REPO=$ARTIFACTORY_IMAGE_REPO" >> "$GITHUB_ENV"
+          echo "BUILD_IMAGE_TAG=${{ inputs.image_tag || vars.APP_VERSION }}" >> "$GITHUB_ENV"
+
+      - name: Login to Artifactory
+        run: |
+          echo "${{ secrets.ARTIFACTORY_PASSWORD }}" | \
+            docker login "$REGISTRY" \
+              -u "${{ secrets.ARTIFACTORY_USERNAME }}" --password-stdin
+
+      - name: Build calendar-service
+        run: |
+          docker build \
+            -f calendar-service/Dockerfile \
+            -t "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-service:$BUILD_IMAGE_TAG" \
+            .
+
+      - name: Build calendar-ui
+        run: |
+          docker build \
+            --build-arg APP_VERSION="$BUILD_IMAGE_TAG" \
+            --build-arg VITE_API_BASE_URL=/api \
+            -f calendar-ui/Dockerfile \
+            -t "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-ui:$BUILD_IMAGE_TAG" \
+            .
+      - name: Build DB migrate job
+        run: |
+          docker build \
+            -f Dockerfile.migrate \
+            -t "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-db-migrate:$BUILD_IMAGE_TAG" \
+            .
+
+      - name: Build DB seed job
+        run: |
+          docker build \
+            -f Dockerfile.seed \
+            -t "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-db-seed:$BUILD_IMAGE_TAG" \
+            .
+      - name: Push calendar-service
+        run: docker push "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-service:$BUILD_IMAGE_TAG"
+
+      - name: Push calendar-ui
+        run: docker push "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-ui:$BUILD_IMAGE_TAG"
+
+      - name: Push DB migrate job
+        run: docker push "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-db-migrate:$BUILD_IMAGE_TAG"
+
+      - name: Push DB seed job
+        run: docker push "$REGISTRY/$ARTIFACTORY_IMAGE_REPO/corpcal-db-seed:$BUILD_IMAGE_TAG"
+
+      - name: Summary
+        run: |
+          echo "## Build Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Registry:** ${{ env.REGISTRY }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Image repo:** $ARTIFACTORY_IMAGE_REPO" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Tag:** $BUILD_IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Branch:** $BUILD_REF" >> "$GITHUB_STEP_SUMMARY"

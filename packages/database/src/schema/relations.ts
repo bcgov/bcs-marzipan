@@ -1,7 +1,6 @@
 import { relations } from 'drizzle-orm';
 import {
   boolean,
-  index,
   integer,
   pgTable,
   primaryKey,
@@ -15,13 +14,13 @@ import { activities } from './activity';
 import {
   categories,
   commsMaterials,
-  reports,
   sectors,
   tags,
   themes,
   translatedLanguages,
 } from './lookups';
 import { ministries } from './ministry';
+import { organizations } from './organizations';
 import { teams } from './teams';
 import { users } from './user';
 
@@ -35,7 +34,7 @@ export const activityThemes = pgTable(
     activityId: integer('activity_id')
       .notNull()
       .references(() => activities.id),
-    themeId: uuid('theme_id')
+    themeId: integer('theme_id')
       .notNull()
       .references(() => themes.id),
     isActive: boolean('is_active').notNull().default(true),
@@ -157,6 +156,44 @@ export const activityTranslationsRequired = pgTable(
 );
 
 /**
+ * ActivityEventPlanners junction table - Many-to-many relationship between Activities and Event Planners
+ * eventPlannerId = users.id (users with is_event_planner); eventPlannerName = one-off free text. Backend prefers id when present.
+ * isLead marks the lead planner (exactly one per activity when planners exist).
+ */
+export const activityEventPlanners = pgTable('activity_event_planners', {
+  id: serial('id').primaryKey(),
+  activityId: integer('activity_id')
+    .notNull()
+    .references(() => activities.id),
+  eventPlannerId: integer('event_planner_id').references(() => users.id),
+  eventPlannerName: varchar('event_planner_name', { length: 255 }),
+  isLead: boolean('is_lead').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  timestamp: timestamp('timestamp', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * ActivityOrganizations junction table - Ministries and organizations per activity.
+ * organizationId = lookup; organizationName = one-off free text. Backend prefers id when present.
+ * isLead marks the lead org (exactly one per activity; required when any orgs exist).
+ */
+export const activityOrganizations = pgTable('activity_organizations', {
+  id: serial('id').primaryKey(),
+  activityId: integer('activity_id')
+    .notNull()
+    .references(() => activities.id),
+  organizationId: integer('organization_id').references(() => organizations.id),
+  organizationName: varchar('organization_name', { length: 255 }),
+  isLead: boolean('is_lead').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  timestamp: timestamp('timestamp', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
  * ActivityRepresentatives junction table - Many-to-many relationship between Activities and Representatives
  * Optional free text representativeName for representatives not in the governmentRepresentatives lookup table
  */
@@ -261,6 +298,34 @@ export const activityTranslationsRequiredRelations = relations(
   })
 );
 
+export const activityEventPlannersRelations = relations(
+  activityEventPlanners,
+  ({ one }) => ({
+    activity: one(activities, {
+      fields: [activityEventPlanners.activityId],
+      references: [activities.id],
+    }),
+    eventPlanner: one(users, {
+      fields: [activityEventPlanners.eventPlannerId],
+      references: [users.id],
+    }),
+  })
+);
+
+export const activityOrganizationsRelations = relations(
+  activityOrganizations,
+  ({ one }) => ({
+    activity: one(activities, {
+      fields: [activityOrganizations.activityId],
+      references: [activities.id],
+    }),
+    organization: one(organizations, {
+      fields: [activityOrganizations.organizationId],
+      references: [organizations.id],
+    }),
+  })
+);
+
 export const activityRepresentativesRelations = relations(
   activityRepresentatives,
   ({ one }) => ({
@@ -305,7 +370,7 @@ export const activityCommsContactsRelations = relations(
 export const ministryUsers = pgTable(
   'ministry_users',
   {
-    ministryId: uuid('ministry_id')
+    ministryId: integer('ministry_id')
       .notNull()
       .references(() => ministries.id),
     userId: integer('user_id')
@@ -333,6 +398,7 @@ export const ministryUsersRelations = relations(ministryUsers, ({ one }) => ({
 /**
  * UserTeams junction table - Many-to-many relationship between Users and Teams
  * Defines which teams a user belongs to for data scoping (what data the user can see).
+ * Role is 'owner' or 'member' (extensible via varchar).
  * Advanced, Admin, and System Admin roles bypass team scoping and see all data.
  */
 export const userTeams = pgTable(
@@ -344,6 +410,7 @@ export const userTeams = pgTable(
     teamId: integer('team_id')
       .notNull()
       .references(() => teams.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 50 }).notNull().default('member'), // 'owner' | 'member'
     isActive: boolean('is_active').notNull().default(true),
     timestamp: timestamp('timestamp', { withTimezone: true })
       .notNull()
@@ -364,10 +431,9 @@ export const userTeamsRelations = relations(userTeams, ({ one }) => ({
 }));
 
 /**
- * TeamCategories junction table - Many-to-many relationship between Categories and Teams
- * Controls which teams can view specific categories.
- * If a category has no entries in this table, it is viewable by all teams.
- * If a category has entries, only those teams can view it.
+ * TeamCategories junction table - Many-to-many relationship between Categories and Teams.
+ * Used when categories.visibility = 'team': only listed teams may select the category
+ * in the activity form. When visibility = 'global', junction rows are soft-deactivated.
  */
 export const teamCategories = pgTable(
   'team_categories',
@@ -396,6 +462,74 @@ export const teamCategoriesRelations = relations(teamCategories, ({ one }) => ({
     references: [teams.id],
   }),
 }));
+
+/**
+ * TeamTags junction table - Many-to-many relationship between Tags and Teams
+ * Controls which teams can view specific tags.
+ * If a tag has no entries in this table, it is viewable by all teams.
+ * If a tag has entries, only those teams can view it.
+ */
+export const teamTags = pgTable(
+  'team_tags',
+  {
+    tagId: integer('tag_id')
+      .notNull()
+      .references(() => tags.id),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id),
+    isActive: boolean('is_active').notNull().default(true),
+    timestamp: timestamp('timestamp', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tagId, table.teamId] })]
+);
+
+export const teamTagsRelations = relations(teamTags, ({ one }) => ({
+  tag: one(tags, {
+    fields: [teamTags.tagId],
+    references: [tags.id],
+  }),
+  team: one(teams, {
+    fields: [teamTags.teamId],
+    references: [teams.id],
+  }),
+}));
+
+/**
+ * TeamCommsMaterials junction - team-scoped comms materials (visibility = 'team').
+ */
+export const teamCommsMaterials = pgTable(
+  'team_comms_materials',
+  {
+    commsMaterialId: integer('comms_material_id')
+      .notNull()
+      .references(() => commsMaterials.id),
+    teamId: integer('team_id')
+      .notNull()
+      .references(() => teams.id),
+    isActive: boolean('is_active').notNull().default(true),
+    timestamp: timestamp('timestamp', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.commsMaterialId, table.teamId] })]
+);
+
+export const teamCommsMaterialsRelations = relations(
+  teamCommsMaterials,
+  ({ one }) => ({
+    commsMaterial: one(commsMaterials, {
+      fields: [teamCommsMaterials.commsMaterialId],
+      references: [commsMaterials.id],
+    }),
+    team: one(teams, {
+      fields: [teamCommsMaterials.teamId],
+      references: [teams.id],
+    }),
+  })
+);
 
 /**
  * ActivityTags junction table - Many-to-many relationship between Activities and Tags
@@ -441,69 +575,6 @@ export const activitySectors = pgTable(
   (table) => [primaryKey({ columns: [table.activityId, table.sectorId] })]
 );
 
-/**
- * FavoriteActivity junction table - Many-to-many relationship between Users and Activities (Watch Lists/Favorites)
- * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/FavoriteActivity.cs
- */
-export const favoriteActivities = pgTable(
-  'favorite_activities',
-  {
-    userId: integer('user_id')
-      .notNull()
-      .references(() => users.id),
-    activityId: integer('activity_id')
-      .notNull()
-      .references(() => activities.id),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.activityId] })]
-);
-
-/**
- * activityReportSettings junction table - Per-activity report settings
- * Stores whether an activity is omitted from a specific report.
- *
- * Every activity must have a setting for every active report.
- * When an activity is created, default rows are created with omitted=false.
- * Users can update the omitted value to exclude activities from specific reports.
- *
- * Inclusion logic:
- * - If omitted=true: activity is omitted from report (regardless of isConfidential)
- * - If omitted=false and isConfidential=false: activity included with standard details
- * - If omitted=false and isConfidential=true: activity included with placeholder (redacted) details
- */
-export const activityReportSettings = pgTable(
-  'activity_report_settings',
-  {
-    activityId: integer('activity_id')
-      .notNull()
-      .references(() => activities.id),
-    reportId: integer('report_id')
-      .notNull()
-      .references(() => reports.id),
-
-    // Whether this activity is omitted from this report
-    // If true: activity is omitted (regardless of isConfidential)
-    // If false: activity is included (standard if !isConfidential, placeholder if isConfidential)
-    omitted: boolean('omitted').notNull().default(false),
-
-    // Book-keeping
-    timestamp: timestamp('timestamp', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.activityId, table.reportId] }),
-    // Indexes for performance
-    index('idx_activity_report_settings_activity_id').on(table.activityId),
-    index('idx_activity_report_settings_report_id').on(table.reportId),
-    index('idx_activity_report_settings_activity_report').on(
-      table.activityId,
-      table.reportId
-    ),
-    index('idx_activity_report_settings_omitted').on(table.omitted),
-  ]
-);
-
 // Relations for new junction tables
 export const activityTagsRelations = relations(activityTags, ({ one }) => ({
   activity: one(activities, {
@@ -526,34 +597,6 @@ export const activitySectorsRelations = relations(
     sector: one(sectors, {
       fields: [activitySectors.sectorId],
       references: [sectors.id],
-    }),
-  })
-);
-
-export const favoriteActivitiesRelations = relations(
-  favoriteActivities,
-  ({ one }) => ({
-    user: one(users, {
-      fields: [favoriteActivities.userId],
-      references: [users.id],
-    }),
-    activity: one(activities, {
-      fields: [favoriteActivities.activityId],
-      references: [activities.id],
-    }),
-  })
-);
-
-export const activityReportSettingsRelations = relations(
-  activityReportSettings,
-  ({ one }) => ({
-    activity: one(activities, {
-      fields: [activityReportSettings.activityId],
-      references: [activities.id],
-    }),
-    report: one(reports, {
-      fields: [activityReportSettings.reportId],
-      references: [reports.id],
     }),
   })
 );

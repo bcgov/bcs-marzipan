@@ -15,8 +15,13 @@
 /calendar-service/build/
 /calendar-ui/dist/
 /calendar-ui/build/
+/calendar-ui/vitest-activity-form.json
+/calendar-ui/vitest-results.json
+.tmp-vitest*
 !/openshift/build/
 !/openshift/build/**
+!/openshift/emerald/build/
+!/openshift/emerald/build/**
 
 # packages build output and dependencies
 /packages/*/dist/
@@ -32,13 +37,16 @@ lerna-debug.log*
 # environment variables
 .env*
 !.env.example
+!**/.env.example
 .env.local
 .env.*.local
 
 # editor and OS specific files
 .DS_Store
 Thumbs.db
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 .idea/
 *.patch
 

@@ -1,360 +1,267 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { ErrorBoundary } from 'react-error-boundary';
-import { useForm } from 'react-hook-form';
-import React, { useEffect, useRef, useState, type FC } from 'react';
+import type { FieldErrors } from 'react-hook-form';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 
+import { getActivityFormSectionFieldKeys } from '@corpcal/shared';
 import { PERMISSIONS } from '@corpcal/shared/auth';
-import { ActivityStatusName } from '@corpcal/shared/constants/constants';
 import {
   createActivityRequestSchema,
+  type ActivityFormData,
   type CreateActivityRequest,
 } from '@corpcal/shared/schemas';
+import { buildCommsMaterialReleaseFlagsById } from '@corpcal/shared/utils';
+import {
+  ActivityFormBody,
+  ActivityFormMissingFieldsHint,
+  ActivityFormStickyHeader,
+} from '@/components/activity';
+import { CreateActivityConfirmModal } from '@/components/activity/activities/CreateActivityConfirmModal';
+import { PageHeader } from '@/components/layout';
+import {
+  FormErrorFallback,
+  LockoutBanner,
+  LockoutBannerContent,
+  StatusMessage,
+} from '@/components/shared';
+import { Button } from '@/components/ui/button';
 
-import { createActivity } from '../api/activitiesApi';
-import {
-  ActivityCommsSection,
-  ActivityEventSection,
-  ActivityNewsReleaseSection,
-  ActivityOverviewSection,
-  ActivityReportsSection,
-  ActivityScheduleSection,
-  ActivitySharingSection,
-} from '../components/ActivityFormSections';
-import { AutosaveIndicator } from '../components/AutosaveIndicator';
-import { PageHeader } from '../components/PageHeader';
-import { StatusMessage } from '../components/StatusMessage';
-import { Button } from '../components/ui/button';
 import { Form } from '../components/ui/form';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../components/ui/popover';
-import {
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  ResumeDialog,
-} from '../components/ui/resumeDraftDialog';
+import { useActivityFormSetup } from '../hooks/useActivityFormSetup';
+import { useActivityFormSubmitState } from '../hooks/useActivityFormSubmitState';
 import { useAuth } from '../hooks/useAuth';
-import { useAutoSave } from '../hooks/useAutoSave';
-import { useFormLookups } from '../hooks/useFormLookups';
-import { useDateStatuses, useTimeStatuses } from '../hooks/useLookups';
+import { useCreateActivity } from '../hooks/useCalendar';
+import { useElementIsIntersecting } from '../hooks/useElementIsIntersecting';
+import { useRecurringEditLockout } from '../hooks/useRecurringLockoutBanner';
+import { getActivityFieldLabel } from '../lib/activity-form-labels';
+import { getActivityFormBackTarget } from '../lib/activity-form-navigation-state';
+import { buildPayloadForCreate } from '../lib/activity-form-payload';
+import { resolveTranslationStatusLookupIds } from '../lib/activity-form-translation-required';
+import { showActivityMutationSuccessToast } from '../lib/activity-mutation-success-toast';
+import { resolveActivityToastDisplayId } from '../lib/activity-toast-options';
 import {
   ACCESS_DENIED_CREATE_ACTIVITY_MESSAGE,
   ACCESS_DENIED_TITLE,
-  ERROR_DETAILS_LABEL,
-  RENDER_FORM_ERROR_TITLE,
-  TRY_AGAIN_LABEL,
 } from '../lib/error-messages';
-import { getFriendlyErrorMessage, showErrorToast } from '../lib/error-toast';
-import { getMissingRequiredFields } from '../lib/form-utils';
+import { showErrorToast } from '../lib/error-toast';
+import {
+  buildActivityFormValidationFailureLog,
+  focusFirstInvalidField,
+  focusRequiredField,
+  getMissingRequiredFieldItemsFromZodError,
+} from '../lib/form-utils';
 import { createLogger } from '../lib/logger';
-
-type FormData = CreateActivityRequest & {
-  categoryIds?: number[];
-  tagIds?: number[];
-  commsMaterialIds?: number[];
-  translationLanguageIds?: number[];
-  sharedWithMinistryIds?: string[];
-};
-
-/**
- * Default form values that match the FormData type.
- * Used for both form initialization and reset operations.
- */
-const getDefaultFormValues = (): Partial<FormData> => ({
-  isAllDay: false,
-  isIssue: false,
-  isConfidential: false,
-  categoryIds: [],
-  tagIds: [],
-  commsMaterialIds: [],
-  translationLanguageIds: [],
-  representatives: [],
-  sharedWithMinistryIds: [],
-  reportSettings: [],
-  // Set these to match what the effects set on mount
-  dateStatusId: 1, // Default to 1, or whatever the 'unknown' status id is
-  timeStatusId: 1, // Default to 1, or whatever the 'unknown' status id is
-  pitchRequired: false,
-});
-
-/** Stable default values for autosave comparison and reset (e.g. start fresh). */
-const DEFAULT_FORM_VALUES = getDefaultFormValues();
-
-// Key used to store draft dialog session state in sessionStorage
-const DRAFT_DIALOG_SESSION_KEY = 'create-activity-draft-dialog';
+import { getRecurringEditLockoutErrorMessage } from '../lib/recurring-edit-lockout-error';
+import { getRecurringLockoutInlineMessage } from '../lib/recurring-lockout-inline-message';
+import { TOAST_DURATION_MS } from '../lib/toast-durations';
 
 const logger = createLogger('CreateActivityForm');
 
+/** Match sticky back bar height (py-3 + h-8 sm button ≈ 56px). IO rootMargin only accepts px or %. */
+const LOCK_BANNER_INTERSECTION_ROOT_MARGIN = '-56px 0px 0px 0px';
+
+/** Create flow: navigates back to the list (or `location.state.from`) after submit/cancel; same-tab as Activity list. */
 export const CreateActivityForm: FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const listOrBackPath = getActivityFormBackTarget(location.state) ?? '/';
+
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showMissingFieldsPopover, setShowMissingFieldsPopover] =
-    useState(false);
-  const draftCheckedRef = useRef(false);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [validatedData, setValidatedData] = useState<ActivityFormData | null>(
+    null
+  );
 
-  // Check permissions and auth state (userId is used internally by useAutoSave)
-  const {
-    hasPermission,
-    isLoading: isAuthLoading,
-    isAuthenticated,
-  } = useAuth();
+  const createMutation = useCreateActivity();
+  const { hasPermission, isLoading: isAuthLoading, user } = useAuth();
   const canCreateActivity = hasPermission(PERMISSIONS.ACTIVITIES.CREATE);
+  const hasCreateAny = hasPermission(PERMISSIONS.ACTIVITIES.CREATE_ANY);
+  const canReviewActivities = hasPermission(PERMISSIONS.ACTIVITIES.REVIEW);
+  const canViewActivity = hasPermission(PERMISSIONS.ACTIVITIES.VIEW);
 
-  // Fetch date and time statuses
-  const { data: dateStatuses } = useDateStatuses();
-  const { data: timeStatuses } = useTimeStatuses();
+  const {
+    isBlocked: isBlockedByRecurringLockout,
+    schedule: recurringLockoutSchedule,
+  } = useRecurringEditLockout(user?.permissions ?? []);
 
-  // Fetch all lookup data
-  const lookups = useFormLookups();
+  const lockoutInlineMessage = useMemo(
+    () =>
+      recurringLockoutSchedule != null
+        ? getRecurringLockoutInlineMessage(recurringLockoutSchedule)
+        : '',
+    [recurringLockoutSchedule]
+  );
 
-  const form = useForm<FormData>({
-    resolver: zodResolver(createActivityRequestSchema) as any,
-    mode: 'onChange', // Validate on change to enable real-time validation
-    defaultValues: {
-      ...getDefaultFormValues(),
-    },
+  const [lockoutBannerSentinel, setLockoutBannerSentinel] =
+    useState<HTMLDivElement | null>(null);
+  const lockoutBannerInView = useElementIsIntersecting(
+    lockoutBannerSentinel,
+    isBlockedByRecurringLockout,
+    LOCK_BANNER_INTERSECTION_ROOT_MARGIN,
+    0
+  );
+
+  const {
+    form,
+    resolverSchema,
+    lookups,
+    leadTeamOptions,
+    leadTeamOptionsError,
+    leadTeamOptionsFetching,
+    refetchLeadTeamOptions,
+    commsContactCandidates,
+  } = useActivityFormSetup({
+    mode: 'create',
+    leadTeamFetchEnabled: canCreateActivity,
+    userId: user?.id,
+    userTeamIds: user?.teamIds,
+    hasCreateAny,
   });
 
-  // Set default date and time statuses to "unknown" when they're loaded
-  useEffect(() => {
-    if (dateStatuses && !form.getValues('dateStatusId')) {
-      const unknownStatus = dateStatuses.find((s) => s.name === 'unknown');
-      if (unknownStatus) {
-        form.setValue('dateStatusId', unknownStatus.id as number);
-      }
-    }
-  }, [dateStatuses, form]);
+  const createActivityFormRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    if (timeStatuses && !form.getValues('timeStatusId')) {
-      const unknownStatus = timeStatuses.find((s) => s.name === 'unknown');
-      if (unknownStatus) {
-        form.setValue('timeStatusId', unknownStatus.id as number);
-      }
-    }
-  }, [timeStatuses, form]);
-
-  // Set default activityStatusId to "new" when lookups are loaded
-  useEffect(() => {
-    if (lookups.activityStatuses.length > 0) {
-      const currentValue = form.getValues('activityStatusId');
-      // Only set if not already set (undefined, null, or 0 are considered unset)
-      if (currentValue === undefined || currentValue === null) {
-        const newStatus = lookups.activityStatuses.find(
-          (status) => status.name === ('new' satisfies ActivityStatusName)
-        );
-        if (newStatus) {
-          form.setValue('activityStatusId', newStatus.id, {
-            shouldValidate: true,
-          });
-        }
-      }
-    }
-  }, [lookups.activityStatuses, form]);
-
-  // Get form values for autosave - use subscription pattern to avoid infinite loops
-  const [formValues, setFormValues] = useState<Partial<FormData>>(() =>
-    form.getValues()
-  );
-  const previousValuesRef = useRef<string>('');
-
-  useEffect(() => {
-    // Subscribe to form changes and only update state when values actually change
-    const subscription = form.watch((values) => {
-      const newValues = values as Partial<FormData>;
-      const newValuesStr = JSON.stringify(newValues);
-
-      // Only update if values actually changed
-      if (newValuesStr !== previousValuesRef.current) {
-        previousValuesRef.current = newValuesStr;
-        setFormValues(newValues);
-      }
+  const { missingFields, missingFieldItems, missingFieldsHelperText } =
+    useActivityFormSubmitState(form, {
+      getFieldLabel: getActivityFieldLabel,
+      schema: createActivityRequestSchema,
     });
 
-    // Initialize previous values ref
-    previousValuesRef.current = JSON.stringify(form.getValues());
-
-    return () => subscription.unsubscribe();
-  }, [form]);
-
-  // Autosave integration: userId comes from auth context inside useAutoSave
-  const initialDraftExistsRef = useRef(false);
-  const [showDraftDialog, setShowDraftDialog] = useState(false);
-
-  const {
-    existingDraft,
-    isDraftLoading,
-    isSaving,
-    lastSaved,
-    deleteDraft,
-    resetInitialFormData,
-  } = useAutoSave(
-    'activity',
-    formValues,
-    undefined,
-    {
-      debounceMs: 3000, // Save 3 seconds after user stops typing
-      enabled: !isSubmitting, // Disable during submission
-      onSaveError: (err) => {
-        logger.error('Draft save failed', err);
-        showErrorToast(err, 'Draft could not be saved.');
-      },
-    },
-    DEFAULT_FORM_VALUES
+  const translationStatusLookupIds = useMemo(
+    () =>
+      resolveTranslationStatusLookupIds(lookups.translationRequiredStatuses),
+    [lookups.translationRequiredStatuses]
+  );
+  const commsMaterialReleaseFlagsById = useMemo(
+    () =>
+      buildCommsMaterialReleaseFlagsById(
+        lookups.commsMaterials.map((m) => ({
+          id: m.id,
+          releaseType: m.releaseType ?? null,
+        }))
+      ),
+    [lookups.commsMaterials]
   );
 
-  // On first load, record if a draft existed at mount, and only ever show dialog if it did
-  const didCheckInitialDraft = useRef(false);
   useEffect(() => {
-    if (isDraftLoading || didCheckInitialDraft.current) return;
-    didCheckInitialDraft.current = true;
-    if (
-      existingDraft?.draftData &&
-      Object.keys(existingDraft.draftData).length > 0
-    ) {
-      initialDraftExistsRef.current = true;
-      setShowDraftDialog(true);
-    } else {
-      initialDraftExistsRef.current = false;
+    if (!isBlockedByRecurringLockout) {
+      return;
     }
-  }, [existingDraft, isDraftLoading]);
 
-  // Prevent dialog from ever being shown if a draft did not exist at mount
-  useEffect(() => {
-    if (!isDraftLoading && !initialDraftExistsRef.current && showDraftDialog) {
-      setShowDraftDialog(false);
-    }
-  }, [isDraftLoading, showDraftDialog]);
-
-  // ...existing code...
-  // Reset dialog session flag if user starts fresh or continues draft
-  const handleContinueDraft = () => {
-    if (existingDraft?.draftData) {
-      form.reset(existingDraft.draftData as FormData);
-    }
-    setShowDraftDialog(false);
-    sessionStorage.removeItem(DRAFT_DIALOG_SESSION_KEY);
-  };
-
-  const handleStartFresh = () => {
-    if (existingDraft) {
-      deleteDraft();
-    }
-    setShowDraftDialog(false);
-    draftCheckedRef.current = false;
-    form.reset(getDefaultFormValues(), {
-      keepDirty: false,
-      keepTouched: false,
-    });
-    resetInitialFormData();
-    sessionStorage.removeItem(DRAFT_DIALOG_SESSION_KEY);
-  };
+    setShowConfirmModal(false);
+    setValidatedData(null);
+  }, [isBlockedByRecurringLockout]);
 
   const handleCancel = () => {
-    // Delete the draft if it exists (hook uses delete-by-form; no need to await for close)
-    if (existingDraft) {
-      try {
-        deleteDraft();
-      } catch (e) {
-        logger.warn('Error deleting draft on cancel', e);
-      }
-    }
-
-    sessionStorage.removeItem(DRAFT_DIALOG_SESSION_KEY);
-    form.reset();
-    window.close();
+    void form.reset();
+    void navigate(listOrBackPath);
   };
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = (data: ActivityFormData) => {
+    setValidatedData(data);
+    setShowConfirmModal(true);
+  };
+
+  const handleConfirmedSubmit = async (
+    notes?: string,
+    markAsReviewed?: boolean
+  ) => {
+    if (!validatedData || isBlockedByRecurringLockout) return;
+    const titleForToast = validatedData.title;
     setIsSubmitting(true);
     try {
-      // Prepare submit data with junction table arrays
       const formValues = form.getValues();
-      const submitData = {
-        ...data,
-        activityStatusId: data.activityStatusId,
-        startDate: data.startDate || null,
-        endDate: data.endDate || null,
-        startTime: data.startTime || null,
-        endTime: data.endTime || null,
-        categoryIds:
-          formValues.categoryIds && formValues.categoryIds.length > 0
-            ? formValues.categoryIds
-            : undefined,
-        tagIds:
-          formValues.tagIds && formValues.tagIds.length > 0
-            ? formValues.tagIds
-            : undefined,
-        commsMaterialIds:
-          formValues.commsMaterialIds && formValues.commsMaterialIds.length > 0
-            ? formValues.commsMaterialIds
-            : undefined,
-        translationLanguageIds:
-          formValues.translationLanguageIds &&
-          formValues.translationLanguageIds.length > 0
-            ? formValues.translationLanguageIds
-            : undefined,
-        representatives:
-          formValues.representatives && formValues.representatives.length > 0
-            ? formValues.representatives
-            : undefined,
-        sharedWithMinistryIds:
-          formValues.sharedWithMinistryIds &&
-          formValues.sharedWithMinistryIds.length > 0
-            ? formValues.sharedWithMinistryIds
-            : undefined,
-      };
+      const submitData = buildPayloadForCreate(validatedData, formValues, {
+        markAsReviewed: canReviewActivities ? markAsReviewed : undefined,
+        translationStatusLookupIds,
+        commsMaterialReleaseFlagsById,
+      });
+      const payload = {
+        ...submitData,
+        ...(notes ? { activityHistoryNotes: notes } : {}),
+      } as CreateActivityRequest;
 
-      await createActivity(submitData);
+      const created = await createMutation.mutateAsync(payload);
+      const newActivityId = created.id;
 
-      // Delete draft after successful creation
-      if (existingDraft) {
-        deleteDraft();
-      }
+      // Close the dialog before toast/navigation so we are not animating the portal while the route tears down.
+      setShowConfirmModal(false);
+      setValidatedData(null);
+      setIsSubmitting(false);
 
-      // Close the window after successful creation
-      window.close();
+      const toastId = `activity-created-${newActivityId}`;
+      const subtitleTitle =
+        (titleForToast ?? '').trim().length > 0
+          ? (titleForToast ?? '')
+          : (created.title ?? '');
+      showActivityMutationSuccessToast({
+        toastId,
+        kind: 'created',
+        displayId: resolveActivityToastDisplayId(
+          created.displayId,
+          newActivityId
+        ),
+        title: subtitleTitle,
+        activityId: newActivityId,
+        showViewButton: canViewActivity,
+        onViewNavigate: (aid) => {
+          void navigate(`/activity/${aid}`);
+        },
+      });
+
+      void navigate(listOrBackPath, { replace: true });
     } catch (error) {
       logger.error('Failed to create activity', error);
-      showErrorToast(error);
-    } finally {
+      showErrorToast(
+        error,
+        getRecurringEditLockoutErrorMessage(error) ??
+          'Your activity could not be created. If the problem persists, please contact calendar admins.'
+      );
       setIsSubmitting(false);
     }
   };
 
-  const onError = () => {
-    logger.error('Form validation failed');
+  const onError = (errors: FieldErrors<ActivityFormData>) => {
+    const values = form.getValues();
+    const validationLog = buildActivityFormValidationFailureLog(
+      errors,
+      values,
+      resolverSchema,
+      createActivityRequestSchema
+    );
+    logger.error('Form validation failed', validationLog);
+    focusFirstInvalidField(errors, {
+      getFieldLabel: getActivityFieldLabel,
+      fieldOrder: getActivityFormSectionFieldKeys(),
+      root: createActivityFormRef.current,
+    });
+    const resolverParse = resolverSchema.safeParse(values);
+    const missingLabels = !resolverParse.success
+      ? getMissingRequiredFieldItemsFromZodError(
+          resolverParse.error,
+          getActivityFieldLabel,
+          getActivityFormSectionFieldKeys()
+        ).map((field) => field.label)
+      : [];
+    const detail =
+      missingLabels.length > 0
+        ? `Required fields missing: ${missingLabels.join(', ')}`
+        : validationLog.resolverIssues.length > 0
+          ? validationLog.resolverIssues
+              .map((issue) =>
+                issue.path
+                  ? `${getActivityFieldLabel(issue.path.split('.')[0] ?? issue.path) ?? issue.path}: ${issue.message}`
+                  : issue.message
+              )
+              .join('; ')
+          : missingFields.length > 0
+            ? `Required fields missing: ${missingFields.join(', ')}`
+            : 'Please fix the validation errors and try again.';
+    toast.error('Submission failed', {
+      description: detail,
+      duration: TOAST_DURATION_MS.error,
+    });
   };
-
-  // Map field names to user-friendly labels
-  const getFieldLabel = (fieldName: string): string => {
-    const fieldLabelMap: Record<string, string> = {
-      title: 'Title',
-      categoryIds: 'Category',
-      startDate: 'Start Date',
-      endDate: 'End Date',
-      startTime: 'Start Time',
-      endTime: 'End Time',
-      leadOrgId: 'Lead Organization',
-      commsContactLeadId: 'Comms Contact',
-      eventPlannerLeadId: 'Event Planner',
-      activityStatusId: 'Activity Status',
-      leadMinistryId: 'Lead Ministry',
-      venueAddress: 'Venue Address',
-      street: 'Street Address',
-      city: 'City',
-      provinceOrState: 'Province/State',
-      country: 'Country',
-    };
-    return fieldLabelMap[fieldName] || fieldName;
-  };
-  // Check if form is valid - trigger validation if needed
-  const isFormValid = form.formState.isValid;
-  const missingFields = getMissingRequiredFields(form.formState, getFieldLabel);
 
   // Show loading state while checking auth
   if (isAuthLoading) {
@@ -396,197 +303,125 @@ export const CreateActivityForm: FC = () => {
     );
   }
 
-  // Transform data for form sections
-  const commsLeadOptions = lookups.users;
-
-  const ErrorFallback = ({
-    error,
-    resetErrorBoundary,
-  }: {
-    error: unknown;
-    resetErrorBoundary: () => void;
-  }) => {
-    const friendlyMessage = getFriendlyErrorMessage(error);
-    const rawMessage = error instanceof Error ? error.message : String(error);
-    return (
-      <div className="mx-auto max-w-200 px-4 py-8" role="alert">
-        <div className="mb-8">
-          <h1 className="text-destructive mb-2 text-3xl font-bold">
-            {RENDER_FORM_ERROR_TITLE}
-          </h1>
-          <p className="text-muted-foreground mb-4">{friendlyMessage}</p>
-          <details className="mb-4">
-            <summary className="cursor-pointer text-sm font-medium">
-              {ERROR_DETAILS_LABEL}
-            </summary>
-            <pre className="bg-muted mt-2 overflow-auto rounded p-4 text-sm">
-              {rawMessage}
-            </pre>
-          </details>
-          <Button onClick={resetErrorBoundary} variant="default">
-            {TRY_AGAIN_LABEL}
-          </Button>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <ErrorBoundary FallbackComponent={ErrorFallback}>
-      <div className="mx-auto max-w-full px-4 py-8">
-        {/* Draft Recovery Dialog */}
-        <ResumeDialog open={showDraftDialog} onOpenChange={setShowDraftDialog}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Continue where you left off?</DialogTitle>
-              <DialogDescription>
-                You have a saved draft for this activity form. Would you like to
-                continue editing it, or start with a fresh form?
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={handleStartFresh}
-                type="button"
-              >
-                Start Fresh
-              </Button>
-              <Button onClick={handleContinueDraft} type="button">
-                Continue Draft
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </ResumeDialog>
+    <ErrorBoundary FallbackComponent={FormErrorFallback}>
+      <ActivityFormStickyHeader
+        lockStrip={
+          isBlockedByRecurringLockout ? (
+            <LockoutBannerContent
+              message={lockoutInlineMessage}
+              className="max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1"
+            />
+          ) : undefined
+        }
+        lockStripVisible={isBlockedByRecurringLockout && !lockoutBannerInView}
+      />
+      <PageHeader title="Create New Activity" />
 
-        <div className="mx-auto max-w-7xl px-4 py-8">
-          <PageHeader
-            title="Create New Activity"
-            description="Fill in the activity details below"
-            action={
-              <AutosaveIndicator
-                isAuthenticated={isAuthenticated}
-                isSaving={isSaving}
-                lastSaved={lastSaved}
-                isLoading={isDraftLoading}
-              />
-            }
+      {isBlockedByRecurringLockout && (
+        <div ref={setLockoutBannerSentinel}>
+          <LockoutBanner
+            inert={!lockoutBannerInView}
+            message={lockoutInlineMessage}
+          />
+        </div>
+      )}
+
+      <Form {...form}>
+        <form
+          ref={createActivityFormRef}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.handleSubmit(onSubmit, onError)(e);
+          }}
+        >
+          {canCreateActivity && leadTeamOptionsError && (
+            <div className="border-destructive/50 bg-destructive/10 text-destructive mb-4 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+              <span>Could not load lead team options.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void refetchLeadTeamOptions();
+                }}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+          <ActivityFormBody
+            lookups={lookups}
+            commsContactCandidates={commsContactCandidates}
+            readOnly={isBlockedByRecurringLockout}
+            showFieldChangeHighlights={false}
+            leadTeamField={{
+              options: leadTeamOptions,
+              displayLabel: null,
+              optionsFetching: leadTeamOptionsFetching,
+            }}
           />
 
-          <Form {...form}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void form.handleSubmit(onSubmit, onError)(e);
-              }}
-            >
-              {/* Two Column Layout */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                {/* Left Column */}
-                <div className="space-y-6">
-                  {/* Overview Section */}
-                  <ActivityOverviewSection
-                    categories={lookups.categories}
-                    ministries={lookups.ministries}
-                    organizations={lookups.organizations}
-                    tags={lookups.tags}
-                  />
+          <div className="bg-background sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-4 py-4">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void handleCancel();
+                }}
+                disabled={isSubmitting}
+                title="Close the create window without saving"
+              >
+                Cancel
+              </Button>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-4">
+              {missingFieldsHelperText != null && (
+                <ActivityFormMissingFieldsHint
+                  helperText={missingFieldsHelperText}
+                  fields={missingFieldItems}
+                  onFieldSelect={(fieldName) =>
+                    focusRequiredField(fieldName, {
+                      root: createActivityFormRef.current,
+                    })
+                  }
+                />
+              )}
+              <Button
+                type="submit"
+                variant="default"
+                disabled={isSubmitting || isBlockedByRecurringLockout}
+              >
+                {isSubmitting ? 'Submitting...' : 'Submit'}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </Form>
 
-                  {/* Comms Section */}
-                  <ActivityCommsSection
-                    commsMaterialOptions={lookups.commsMaterials}
-                    commsLeadOptions={commsLeadOptions}
-                    activityStatusOptions={lookups.activityStatuses}
-                  />
-
-                  {/* News Release Section */}
-                  <ActivityNewsReleaseSection
-                    translationLanguageOptions={lookups.translationLanguages}
-                    newsReleaseDistributionOptions={
-                      lookups.newsReleaseDistributions
-                    }
-                    newsReleaseOriginOptions={lookups.newsReleaseOrigins}
-                  />
-                </div>
-
-                {/* Right Column */}
-                <div className="space-y-6">
-                  {/* Reports Section */}
-                  <ActivityReportsSection form={form} />
-
-                  {/* Schedule Section */}
-                  <ActivityScheduleSection form={form} />
-
-                  {/* Event Section */}
-                  <ActivityEventSection
-                    representativeOptions={lookups.governmentRepresentatives}
-                    premierRequestedOptions={lookups.premierRequested}
-                    eventPlannerOptions={lookups.eventPlanners}
-                  />
-
-                  {/* Sharing Section */}
-                  <ActivitySharingSection
-                    sharedWithTeamOptions={[]} // TODO: Fetch teams from API when available
-                  />
-                </div>
-              </div>
-
-              {/* Form Actions */}
-              <div className="flex justify-end gap-4 pt-6">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    void handleCancel();
-                  }}
-                  disabled={isSubmitting}
-                  title="This will discard any draft data and close the page"
-                >
-                  Cancel
-                </Button>
-                {!isFormValid && missingFields.length > 0 ? (
-                  <Popover open={showMissingFieldsPopover}>
-                    <PopoverTrigger asChild>
-                      <div
-                        onMouseEnter={() => setShowMissingFieldsPopover(true)}
-                        onMouseLeave={() => setShowMissingFieldsPopover(false)}
-                      >
-                        <Button
-                          type="submit"
-                          disabled={true}
-                          className="cursor-not-allowed"
-                        >
-                          {isSubmitting ? 'Submitting...' : 'Submit'}
-                        </Button>
-                      </div>
-                    </PopoverTrigger>
-                    <PopoverContent
-                      className="w-80"
-                      onMouseEnter={() => setShowMissingFieldsPopover(true)}
-                      onMouseLeave={() => setShowMissingFieldsPopover(false)}
-                    >
-                      <div className="space-y-2">
-                        <h4 className="text-sm font-medium">
-                          Required fields missing:
-                        </h4>
-                        <ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm">
-                          {missingFields.map((field) => (
-                            <li key={field}>{field}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                ) : (
-                  <Button type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? 'Submitting...' : 'Submit'}
-                  </Button>
-                )}
-              </div>
-            </form>
-          </Form>
-        </div>
-      </div>
+      {showConfirmModal ? (
+        <CreateActivityConfirmModal
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setShowConfirmModal(false);
+              setValidatedData(null);
+            }
+          }}
+          formData={form.getValues()}
+          lookups={lookups}
+          dateStatuses={lookups.dateStatuses}
+          timeStatuses={lookups.timeStatuses}
+          leadTeamOptions={leadTeamOptions}
+          onConfirm={(notes, markAsReviewed) =>
+            void handleConfirmedSubmit(notes, markAsReviewed)
+          }
+          showMarkAsReviewed={canReviewActivities}
+          isSubmitting={isSubmitting}
+          confirmDisabled={isBlockedByRecurringLockout}
+        />
+      ) : null}
     </ErrorBoundary>
   );
 };

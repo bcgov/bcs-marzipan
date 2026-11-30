@@ -50,6 +50,7 @@ export interface ProblemDetails {
   detail: string;
   instance: string;
   correlationId: string;
+  reason?: string;
   errors?: Array<{ path: string; message: string; code?: string }>;
   timestamp?: string;
   stack?: string; // Only in development
@@ -66,6 +67,7 @@ export class ApiError extends Error {
   public readonly detail: string;
   public readonly correlationId: string;
   public readonly instance: string;
+  public readonly reason?: string;
   public readonly errors?: Array<{
     path: string;
     message: string;
@@ -81,6 +83,7 @@ export class ApiError extends Error {
     this.detail = problemDetails.detail;
     this.correlationId = problemDetails.correlationId;
     this.instance = problemDetails.instance;
+    this.reason = problemDetails.reason;
     this.errors = problemDetails.errors;
     this.timestamp = problemDetails.timestamp;
 
@@ -176,19 +179,31 @@ export function parseErrorResponse(error: unknown): ProblemDetails | null {
   // Fallback: construct Problem Details from standard error response
   const statusCode =
     getNumber(response, 'statusCode', 0) || getNumber(response, 'status', 500);
-  if (!isRecord(data) || !hasKeys(data, 'message') || !statusCode) return null;
-
-  const messageStr = getString(data, 'message', 'An error occurred');
   const headers = isRecord(response.headers) ? response.headers : {};
   const config = isRecord(error.config) ? error.config : {};
 
+  let detail: string;
+  if (isRecord(data) && hasKeys(data, 'message')) {
+    detail = getString(data, 'message', 'An error occurred');
+  } else if (typeof data === 'string' && data.trim() !== '') {
+    detail = data.trim();
+  } else if (statusCode >= 400) {
+    detail = `Request failed with status ${statusCode}`;
+  } else {
+    return null;
+  }
+
   return {
     type: `https://api.example.com/errors/${statusCode}`,
-    title: messageStr,
+    title: detail,
     status: statusCode,
-    detail: messageStr,
+    detail,
     instance: getString(config, 'url', ''),
     correlationId: getString(headers, 'x-correlation-id', 'unknown'),
+    reason:
+      isRecord(data) && typeof data.reason === 'string'
+        ? data.reason
+        : undefined,
   };
 }
 
@@ -208,6 +223,11 @@ function createFallbackApiError(detail: string): ApiError {
  * Create ApiError from axios error or other error types
  */
 export function createApiError(error: unknown): ApiError | NetworkError {
+  // Axios interceptors may have already normalized the failure.
+  if (error instanceof ApiError || error instanceof NetworkError) {
+    return error;
+  }
+
   // Check for network error (no response)
   if (isRecord(error) && hasKeys(error, 'code')) {
     const code = error.code;
@@ -219,10 +239,12 @@ export function createApiError(error: unknown): ApiError | NetworkError {
           ? headers['X-Correlation-ID']
           : undefined;
 
-      return new NetworkError(
-        'Network error: Unable to connect to server',
-        correlationId
-      );
+      const detail =
+        code === 'ECONNABORTED'
+          ? 'Request timed out before the server finished responding.'
+          : 'Network error: Unable to connect to server';
+
+      return new NetworkError(detail, correlationId);
     }
   }
 

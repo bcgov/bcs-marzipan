@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { LEGEND_SWATCH_HEX_REGEX } from './legend-swatch-hex';
+
 /**
  * Report Configuration Schemas
  *
@@ -11,6 +13,8 @@ import { z } from 'zod';
  * - A global filter that applies to all activities in the report
  * - Section-level filters that augment or update the global filter for specific sections
  *   (e.g., global filter might filter by date range, section filters might further filter by day)
+ *
+ * This file stays generic: no imports from feature modules (look-ahead, print, etc.).
  */
 
 /**
@@ -19,7 +23,7 @@ import { z } from 'zod';
  */
 export const reportFilterConfigSchema = z.object({
   status: z.array(z.string()).optional(),
-  category: z.array(z.string()).optional(),
+  categoryIds: z.array(z.number().int()).optional(),
   tags: z.array(z.string()).optional(),
   dateRange: z
     .object({
@@ -27,18 +31,71 @@ export const reportFilterConfigSchema = z.object({
       end: z.string(),
     })
     .optional(),
+  /**
+   * Bound the section to a single look-ahead bucket key (e.g. `events`).
+   * Look Ahead-aware features may interpret this; generic report engine
+   * forwards it to the activity finder via `FilterActivitiesQueryParams.lookAheadSectionValues`.
+   */
   lookAheadSection: z.string().optional(),
 });
 
 /**
  * Report section configuration
+ *
+ * `name` is the canonical section identifier shown in admin UI and CSV/Excel export
+ * (kept for backwards-compatibility with existing consumers). When defined,
+ * `uiDisplayName` and `reportDisplayName` override `name` for activity-form/filter
+ * UI and report cover/legend strings respectively, allowing a short label and a
+ * longer printed label to live on the same row.
  */
 export const reportSectionSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** Short label shown in activity form / filter UI (defaults to `name` when omitted). */
+  uiDisplayName: z.string().optional(),
+  /** Longer label used for the report cover legend, section heading, etc. (defaults to `name` when omitted). */
+  reportDisplayName: z.string().optional(),
+  /** Optional hex color (`#RRGGBB` or `#RGB`) used for the section legend swatch. */
+  legendColor: z
+    .string()
+    .regex(LEGEND_SWATCH_HEX_REGEX, {
+      message: 'legendColor must be a hex color (e.g. #1A2B3C or #1AB).',
+    })
+    .optional(),
   order: z.number().int(),
   filter: reportFilterConfigSchema.optional(),
+  /**
+   * Optional per-section override of the parent `fields` whitelist.
+   * When omitted, sections inherit the report-level `fields` array.
+   * Reserved for future per-section column tailoring; consumers may ignore until
+   * a column engine reads it.
+   */
+  fields: z.array(z.string()).optional(),
+  /**
+   * When true, the look-ahead print rollup renders a calendar-date heading and a
+   * cloned column header band above each day's activities (the "Events" rhythm).
+   * When false or omitted, days flow as continuous activity rows under the
+   * section title with no per-day chrome.
+   *
+   * Opt-in per section. Today the canonical Events bucket sets this to `true`
+   * in seed config; other sections (issues, news, awareness, longTerm, etc.)
+   * leave it unset.
+   */
+  printPerDayColumnHeaderRepeat: z.boolean().optional(),
+  /**
+   * When true, look-ahead print/PDF omits the Release column for this section;
+   * Activity details absorbs the freed width (Awareness, Long-term, etc.).
+   */
+  printOmitReleaseColumn: z.boolean().optional(),
 });
+
+/**
+ * Print template identifier for the report. Drives which React document and
+ * column layout the print/PDF pipeline picks. Loose string for forward-compat
+ * with admin-defined templates; current renderer recognises a fixed set
+ * (e.g. `lookAheadV2`).
+ */
+export const reportPrintTemplateSchema = z.string();
 
 /**
  * Report configuration structure
@@ -47,6 +104,11 @@ export const reportSectionSchema = z.object({
 export const reportConfigSchema = z.object({
   fields: z.array(z.string()),
   globalFilter: reportFilterConfigSchema.optional(),
+  /**
+   * Optional explicit print template id. When omitted, callers fall back to a
+   * mapping keyed by `reports.name` (legacy behavior).
+   */
+  printTemplate: reportPrintTemplateSchema.optional(),
   sections: z.array(reportSectionSchema),
 });
 
@@ -92,7 +154,7 @@ export function mergeReportFilters(
   // Properties not specified in section filter are inherited from global filter
   return {
     status: sectionFilter.status ?? globalFilter.status,
-    category: sectionFilter.category ?? globalFilter.category,
+    categoryIds: sectionFilter.categoryIds ?? globalFilter.categoryIds,
     tags: sectionFilter.tags ?? globalFilter.tags,
     dateRange: sectionFilter.dateRange ?? globalFilter.dateRange,
     lookAheadSection:

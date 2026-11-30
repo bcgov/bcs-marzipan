@@ -9,6 +9,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import type { TeamDetail } from '@corpcal/shared/api/types';
+import type { CreateActivityRequest } from '@corpcal/shared/schemas';
+
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import {
@@ -17,6 +20,47 @@ import {
   createMockUpdateRequest,
   e2eLogin,
 } from './test-helpers';
+
+/** Seeded e2e login user thomas.garcia (id 18) is on lead team 2 (CCHQ). */
+const E2E_LEAD_TEAM_ID = 2;
+const E2E_LOGIN_USER_ID = 18;
+
+/** Activity create payload valid for thomas.garcia against seeded DB. */
+function createE2eActivityRequest(
+  overrides?: Partial<CreateActivityRequest>
+): CreateActivityRequest {
+  return createMockActivityRequest({
+    leadTeamId: E2E_LEAD_TEAM_ID,
+    commsContacts: [{ userId: E2E_LOGIN_USER_ID, isLead: true }],
+    ...overrides,
+  });
+}
+
+/** Rich create payload covering junction tables exercised by hard delete. */
+function createFullyPopulatedE2eActivityRequest(
+  overrides?: Partial<CreateActivityRequest>
+): CreateActivityRequest {
+  return createE2eActivityRequest({
+    title: 'E2E Hard Delete Full Relations',
+    categoryIds: [1],
+    tagIds: [1],
+    commsMaterialIds: [1],
+    translationLanguageIds: [1],
+    eventPlanners: [
+      { eventPlannerId: 1, isLead: true },
+      { eventPlannerName: 'External venue coordinator', isLead: false },
+    ],
+    representatives: [{ representativeName: 'E2E Representative' }],
+    venueAddress: {
+      venueName: 'E2E Integration Venue',
+      addressLine1: '123 Test Street',
+      city: 'Victoria',
+      provinceOrState: 'BC',
+      country: 'Canada',
+    },
+    ...overrides,
+  });
+}
 
 /** UUID v4 pattern per RFC 4122 */
 const UUID_V4_REGEX =
@@ -74,13 +118,23 @@ describe('ActivitiesController (API integration)', () => {
 
     accessToken = await e2eLogin(app);
 
-    // Ensure we have an activity ID for get/update tests (from create or from list)
+    // Prefer an activity that can be PATCHed (not delete_requested / deleted)
     const listRes = await createAuthRequest(app, accessToken)
       .get('/activities')
       .expect(200);
-    const data = listRes.body?.data;
-    if (Array.isArray(data) && data.length > 0 && data[0]?.id != null) {
-      createdActivityId = data[0].id;
+    const data = listRes.body?.data as
+      Array<{ id: number; activityStatus?: string }> | undefined;
+    if (Array.isArray(data) && data.length > 0) {
+      const patchable = data.find(
+        (a) =>
+          a.activityStatus !== 'Delete requested' &&
+          a.activityStatus !== 'Deleted'
+      );
+      if (patchable?.id != null) {
+        createdActivityId = patchable.id;
+      } else if (data[0]?.id != null) {
+        createdActivityId = data[0].id;
+      }
     }
   });
 
@@ -90,28 +144,25 @@ describe('ActivitiesController (API integration)', () => {
 
   describe('/activities (POST)', () => {
     it('should create a new activity', async () => {
-      const createActivityDto = createMockActivityRequest({
+      const createActivityDto = createE2eActivityRequest({
         title: 'Integration Test Activity',
         summary: 'This is a test activity created via API integration tests',
       });
 
       const res = await createAuthRequest(app, accessToken)
         .post('/activities')
-        .send(createActivityDto);
+        .send(createActivityDto)
+        .expect(201);
 
-      expect([201, 400]).toContain(res.status);
-      if (res.status === 201) {
-        expect(res.body).toHaveProperty('success', true);
-        expect(res.body).toHaveProperty('data');
-        expect(res.body.data).toHaveProperty('id');
-        expect(res.body.data).toHaveProperty('title', createActivityDto.title);
-        expect(res.body.data).toHaveProperty(
-          'summary',
-          createActivityDto.summary
-        );
-        createdActivityId = res.body.data.id;
-      }
-      // When 400, validation failed (e.g. schema/env); get/update tests use ID from list in beforeAll
+      expect(res.body).toHaveProperty('success', true);
+      expect(res.body).toHaveProperty('data');
+      expect(res.body.data).toHaveProperty('id');
+      expect(res.body.data).toHaveProperty('title', createActivityDto.title);
+      expect(res.body.data).toHaveProperty(
+        'summary',
+        createActivityDto.summary
+      );
+      createdActivityId = res.body.data.id;
     });
 
     it('should return 400 for invalid activity data', () => {
@@ -177,40 +228,6 @@ describe('ActivitiesController (API integration)', () => {
     });
   });
 
-  describe('/activities/categories (GET)', () => {
-    it('should return all activity categories', () => {
-      return createAuthRequest(app, accessToken)
-        .get('/activities/categories')
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('success', true);
-          expect(res.body).toHaveProperty('data');
-          expect(Array.isArray(res.body.data)).toBe(true);
-        });
-    });
-
-    it('should return X-Correlation-ID header (UUID v4) when not provided', () => {
-      return createAuthRequest(app, accessToken)
-        .get('/activities/categories')
-        .expect(200)
-        .expect((res) => {
-          expect(res.headers['x-correlation-id']).toBeDefined();
-          expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
-        });
-    });
-
-    it('should echo X-Correlation-ID when provided', () => {
-      const uuid = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
-      return createAuthRequest(app, accessToken)
-        .get('/activities/categories')
-        .set('X-Correlation-ID', uuid)
-        .expect(200)
-        .expect((res) => {
-          expect(res.headers['x-correlation-id']).toBe(uuid);
-        });
-    });
-  });
-
   describe('/activities/:id (GET)', () => {
     it('should return a specific activity by ID', () => {
       return createAuthRequest(app, accessToken)
@@ -246,23 +263,38 @@ describe('ActivitiesController (API integration)', () => {
   });
 
   describe('/activities/:id (PATCH)', () => {
-    it('should update an activity', () => {
+    it('should update an activity', async () => {
+      const acquireRes = await createAuthRequest(app, accessToken)
+        .post('/locks')
+        .send({
+          entityType: 'activity',
+          entityId: createdActivityId,
+        })
+        .expect(201);
+      const lockId = acquireRes.body.id as number;
+
       const updateDto = createMockUpdateRequest({
         title: 'Updated Integration Test Activity',
         summary: 'This activity has been updated via API integration tests',
       });
 
-      return createAuthRequest(app, accessToken)
-        .patch(`/activities/${createdActivityId}`)
-        .send(updateDto)
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('success', true);
-          expect(res.body).toHaveProperty('data');
-          expect(res.body.data).toHaveProperty('id', createdActivityId);
-          expect(res.body.data).toHaveProperty('title', updateDto.title);
-          expect(res.body.data).toHaveProperty('summary', updateDto.summary);
-        });
+      try {
+        await createAuthRequest(app, accessToken)
+          .patch(`/activities/${createdActivityId}`)
+          .send(updateDto)
+          .expect(200)
+          .expect((res) => {
+            expect(res.body).toHaveProperty('success', true);
+            expect(res.body).toHaveProperty('data');
+            expect(res.body.data).toHaveProperty('id', createdActivityId);
+            expect(res.body.data).toHaveProperty('title', updateDto.title);
+            expect(res.body.data).toHaveProperty('summary', updateDto.summary);
+          });
+      } finally {
+        await createAuthRequest(app, accessToken)
+          .delete(`/locks/${lockId}`)
+          .expect(204);
+      }
     });
 
     it('should return 404 when updating non-existent activity', () => {
@@ -300,15 +332,29 @@ describe('ActivitiesController (API integration)', () => {
   });
 
   describe('/activities/:id (DELETE)', () => {
-    it.skip('should delete an activity', () => {
-      // Skip: hard delete fails with 500 when activity_history references the activity (FK). Service may need to soft-delete or cascade.
-      return createAuthRequest(app, accessToken)
-        .delete(`/activities/${createdActivityId}`)
-        .expect(200)
-        .expect((res) => {
-          expect(res.body).toHaveProperty('message');
-          expect(res.body.message).toContain('deleted');
-        });
+    let hardDeleteTargetId: number;
+
+    beforeAll(async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(
+          createE2eActivityRequest({
+            title: 'E2E Hard Delete Target',
+          })
+        )
+        .expect(201);
+      hardDeleteTargetId = res.body.data.id;
+    });
+
+    it('should delete an activity', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .delete(`/activities/${hardDeleteTargetId}`)
+        .send({ reason: 'E2E hard delete cleanup' })
+        .expect(200);
+
+      expect(res.body).toHaveProperty('message');
+      expect(res.body.message).toContain('deleted');
+      expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
     });
 
     it('should return 404 when deleting non-existent activity', () => {
@@ -321,14 +367,391 @@ describe('ActivitiesController (API integration)', () => {
         });
     });
 
-    it.skip('should return 404 when fetching deleted activity', () => {
-      // Skip: depends on delete succeeding; currently delete returns 500 due to activity_history FK.
+    it('should return 404 when fetching deleted activity', () => {
       return createAuthRequest(app, accessToken)
-        .get(`/activities/${createdActivityId}`)
+        .get(`/activities/${hardDeleteTargetId}`)
         .expect(404)
         .expect((res) => {
           expectProblemDetails(res, 404);
           expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
+        });
+    });
+  });
+
+  describe('/activities/:id (DELETE) with full relations', () => {
+    it('should hard delete an activity with event planners, flags, favourites, and edit lock', async () => {
+      const meRes = await createAuthRequest(app, accessToken)
+        .get('/auth/me')
+        .expect(200);
+      const myTeamIds =
+        (meRes.body?.data?.teamIds as number[] | undefined) ?? [];
+      expect(myTeamIds.length).toBeGreaterThan(0);
+      const flagTeamId = myTeamIds[0];
+
+      const teamRes = await createAuthRequest(app, accessToken)
+        .get(`/teams/${flagTeamId}`)
+        .expect(200);
+      const team = teamRes.body.data as TeamDetail;
+      expect(team.members.length).toBeGreaterThan(0);
+      const assigneeIds = [...new Set(team.members.map((m) => m.userId))].slice(
+        0,
+        2
+      );
+
+      const createRes = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(createFullyPopulatedE2eActivityRequest())
+        .expect(201);
+      const activityId = createRes.body.data.id as number;
+
+      await createAuthRequest(app, accessToken)
+        .put(`/activities/${activityId}/flags`)
+        .send({ teamId: flagTeamId, assigneeIds })
+        .expect(200);
+
+      await createAuthRequest(app, accessToken)
+        .post(`/activity-favourites/${activityId}`)
+        .expect(201);
+
+      await createAuthRequest(app, accessToken)
+        .post('/locks')
+        .send({ entityType: 'activity', entityId: activityId })
+        .expect(201);
+
+      const detailRes = await createAuthRequest(app, accessToken)
+        .get(`/activities/${activityId}`)
+        .expect(200);
+      const activity = detailRes.body.data as {
+        eventPlannerDetails?: unknown[];
+        eventPlanners?: string[];
+        flags?: unknown[];
+        venueAddress?: { venueName?: string | null };
+      };
+      expect(
+        (activity.eventPlannerDetails?.length ?? 0) +
+          (activity.eventPlanners?.length ?? 0)
+      ).toBeGreaterThanOrEqual(2);
+      expect(activity.flags?.length ?? 0).toBeGreaterThanOrEqual(1);
+      expect(activity.venueAddress?.venueName).toBe('E2E Integration Venue');
+
+      const favouritesBefore = await createAuthRequest(app, accessToken)
+        .get('/activity-favourites')
+        .expect(200);
+      expect(favouritesBefore.body.data.activityIds).toContain(activityId);
+
+      const lockBefore = await createAuthRequest(app, accessToken)
+        .get(`/locks/activity/${activityId}`)
+        .expect(200);
+      expect(lockBefore.body.locked).toBe(true);
+
+      const deleteRes = await createAuthRequest(app, accessToken)
+        .delete(`/activities/${activityId}`)
+        .send({ reason: 'E2E hard delete with full related rows' })
+        .expect(200);
+      expect(deleteRes.body.message).toContain('deleted');
+
+      await createAuthRequest(app, accessToken)
+        .get(`/activities/${activityId}`)
+        .expect(404);
+
+      const favouritesAfter = await createAuthRequest(app, accessToken)
+        .get('/activity-favourites')
+        .expect(200);
+      expect(favouritesAfter.body.data.activityIds).not.toContain(activityId);
+
+      const lockAfter = await createAuthRequest(app, accessToken)
+        .get(`/locks/activity/${activityId}`)
+        .expect(200);
+      expect(lockAfter.body.locked).toBe(false);
+    });
+  });
+
+  describe('/activities/:id/flags and /activities/:id/flag/*', () => {
+    let flagTargetId: number;
+    let flagTeamId: number;
+    let assigneeIds: number[] = [];
+
+    beforeAll(async () => {
+      const meRes = await createAuthRequest(app, accessToken)
+        .get('/auth/me')
+        .expect(200);
+      const myTeamIds =
+        (meRes.body?.data?.teamIds as number[] | undefined) ?? [];
+      expect(myTeamIds.length).toBeGreaterThan(0);
+      flagTeamId = myTeamIds[0]!;
+
+      const teamRes = await createAuthRequest(app, accessToken)
+        .get(`/teams/${flagTeamId}`)
+        .expect(200);
+      const team = teamRes.body.data as TeamDetail;
+      expect(team.members.length).toBeGreaterThan(0);
+      assigneeIds = [...new Set(team.members.map((m) => m.userId))].slice(0, 2);
+
+      const createRes = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(
+          createMockActivityRequest({
+            title: 'E2E Flags Multi Assignee',
+            leadTeamId: flagTeamId,
+            commsContacts: [{ userId: assigneeIds[0], isLead: true }],
+          })
+        )
+        .expect(201);
+      flagTargetId = createRes.body.data.id;
+    });
+
+    it('should sync assignees and return delta metadata', async () => {
+      const syncRes = await createAuthRequest(app, accessToken)
+        .put(`/activities/${flagTargetId}/flags`)
+        .send({ teamId: flagTeamId, assigneeIds })
+        .expect(200);
+
+      expect(syncRes.body).toHaveProperty('success', true);
+      expect(Array.isArray(syncRes.body.data.addedAssigneeIds)).toBe(true);
+      expect(syncRes.body.data.addedAssigneeIds).toEqual(
+        expect.arrayContaining(assigneeIds)
+      );
+      expect(syncRes.body.data.addedAssigneeIds).toHaveLength(
+        assigneeIds.length
+      );
+      expect(syncRes.body.data.removedAssigneeIds).toEqual([]);
+
+      const getRes = await createAuthRequest(app, accessToken)
+        .get(`/activities/${flagTargetId}`)
+        .expect(200);
+      const currentTeamAssignees = (getRes.body.data.flags ?? [])
+        .filter((f: any) => f.teamId === flagTeamId)
+        .map((f: any) => f.assigneeId);
+
+      expect(currentTeamAssignees).toEqual(expect.arrayContaining(assigneeIds));
+      expect(currentTeamAssignees).toHaveLength(assigneeIds.length);
+    });
+
+    it('should remove a single assignee via targeted delete route', async () => {
+      const assigneeIdToRemove = assigneeIds[0];
+
+      const deleteRes = await createAuthRequest(app, accessToken)
+        .delete(
+          `/activities/${flagTargetId}/flag/${flagTeamId}/${assigneeIdToRemove}`
+        )
+        .expect(200);
+      expect(deleteRes.body).toHaveProperty('success', true);
+
+      const getRes = await createAuthRequest(app, accessToken)
+        .get(`/activities/${flagTargetId}`)
+        .expect(200);
+      const currentTeamAssignees = (getRes.body.data.flags ?? [])
+        .filter((f: any) => f.teamId === flagTeamId)
+        .map((f: any) => f.assigneeId);
+
+      expect(currentTeamAssignees).not.toContain(assigneeIdToRemove);
+      expect(currentTeamAssignees.length).toBe(
+        Math.max(assigneeIds.length - 1, 0)
+      );
+    });
+
+    it('should remove all assignees for a team', async () => {
+      const deleteRes = await createAuthRequest(app, accessToken)
+        .delete(`/activities/${flagTargetId}/flag/${flagTeamId}`)
+        .expect(200);
+      expect(deleteRes.body).toHaveProperty('success', true);
+
+      const getRes = await createAuthRequest(app, accessToken)
+        .get(`/activities/${flagTargetId}`)
+        .expect(200);
+      const currentTeamAssignees = (getRes.body.data.flags ?? []).filter(
+        (f: any) => f.teamId === flagTeamId
+      );
+      expect(currentTeamAssignees).toHaveLength(0);
+    });
+  });
+
+  describe('/activities/:id/soft-delete (DELETE)', () => {
+    let softDeleteTargetId: number;
+
+    beforeAll(async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(createE2eActivityRequest({ title: 'E2E Soft Delete Target' }))
+        .expect(201);
+      softDeleteTargetId = res.body.data.id;
+    });
+
+    it('should soft delete an activity', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .delete(`/activities/${softDeleteTargetId}/soft-delete`)
+        .send({ reason: 'No longer relevant for the calendar' })
+        .expect(200);
+
+      expect(res.body).toHaveProperty('success', true);
+      expect(res.body).toHaveProperty('data');
+      expect(res.body.data).toHaveProperty('id', softDeleteTargetId);
+      expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
+    });
+
+    it('should return 404 when soft deleting a non-existent activity', () => {
+      return createAuthRequest(app, accessToken)
+        .delete('/activities/999999/soft-delete')
+        .send({ reason: 'No longer relevant for the calendar' })
+        .expect(404)
+        .expect((res) => {
+          expectProblemDetails(res, 404);
+          expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
+        });
+    });
+
+    it('should return 400 when reason is missing', () => {
+      return createAuthRequest(app, accessToken)
+        .delete(`/activities/${createdActivityId}/soft-delete`)
+        .send({})
+        .expect(400)
+        .expect((res) => {
+          expectProblemDetails(res, 400);
+        });
+    });
+
+    it('should return 400 when reason is too short', () => {
+      return createAuthRequest(app, accessToken)
+        .delete(`/activities/${createdActivityId}/soft-delete`)
+        .send({ reason: 'Too short' })
+        .expect(400)
+        .expect((res) => {
+          expectProblemDetails(res, 400);
+        });
+    });
+  });
+
+  describe('/activities/:id/request-delete (POST)', () => {
+    let requestDeleteTargetId: number;
+    let alreadyRequestedId: number;
+
+    beforeAll(async () => {
+      const [res1, res2] = await Promise.all([
+        createAuthRequest(app, accessToken)
+          .post('/activities')
+          .send(
+            createE2eActivityRequest({
+              title: 'E2E Request Delete Target',
+            })
+          )
+          .expect(201),
+        createAuthRequest(app, accessToken)
+          .post('/activities')
+          .send(
+            createE2eActivityRequest({
+              title: 'E2E Already Requested',
+            })
+          )
+          .expect(201),
+      ]);
+      requestDeleteTargetId = res1.body.data.id;
+      alreadyRequestedId = res2.body.data.id;
+
+      // Pre-set the conflict activity to delete_requested
+      await createAuthRequest(app, accessToken)
+        .post(`/activities/${alreadyRequestedId}/request-delete`)
+        .send({ reason: 'Setting up conflict test state for e2e' })
+        .expect(201);
+    });
+
+    it('should request delete on an activity', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .post(`/activities/${requestDeleteTargetId}/request-delete`)
+        .send({ reason: 'This activity duplicates another one' })
+        .expect(201);
+
+      expect(res.body).toHaveProperty('success', true);
+      expect(res.body).toHaveProperty('data');
+      expect(res.body.data).toHaveProperty('id', requestDeleteTargetId);
+      expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
+    });
+
+    it('should return 409 when activity is already delete_requested', () => {
+      return createAuthRequest(app, accessToken)
+        .post(`/activities/${alreadyRequestedId}/request-delete`)
+        .send({ reason: 'This activity duplicates another one' })
+        .expect(409)
+        .expect((res) => {
+          expectProblemDetails(res, 409);
+        });
+    });
+
+    it('should return 400 when reason is missing', () => {
+      return createAuthRequest(app, accessToken)
+        .post(`/activities/${createdActivityId}/request-delete`)
+        .send({})
+        .expect(400)
+        .expect((res) => {
+          expectProblemDetails(res, 400);
+        });
+    });
+  });
+
+  describe('/activities/:id/restore (POST)', () => {
+    let restoreFromRequestedId: number;
+    let restoreFromDeletedId: number;
+
+    beforeAll(async () => {
+      const [res1, res2] = await Promise.all([
+        createAuthRequest(app, accessToken)
+          .post('/activities')
+          .send(
+            createE2eActivityRequest({
+              title: 'E2E Restore From Requested',
+            })
+          )
+          .expect(201),
+        createAuthRequest(app, accessToken)
+          .post('/activities')
+          .send(createE2eActivityRequest({ title: 'E2E Restore From Deleted' }))
+          .expect(201),
+      ]);
+      restoreFromRequestedId = res1.body.data.id;
+      restoreFromDeletedId = res2.body.data.id;
+
+      // Set up delete_requested state for first activity
+      await createAuthRequest(app, accessToken)
+        .post(`/activities/${restoreFromRequestedId}/request-delete`)
+        .send({ reason: 'Setting up restore test state from requested' })
+        .expect(201);
+
+      // Set up deleted state for second activity via soft-delete
+      await createAuthRequest(app, accessToken)
+        .delete(`/activities/${restoreFromDeletedId}/soft-delete`)
+        .send({ reason: 'Setting up restore test state from deleted' })
+        .expect(200);
+    });
+
+    it('should restore an activity from delete_requested status', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .post(`/activities/${restoreFromRequestedId}/restore`)
+        .send({ note: 'Restoring after further review' })
+        .expect(201);
+
+      expect(res.body).toHaveProperty('success', true);
+      expect(res.body).toHaveProperty('data');
+      expect(res.body.data).toHaveProperty('id', restoreFromRequestedId);
+      expect(res.headers['x-correlation-id']).toMatch(UUID_V4_REGEX);
+    });
+
+    it('should restore an activity from deleted status', async () => {
+      const res = await createAuthRequest(app, accessToken)
+        .post(`/activities/${restoreFromDeletedId}/restore`)
+        .send({ note: 'Restoring from deleted state' })
+        .expect(201);
+
+      expect(res.body).toHaveProperty('success', true);
+      expect(res.body).toHaveProperty('data');
+      expect(res.body.data).toHaveProperty('id', restoreFromDeletedId);
+    });
+
+    it('should return 400 when activity is not in delete_requested or deleted status', () => {
+      return createAuthRequest(app, accessToken)
+        .post(`/activities/${createdActivityId}/restore`)
+        .send({})
+        .expect(400)
+        .expect((res) => {
+          expectProblemDetails(res, 400);
         });
     });
   });

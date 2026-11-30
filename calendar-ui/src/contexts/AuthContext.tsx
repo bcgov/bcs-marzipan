@@ -15,13 +15,26 @@ import type { AuthUser, PermissionKey } from '@corpcal/shared';
 
 import * as authApi from '../api/authApi';
 
+export const LOGIN_MODAL_SESSION_KEY = 'corpcal_show_login_modal';
+export const AUTH_USER_ID_SESSION_KEY = 'corpcal_auth_user_id';
+
+export interface LoginResult {
+  success: boolean;
+  requiresPasswordSetup?: boolean;
+  requiresPasswordReset?: boolean;
+  email?: string;
+  error?: string;
+}
+
 export interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (username: string, password?: string) => Promise<void>;
+  pendingLoginModal: boolean;
+  login: (username: string, password?: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  dismissLoginModal: () => void;
   hasPermission: (permissionKey: PermissionKey) => boolean;
   hasAnyPermission: (...permissionKeys: PermissionKey[]) => boolean;
   hasAllPermissions: (...permissionKeys: PermissionKey[]) => boolean;
@@ -38,6 +51,9 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingLoginModal, setPendingLoginModal] = useState(
+    () => sessionStorage.getItem(LOGIN_MODAL_SESSION_KEY) === '1'
+  );
 
   /**
    * Refresh user by calling GET /auth/me
@@ -47,9 +63,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       const userData = await authApi.getCurrentUser();
       setUser(userData);
+      sessionStorage.setItem(AUTH_USER_ID_SESSION_KEY, String(userData.id));
     } catch {
       // No valid session - user is not authenticated
       setUser(null);
+      sessionStorage.removeItem(AUTH_USER_ID_SESSION_KEY);
     }
   }, []);
 
@@ -61,6 +79,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const initAuth = async () => {
       setIsLoading(true);
       try {
+        // Detect Azure SSO post-login redirect (?login=1) and set the modal flag
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('login') === '1') {
+          sessionStorage.setItem(LOGIN_MODAL_SESSION_KEY, '1');
+          setPendingLoginModal(true);
+          params.delete('login');
+          const newSearch = params.toString();
+          const newUrl =
+            window.location.pathname +
+            (newSearch ? `?${newSearch}` : '') +
+            window.location.hash;
+          history.replaceState(null, '', newUrl);
+        }
         await refreshUser();
       } finally {
         setIsLoading(false);
@@ -70,13 +101,46 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [refreshUser]);
 
   /**
-   * Login with username and optional password
-   * Backend sets httpOnly cookie on success
+   * Login with username and optional password.
+   * Returns a LoginResult that describes the outcome — the Login page
+   * uses this to branch into set-password / reset-code flows.
    */
-  const login = useCallback(async (username: string, password?: string) => {
-    const response = await authApi.login({ username, password });
-    setUser(response.user);
-  }, []);
+  const login = useCallback(
+    async (username: string, password?: string): Promise<LoginResult> => {
+      try {
+        const response = await authApi.login({ username, password });
+
+        if ('requiresPasswordSetup' in response) {
+          return {
+            success: false,
+            requiresPasswordSetup: true,
+            email: response.email,
+          };
+        }
+
+        if ('requiresPasswordReset' in response) {
+          return {
+            success: false,
+            requiresPasswordReset: true,
+            email: response.email,
+          };
+        }
+
+        sessionStorage.setItem(LOGIN_MODAL_SESSION_KEY, '1');
+        sessionStorage.setItem(
+          AUTH_USER_ID_SESSION_KEY,
+          String(response.user.id)
+        );
+        setPendingLoginModal(true);
+        setUser(response.user);
+        return { success: true };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Login failed';
+        return { success: false, error: message };
+      }
+    },
+    []
+  );
 
   /**
    * Logout - backend clears httpOnly cookie
@@ -85,8 +149,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       await authApi.logout();
     } finally {
+      sessionStorage.removeItem(LOGIN_MODAL_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_USER_ID_SESSION_KEY);
+      setPendingLoginModal(false);
       setUser(null);
     }
+  }, []);
+
+  const dismissLoginModal = useCallback(() => {
+    sessionStorage.removeItem(LOGIN_MODAL_SESSION_KEY);
+    setPendingLoginModal(false);
   }, []);
 
   /**
@@ -125,9 +197,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     user,
     isLoading,
     isAuthenticated: !!user,
+    pendingLoginModal,
     login,
     logout,
     refreshUser,
+    dismissLoginModal,
     hasPermission,
     hasAnyPermission,
     hasAllPermissions,

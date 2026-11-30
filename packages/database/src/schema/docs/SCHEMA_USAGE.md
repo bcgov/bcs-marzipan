@@ -1,6 +1,6 @@
 # Schema Usage Guide
 
-This document provides detailed usage information, examples, and behavioral patterns for the new database schema. For field mappings and structural information, see [SCHEMA_MAPPING.md](./SCHEMA_MAPPING.md).
+This document provides detailed usage information, examples, and behavioral patterns for the new database schema. For field mappings and structural information, see [SCHEMA_MAPPING.md](./SCHEMA_MAPPING.md). For how a ministry’s designated minister is stored (ministry row → government representative, no `ministry_id` on the rep), see [Ministries and government representatives](./SCHEMA_MAPPING.md#ministries-and-government-representatives).
 
 ## Table of Contents
 
@@ -8,7 +8,9 @@ This document provides detailed usage information, examples, and behavioral patt
 2. [Categories Access Control](#categories-access-control)
 3. [Pods Access Control](#pods-access-control)
 4. [Reports Configuration](#reports-configuration)
-5. [Activity Report Settings](#activity-report-settings)
+5. [Report activity inclusion](#report-activity-inclusion)
+6. [Venue Presets and Last-Used Addresses](#venue-presets-and-last-used-addresses)
+7. [Communications materials and release types](#communications-materials-and-release-types)
 
 ---
 
@@ -221,45 +223,11 @@ In this example, the global filter restricts activities to the week of January 1
 
 ---
 
-## Activity Report Settings
+## Report activity inclusion
 
-### Inclusion Logic
+Report datasets use the same activity visibility and list filters as the calendar UI (team access, query filters, scheduled date windows). `isConfidential` does **not** remove an activity from report data; it drives sensitivity badges and editorial copy in print.
 
-Activity inclusion in reports is determined by `isConfidential` (on activities) and `omitted` (on activityReportSettings):
-
-1. If `omitted=true` → Activity is omitted from report (regardless of isConfidential)
-2. If `omitted=false` and `isConfidential=false` → Activity included with standard details
-3. If `omitted=false` and `isConfidential=true` → Activity included with placeholder (redacted) details
-
-### Behavior
-
-1. **Default Creation**: When an activity is created, default rows are automatically created for all active reports with `omitted=false`.
-
-2. **Omission Override**: Users can update the omitted value to exclude activities from specific reports.
-
-3. **Completeness**: Every activity must have a setting for every active report. Missing combinations are created with defaults when needed.
-
-### Legacy Mapping
-
-This table replaces the legacy boolean flags on the Activity table:
-
-- **`IsConfidential` (notForLookAhead)**:
-  - Legacy: Boolean flag indicating activity should not appear in look-ahead report or should appear redacted
-  - New: `isConfidential=true` on activities (for placeholder) + `omitted=true` in activityReportSettings (for omission)
-  - Migration: `isConfidential=true` → `isConfidential=true` on activities
-
-- **`notForThirtySixtyNinety`**:
-  - Legacy: Boolean flag indicating activity should not appear in 30/60/90 day report
-  - New: `omitted=true` for 'thirty-sixty-ninety' report
-  - Migration: `notForThirtySixtyNinety=true` → `omitted=true` for thirty-sixty-ninety report
-
-### Indexes
-
-- Primary key on `(activityId, reportId)`
-- Index on `activityId` for efficient activity lookups
-- Index on `reportId` for efficient report lookups
-- Composite index on `(activityId, reportId)` for join performance
-- Index on `omitted` for filtering by omission status
+**Look Ahead and Executive Look Ahead** only include activities with a assigned `lookAheadSection` (not None / null). Section tabs further filter by the configured section key.
 
 ---
 
@@ -284,3 +252,54 @@ When team visibility is enabled:
 
 - Tags with `visibility = 'team'` will be restricted via a junction table (e.g., `teamTags`)
 - Query pattern will follow the same approach as categories: check visibility field first, then consult junction table if needed
+
+---
+
+## Venue Presets and Last-Used Addresses
+
+The activity form (Create/Edit) shows venue presets in the Venue Name combobox and as quick-select badges so users can one-click fill the venue.
+
+### Data sources
+
+- **Venue presets**: Stored in `venue_presets` with the same address columns as `venue_addresses` (including optional `address_line2`). Admins configure these in Administration (Venue Presets). All active rows (`is_active = true`) appear in the combobox dropdown. Rows with `is_pinned = true` are additionally displayed as badge tags beneath the input, ordered by `pinned_sort_order`. Duplicate addresses (`address_line1` + `address_line2`) are rejected on create/update.
+- **Last-used (up to 2)**: Derived from `venue_addresses` joined to `activities` where `activities.last_updated_by = current user`, ordered by `activities.last_updated_date_time` desc, deduplicated by address and limited to 2. No separate table.
+
+### Behaviour
+
+- The form shows pinned preset badges plus last-used badges (total badge slots capped at 4: if 3 pinned presets are configured, only 1 last-used is shown).
+- Clicking a badge sets the form’s `venueAddress` (venueName, addressLine1, addressLine2, city, provinceOrState, country) and updates the address input via the controlled `value` prop on the address autocomplete.
+
+---
+
+## Communications materials and release types
+
+Communications materials use the same team visibility pattern as categories. **Release types** hold sister-app metadata (audience, translation flags) and optionally bind to a single comms material row.
+
+### Release types (`release_types`)
+
+- Standard lookup columns (`name`, `displayName`, `sortOrder`, `isActive`, etc.).
+- **`audience`**: `'media' | 'public'` (required on every row).
+- **`allows_translation`**: When true, the activity form may show translation status and languages for activities that select a linked comms material. Sister-app types in config-data default this to true.
+- **`report_abbreviation`**: Short label (max 6 characters) for Look Ahead / Exec release column type lines.
+- **`report_sort_order`**: Ordering on Look Ahead reports (news release first via seed/config).
+- **Activity form**: Origin and distribution show when any selected comms material is linked to a release type; translation fields follow `allows_translation`.
+- Deactivating a release type clears `comms_materials.release_type_id` for any material that referenced it.
+
+### Communications materials (`comms_materials`)
+
+- **`visibility`**: `'global'` (default) or `'team'`, same semantics as categories.
+- **`release_type_id`**: Optional FK to `release_types`. At most one material may reference a given release type (partial unique index on non-null `release_type_id`).
+- Materials without a release type are internal-only in CorpCal (no sister-app audience badge).
+
+### Related tables
+
+- **`team_comms_materials`**: Junction for team-scoped materials when `visibility = 'team'`.
+- Activity selections still use **`activity_comms_materials`** (unchanged); form pickers and save validation respect material visibility like categories.
+
+### Activity release time (`activities`)
+
+### Organizations jurisdiction
+
+`organizations.jurisdiction` includes `bcgov`, `federal`, `provincial`, `local_government`, and `other`. Jurisdiction supports inferring the activity **news release origin** on the client when orgs change.
+
+When a selected comms material has a **public** release type, the form may capture **`release_scheduling_mode`** (`relative` | `on_signal`, nullable), optional **`release_time_offset_minutes`** (0–10,080 minutes after the schedule anchor when mode is `relative`), and **`release_time`**. For **`relative`**, `release_time` is derived on save from the schedule anchor plus offset when date/time statuses are confirmed; otherwise offset is stored and instant is null. For **`on_signal`**, offset and `release_time` are always null.

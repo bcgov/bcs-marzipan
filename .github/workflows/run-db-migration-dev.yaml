@@ -1,15 +1,21 @@
-name: DB Migrations to Openshift
+# GitHub Actions workflow for running DB migrations on only Silver OpenShift Dev environment
+name: DB Migrations to Openshift Dev Silver
 
 permissions:
   contents: read
 on:
   workflow_dispatch:
     inputs:
-      run_seeds:
-        description: 'Run seed data after migrations'
+      seed_scope:
+        description: 'Which seed data to run after migrations'
         required: false
-        default: false
-        type: boolean
+        default: none
+        type: choice
+        options:
+          - none
+          - config
+          - seed
+          - all
 
 jobs:
   deploy:
@@ -21,6 +27,8 @@ jobs:
       OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
       TOOLS_NAMESPACE: ${{ secrets.OPENSHIFT_TOOLS_NAMESPACE }}
       DEV_NAMESPACE: ${{ secrets.OPENSHIFT_DEV_NAMESPACE }}
+      APP_VERSION: ${{ vars.APP_VERSION }}
+      PUBLIC_APP_BASE_URL: ${{ vars.PUBLIC_APP_BASE_URL }}
 
     steps:
       - name: Checkout code
@@ -43,42 +51,51 @@ jobs:
             --server=${OPENSHIFT_SERVER} \
             --insecure-skip-tls-verify=true
 
-      - name: Apply DB migration ConfigMap
+      - name: Build DB migration image
         run: |
-          oc project ${DEV_NAMESPACE}
-          ls packages/database/migrations/*.sql
-          oc create configmap calendar-db-migrations \
-            --from-file=packages/database/migrations \
-            --dry-run=client -o yaml | oc apply -f -
+          export APP_VERSION="${{ vars.APP_VERSION }}"
+          oc project ${TOOLS_NAMESPACE}
+          oc start-build calendar-db-migrate-build \
+            --from-dir=. \
+            --follow
+
+      - name: Tag DB migration image to dev namespace
+        run: |
+          export APP_VERSION="${{ vars.APP_VERSION }}"
+          oc tag ${TOOLS_NAMESPACE}/calendar-db-migrate:${APP_VERSION} ${DEV_NAMESPACE}/calendar-db-migrate:${APP_VERSION}
 
       - name: Run DB migrations
         run: |
+          export APP_VERSION="${{ vars.APP_VERSION }}"
           oc delete job calendar-db-migrate \
             -n ${DEV_NAMESPACE} \
             --ignore-not-found
 
-          oc apply -f openshift/deploy/base/database/migration/calendar-db-migrate-job.yaml \
-            -n ${DEV_NAMESPACE}
+          envsubst '${DEV_NAMESPACE} ${APP_VERSION}' < openshift/deploy/base/database/migration/calendar-db-migrate-job.yaml \
+            | oc apply -n ${DEV_NAMESPACE} -f -
 
           oc wait --for=condition=complete job/calendar-db-migrate \
             -n ${DEV_NAMESPACE} \
             --timeout=300s
 
       - name: Run DB seeds
-        if: ${{ inputs.run_seeds == true }}
+        if: ${{ inputs.seed_scope != 'none' }}
+        env:
+          SEED_SCOPE: ${{ inputs.seed_scope }}
         run: |
+          export APP_VERSION="${{ vars.APP_VERSION }}"
           oc project ${TOOLS_NAMESPACE}
           oc start-build calendar-db-seed-build \
             --from-dir=. \
             --follow \
             --commit=$(git rev-parse HEAD)
-          oc tag ${TOOLS_NAMESPACE}/calendar-db-seed:latest ${DEV_NAMESPACE}/calendar-db-seed:latest
+          oc tag ${TOOLS_NAMESPACE}/calendar-db-seed:${APP_VERSION} ${DEV_NAMESPACE}/calendar-db-seed:${APP_VERSION}
 
           oc delete job calendar-db-seed \
             -n ${DEV_NAMESPACE} \
             --ignore-not-found
 
-          envsubst < openshift/deploy/base/database/migration/calendar-db-seed-job.yaml \
+          envsubst '${DEV_NAMESPACE} ${APP_VERSION} ${SEED_SCOPE}' < openshift/deploy/base/database/migration/calendar-db-seed-job.yaml \
             | oc apply -n ${DEV_NAMESPACE} -f -
 
           oc wait --for=condition=complete job/calendar-db-seed \
@@ -87,8 +104,32 @@ jobs:
 
       - name: Deploy to Dev environment
         run: |
+          export APP_VERSION="${{ vars.APP_VERSION }}"
           oc project ${DEV_NAMESPACE}
           export CALENDAR_UI_API_BASE_URL="https://calendar-service-${DEV_NAMESPACE}.apps.silver.devops.gov.bc.ca"
-          oc kustomize openshift/deploy/overlays/dev | envsubst | oc apply -f -
+
+          oc kustomize openshift/deploy/overlays/dev > rendered.yaml
+          envsubst < rendered.yaml > rendered-substituted.yaml
+
+          ruby - <<'RUBY'
+          require 'yaml'
+
+          YAML.load_stream(File.read('rendered-substituted.yaml')).each do |doc|
+            next unless doc.is_a?(Hash) && doc['kind'] == 'Deployment'
+
+            Array(doc.dig('spec', 'template', 'spec', 'containers')).each do |container|
+              Array(container['env']).each do |env|
+                next unless env.is_a?(Hash)
+                if env.key?('value') && env.key?('valueFrom') && !env['value'].to_s.empty?
+                  raise "Invalid env entry for #{env['name']}: contains both value and valueFrom"
+                end
+              end
+            end
+          end
+
+          puts 'Rendered manifest is valid'
+          RUBY
+
+          oc apply -n ${DEV_NAMESPACE} -f rendered-substituted.yaml
           oc rollout restart deployment/calendar-service
           oc rollout restart deployment/calendar-ui

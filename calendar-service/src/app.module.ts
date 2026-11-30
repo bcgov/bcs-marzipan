@@ -4,23 +4,34 @@ import * as path from 'path';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import { ActivitiesModule } from './activities/activities.module';
+import { ActivityCompletionModule } from './activity-completion/activity-completion.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { BannerModule } from './banner/banner.module';
 import { LoggerModule } from './common/logger/logger.module';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { DatabaseModule } from './database/database.module';
 import { DraftsModule } from './drafts/drafts.module';
-import { LookAheadModule } from './look-ahead/look-ahead.module';
+import { FavouritesModule } from './favourites/favourites.module';
+import { LegacyActivitiesModule } from './legacy-activities/legacy-activities.module';
+import { LocksModule } from './locks/locks.module';
+import { LoginModalModule } from './login-modal/login-modal.module';
+import { LookAheadResetModule } from './look-ahead-reset/look-ahead-reset.module';
 import { LookupsModule } from './lookups/lookups.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PermissionsGuard } from './policy/guards/permissions.guard';
 import { RolesGuard } from './policy/guards/roles.guard';
 import { DataScopeInterceptor } from './policy/interceptors/data-scope.interceptor';
 import { PolicyModule } from './policy/policy.module';
 import { ReportsModule } from './reports/reports.module';
+import { SavedFiltersModule } from './saved-filters/saved-filters.module';
+import { TeamsModule } from './teams/teams.module';
+import { UsersModule } from './users/users.module';
 
 /**
  * Resolves the root .env file path.
@@ -41,15 +52,26 @@ function resolveRootEnvPath(): string {
       // Load .env from root directory
       envFilePath: resolveRootEnvPath(),
     }),
+    ScheduleModule.forRoot(),
     LoggerModule,
     DatabaseModule,
     PolicyModule,
     AuthModule,
+    BannerModule,
+    LoginModalModule,
     ActivitiesModule,
+    ActivityCompletionModule,
+    LegacyActivitiesModule,
+    LookAheadResetModule,
+    LocksModule,
     LookupsModule,
     DraftsModule,
     ReportsModule,
-    LookAheadModule,
+    SavedFiltersModule,
+    UsersModule,
+    TeamsModule,
+    FavouritesModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [

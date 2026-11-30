@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
 import {
-  LOOK_AHEAD_SECTION,
   LOOK_AHEAD_STATUS,
+  RELEASE_SCHEDULING_MODES,
   VISIBILITY,
 } from '../constants/constants';
+import { activityFlagResponseSchema } from './activity-flag.schema';
 import { venueAddressSchema as baseVenueAddressSchema } from './activity.schema';
+import { organizationJurisdictionSchema } from './lookup.schema';
 
 /**
  * Activity API Response Schema
@@ -52,52 +54,51 @@ export const activityDbFieldsSchema = z.object({
   // Overview
   title: z.string(),
   summary: z.string(),
-  significance: z.string(),
-
-  // Lead organization (mutually exclusive: either ID or Name)
-  leadOrgId: z.string().uuid().nullable(),
-  leadOrgName: z.string().nullable(),
+  significance: z.string().nullable(),
 
   // Scheduling
   isAllDay: z.boolean(),
   startDate: z.string().nullable(),
   endDate: z.string().nullable(),
-  dateStatusId: z.number().int(),
+  dateStatusId: z.number().int().optional(),
   startTime: z.string().nullable(),
   endTime: z.string().nullable(),
-  timeStatusId: z.number().int(),
+  timeStatusId: z.number().int().optional(),
+  venueStatusId: z.number().int().nullable(),
   schedulingNotes: z.string().nullable(),
 
   // News Release
   newsReleaseOriginId: z.number().int().nullable(),
-  newsReleaseId: z.string().uuid().nullable(),
   newsReleaseDistributionId: z.number().int().nullable(),
-
-  // Event lead/planner (mutually exclusive: either ID or Name)
-  eventPlannerLeadId: z.number().int().nullable(),
-  eventPlannerLeadName: z.string().nullable(),
+  releaseSchedulingMode: z.enum(RELEASE_SCHEDULING_MODES).nullable().optional(),
+  releaseTimeOffsetMinutes: z.number().int().nullable(),
+  releaseTime: z.string().datetime().nullable(),
 
   // Look Ahead
   executiveSummary: z.string().nullable(),
-  lookAheadStatus: z.enum(LOOK_AHEAD_STATUS).nullable(),
-  lookAheadSection: z.enum(LOOK_AHEAD_SECTION).nullable(),
+  lookAheadStatus: z.enum(LOOK_AHEAD_STATUS).nullable().optional(), // Omitted when user lacks lookAhead view
+  /** Bucket key driven by report admin configuration; see activity.schema.ts. Omitted when user lacks lookAhead view. */
+  lookAheadSection: z.string().min(1).max(50).nullable().optional(),
 
-  // Notes and additional fields
-  notes: z.string().nullable(),
-  pitchDate: z.string().nullable(), // Date when activity was or will be pitched
-  pitchRequired: z.boolean().nullable(), // Whether pitch is required (can override category default)
+  /** Omitted when user lacks notes view permission. */
+  notes: z.string().nullable().optional(),
+  translationsRequiredStatusId: z.number().int().nullable().optional(),
   premierRequestedId: z.number().int().nullable(),
   visibility: z.enum(VISIBILITY), // 'global' or 'team' - controls base access visibility
 
   // Ownership
-  leadMinistryId: z.string().uuid(),
+  leadTeamId: z.number().int(),
   activityStatusId: z.number().int(),
 
   // Audit fields (transformed to ISO strings for API)
   createdBy: z.number().int(),
-  lastUpdatedBy: z.number().int(),
+  /** Operational last update; included when the viewer may edit (concurrency). */
+  lastUpdatedBy: z.number().int().optional(),
   createdDateTime: z.string().datetime(),
-  lastUpdatedDateTime: z.string().datetime(),
+  lastUpdatedDateTime: z.string().datetime().optional(),
+  /** Client-visible last update. */
+  publicLastUpdatedBy: z.number().int(),
+  publicLastUpdatedDateTime: z.string().datetime(),
 });
 
 /**
@@ -109,22 +110,44 @@ const tagSchema = z.object({
 });
 
 /**
- * Representative Attending Schema
+ * Event planner detail item (id/name + display name + isLead).
+ * Matches activity_event_planners junction: eventPlannerId and eventPlannerName can be null from DB
+ * (event planner is optional on the form). name is the computed display name for API/UI.
  */
-const representativeAttendingSchema = z.object({
-  representative: z.string(),
+export const eventPlannerDetailSchema = z.object({
+  eventPlannerId: z.number().int().optional().nullable(),
+  eventPlannerName: z.string().optional().nullable(),
+  name: z.string(),
+  isLead: z.boolean(),
 });
 
+export type EventPlannerDetail = z.infer<typeof eventPlannerDetailSchema>;
+
 /**
- * Report Setting Schema
- * Includes whether the activity is omitted from this report
+ * Organization detail item on an activity (lookup id/name + display + isLead).
  */
-const reportSettingSchema = z.object({
-  id: z.number().int(),
+export const organizationDetailSchema = z.object({
+  organizationId: z.number().int().optional().nullable(),
+  organizationName: z.string().optional().nullable(),
   name: z.string(),
-  displayName: z.string(),
-  omitted: z.boolean(),
+  abbreviation: z.string().nullable().optional(),
+  isLead: z.boolean(),
+  jurisdiction: organizationJurisdictionSchema.nullable().optional(),
+  organizationTypeId: z.number().int().nullable().optional(),
 });
+
+export const commsMaterialReleaseSummarySchema = z.object({
+  releaseTypeId: z.number().int(),
+  reportAbbrev: z.string(),
+  reportSortOrder: z.number().int(),
+  allowsTranslation: z.boolean(),
+});
+
+export type CommsMaterialReleaseSummary = z.infer<
+  typeof commsMaterialReleaseSummarySchema
+>;
+
+export type OrganizationDetail = z.infer<typeof organizationDetailSchema>;
 
 /**
  * Layer 2: Computed Fields Schema
@@ -142,11 +165,14 @@ export const activityComputedFieldsSchema = z.object({
   // These arrays contain names or display names from lookups.
   // Using .default([]) ensures clients always receive arrays instead of undefined.
   category: z.array(z.string()).default([]),
+  categoryIds: z.array(z.number().int()).default([]),
   tags: z.array(tagSchema).default([]),
   commsMaterials: z.array(z.string()).default([]),
-  translationsRequired: z.array(z.string()).default([]),
-  representativesAttending: z.array(representativeAttendingSchema).default([]),
+  commsMaterialReleases: z.array(commsMaterialReleaseSummarySchema).default([]),
+  translationsRequired: z.array(z.string()).default([]).optional(),
+  representativesAttending: z.array(z.string()).default([]), // Representative display names
   sharedWith: z.array(z.string()).default([]), // Team names the activity is shared with
+  sharedWithTeamIds: z.array(z.number().int()).default([]), // Team IDs matching sharedWith, for membership checks (e.g. unshare eligibility)
   commsContacts: z
     .array(
       z.object({
@@ -157,29 +183,52 @@ export const activityComputedFieldsSchema = z.object({
     )
     .default([]), // All comms contacts with isLead flag
 
-  // Computed organization names (from organization ID lookups or free text names)
-  // Uses organization displayName/name if leadOrgId is set, otherwise uses leadOrgName
+  /** Compact grid summary (lead token + joint count). */
   leadOrg: z.string().nullable(),
+  organizationDetails: z.array(organizationDetailSchema).default([]),
 
-  // Computed user names (from user ID lookups)
-  eventLead: z.string().nullable(),
+  // Event planner details (id/name + display name + isLead) for form hydration and display
+  eventPlannerDetails: z.array(eventPlannerDetailSchema).default([]),
+  // Event planner display names (derived from eventPlannerDetails for list/table)
+  eventPlanners: z.array(z.string()).default([]),
+  // Event planner lookup IDs for this activity (for client-side filtering; derived from eventPlannerDetails)
+  eventPlannerLeadIds: z.array(z.number().int()).default([]),
 
-  // Computed status names (from lookup table joins)
-  dateStatus: z.string(),
-  timeStatus: z.string(),
+  // Computed status names (from lookup joins; optional if lookup missing). Not view-redacted.
+  dateStatus: z.string().optional(),
+  timeStatus: z.string().optional(),
+  venueStatus: z.string().nullable(),
   activityStatus: z.string(),
 
   // Computed lookup names
   newsReleaseOrigin: z.string().nullable(),
   newsReleaseDistribution: z.string().nullable(),
   premierRequested: z.string().nullable(),
+  translationsRequiredStatus: z.string().nullable().optional(),
+  leadMinistry: z.string().nullable(),
+  leadMinistryAbbreviation: z.string().nullable(),
+  /** Lead team label for display (team + ministry); independent of lead-options scope. */
+  leadTeamDisplayName: z.string().nullable(),
 
   // Venue address (from venue_addresses table join)
   venueAddress: venueAddressSchema,
 
-  // Report settings (from activityReportSettings junction table)
-  // Includes omitted flag for each report
-  reportSettings: z.array(reportSettingSchema).default([]),
+  // Whether the current user may edit this activity (comms contact, lead-team member, or bypass).
+  // When false, user has view-only access (e.g. shared-with only). Omitted when not authenticated.
+  canEdit: z.boolean().optional(),
+
+  // Dotted field paths that have changed since the last Reviewed snapshot.
+  // Only included for users with activities.review permission; omitted for non-reviewers.
+  changedFieldsSinceReview: z.array(z.string()).optional(),
+
+  // Whether the activity is eligible for manual completion (activities.complete permission).
+  // Only included for users with activities.complete; omitted otherwise.
+  markCompleteEligible: z.boolean().optional(),
+
+  // Flags: team-scoped activity flags visible to all team members.
+  // Only flags for teams the current user belongs to are included.
+  // Empty array when the user has no teams or no flags exist for their teams.
+  flags: z.array(activityFlagResponseSchema).default([]),
 });
 
 /**

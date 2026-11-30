@@ -1,7 +1,37 @@
 import { z } from 'zod';
 
-import { REPRESENTATIVE_TYPE, VISIBILITY } from '../constants/constants';
+import {
+  RELEASE_TYPE_AUDIENCE,
+  REPRESENTATIVE_TYPE,
+  VISIBILITY,
+} from '../constants/constants';
+import { userColourKeySchema } from '../user-colour/userColourPalette';
+import {
+  BCP47_LANGUAGE_TAG_MAX_LENGTH,
+  isPlausibleBcp47LanguageTag,
+} from '../utils/bcp47-language-tag';
+import { venueAddressSchema } from './activity.schema';
+import {
+  LOOKUP_SORT_MODES,
+  REORDERABLE_LOOKUP_KEYS,
+  type LookupSortMode,
+  type ReorderableLookupKey,
+} from './lookup-sort.constants';
+import { refineLookupTeamVisibility } from './lookup-visibility-request';
 import { reportConfigSchema } from './report-config.schema';
+
+export {
+  LOOKUP_SORT_MODES,
+  REORDERABLE_LOOKUP_KEYS,
+  type LookupSortMode,
+  type ReorderableLookupKey,
+};
+
+/** Omit or empty sortOrder on create; server assigns next sort_order. */
+const optionalCreateSortOrderSchema = z.preprocess(
+  (v) => (v === '' || v == null ? undefined : v),
+  z.number().int().optional()
+);
 
 /**
  * Lookup Response Schemas
@@ -23,8 +53,7 @@ import { reportConfigSchema } from './report-config.schema';
  * Generic lookup item schema for dropdown components
  * All lookup endpoints return data in this format for UI consistency
  *
- * Note: For serial IDs (auto-increment), id and value are numbers.
- * For UUID IDs (organizations, ministries), these are strings.
+ * Note: Lookup id and value are numbers (serial IDs).
  */
 export const lookupItemSchema = z.object({
   id: z.number().int(),
@@ -38,7 +67,7 @@ export const lookupItemSchema = z.object({
  */
 export const extendedLookupItemSchema = lookupItemSchema.extend({
   name: z.string().optional(),
-  displayName: z.string().nullable().optional(),
+  displayName: z.string().optional(),
 });
 
 // ============================================
@@ -52,20 +81,24 @@ export const extendedLookupItemSchema = lookupItemSchema.extend({
 export const categoryResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
-  allowsPitch: z.boolean(),
   visibility: z.enum(VISIBILITY),
 });
 
 export const categoryLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
-  allowsPitch: z.boolean(),
+  visibility: z.enum(VISIBILITY),
+  description: z.string().nullable().optional(),
+  /** Team display names for team-scoped categories. */
+  teamNames: z.array(z.string()).optional(),
+  /** Team IDs for team-scoped categories. */
+  teamIds: z.array(z.number().int()).optional(),
 });
 
 // ============================================
@@ -75,13 +108,11 @@ export const categoryLookupItemSchema = lookupItemSchema.extend({
 /**
  * Tag Response Schema
  * Fields from the tags table exposed via API
- * Tags renamed from keywords table. All tags are currently global (visibility='global').
- * Team visibility is a future feature flag.
  */
 export const tagResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   visibility: z.enum(['global', 'team']),
   isActive: z.boolean(),
@@ -90,7 +121,12 @@ export const tagResponseSchema = z.object({
 
 export const tagLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
+  visibility: z.enum(['global', 'team']),
+  /** Team display names for team-scoped tags. */
+  teamNames: z.array(z.string()).optional(),
+  /** Team IDs for team-scoped tags. */
+  teamIds: z.array(z.number().int()).optional(),
 });
 
 // ============================================
@@ -101,24 +137,94 @@ export const tagLookupItemSchema = lookupItemSchema.extend({
  * Organization Response Schema
  * Fields from the organizations table exposed via API
  */
-export const organizationResponseSchema = z.object({
-  id: z.string().uuid(),
+export const organizationTypeResponseSchema = z.object({
+  id: z.number().int(),
+  uuid: z.string().uuid(),
   name: z.string(),
-  displayName: z.string().nullable(),
-  organizationType: z.string().nullable(),
-  ministryId: z.string().uuid().nullable(),
+  displayName: z.string(),
+  sortOrder: z.number().int(),
+  isActive: z.boolean(),
+});
+
+export const organizationResponseSchema = z.object({
+  id: z.number().int(),
+  uuid: z.string().uuid(),
+  name: z.string(),
+  displayName: z.string(),
+  abbreviation: z.string().nullable(),
+  organizationTypeId: z.number().int().nullable(),
+  jurisdiction: z.string().nullable(),
   isActive: z.boolean(),
   sortOrder: z.number().int(),
   description: z.string().nullable(),
 });
 
 export const organizationLookupItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.number().int(),
   label: z.string(),
-  value: z.string().uuid(),
+  value: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
+  uuid: z.string().uuid().optional(),
+  abbreviation: z.string().nullable().optional(),
+  organizationTypeId: z.number().int().nullable().optional(),
+  organizationTypeDisplayName: z.string().nullable().optional(),
+  organizationTypeSortOrder: z.number().int().nullable().optional(),
+  jurisdiction: z.string().nullable().optional(),
+  sortOrder: z.number().int().optional(),
+  isActive: z.boolean().optional(),
 });
+
+export const createOrganizationTypeRequestSchema = z.object({
+  name: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
+  isActive: z.boolean().default(true).optional(),
+});
+
+export const updateOrganizationTypeRequestSchema =
+  createOrganizationTypeRequestSchema.partial();
+
+/** Allowed `organizations.jurisdiction` values (see `@corpcal/database` schema). */
+export const ORGANIZATION_JURISDICTIONS = [
+  'bcgov',
+  'federal',
+  'provincial',
+  'local_government',
+  'other',
+] as const;
+
+export type OrganizationJurisdiction =
+  (typeof ORGANIZATION_JURISDICTIONS)[number];
+
+export const ORGANIZATION_JURISDICTION_LABELS: Record<
+  OrganizationJurisdiction,
+  string
+> = {
+  bcgov: 'BC government',
+  federal: 'Federal',
+  provincial: 'Provincial',
+  local_government: 'Local government',
+  other: 'Other',
+};
+
+export const organizationJurisdictionSchema = z.enum(
+  ORGANIZATION_JURISDICTIONS
+);
+
+export const createOrganizationRequestSchema = z.object({
+  name: z.string().min(1).max(255),
+  displayName: z.string().min(1).max(255),
+  abbreviation: z.string().max(8).nullable().optional(),
+  organizationTypeId: z.number().int(),
+  jurisdiction: organizationJurisdictionSchema,
+  sortOrder: optionalCreateSortOrderSchema,
+  isActive: z.boolean().default(true).optional(),
+  description: z.string().nullable().optional(),
+});
+
+export const updateOrganizationRequestSchema =
+  createOrganizationRequestSchema.partial();
 
 // ============================================
 // Ministry Schema
@@ -129,20 +235,27 @@ export const organizationLookupItemSchema = z.object({
  * Fields from the ministries table exposed via API
  */
 export const ministryResponseSchema = z.object({
-  id: z.string().uuid(),
-  displayName: z.string().nullable(),
-  abbreviation: z.string().nullable(),
+  id: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
+  abbreviation: z.string().min(1).max(8),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
-  ministerName: z.string().nullable(),
+  ministerGovernmentRepId: z.number().int().nullable(),
+  ministryGroupId: z.number().int().nullable().optional(),
 });
 
 export const ministryLookupItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.number().int(),
   label: z.string(),
-  value: z.string().uuid(),
-  displayName: z.string().nullable(),
-  abbreviation: z.string().nullable(),
+  value: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
+  abbreviation: z.string().max(8).nullable(),
+  ministerGovernmentRepId: z.number().int().nullable().optional(),
+  /** Joined from government_representatives when minister_government_rep_id is set */
+  ministerDisplayName: z.string().nullable().optional(),
+  ministryGroupId: z.number().int().nullable().optional(),
 });
 
 // ============================================
@@ -166,28 +279,8 @@ export const userLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
   email: z.string().nullable(),
   username: z.string().nullable(),
-});
-
-// ============================================
-// Pitch Status Schema
-// ============================================
-
-/**
- * Pitch Status Response Schema
- * Fields from the pitch_statuses table exposed via API
- */
-export const pitchStatusResponseSchema = z.object({
-  id: z.number().int(),
-  name: z.string(),
-  displayName: z.string().nullable(),
-  sortOrder: z.number().int(),
-  isActive: z.boolean(),
-  description: z.string().nullable(),
-});
-
-export const pitchStatusLookupItemSchema = lookupItemSchema.extend({
-  name: z.string(),
-  displayName: z.string().nullable(),
+  jobTitle: z.string().nullable().optional(),
+  userColourKey: userColourKeySchema,
 });
 
 // ============================================
@@ -201,7 +294,7 @@ export const pitchStatusLookupItemSchema = lookupItemSchema.extend({
 export const activityStatusResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
@@ -209,7 +302,7 @@ export const activityStatusResponseSchema = z.object({
 
 export const activityStatusLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
 });
 
 // ============================================
@@ -223,7 +316,7 @@ export const activityStatusLookupItemSchema = lookupItemSchema.extend({
 export const dateStatusResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
@@ -231,7 +324,7 @@ export const dateStatusResponseSchema = z.object({
 
 export const dateStatusLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
 });
 
 // ============================================
@@ -245,7 +338,7 @@ export const dateStatusLookupItemSchema = lookupItemSchema.extend({
 export const timeStatusResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
@@ -253,8 +346,31 @@ export const timeStatusResponseSchema = z.object({
 
 export const timeStatusLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
 });
+
+// ============================================
+// Translation Required Status Schema
+// ============================================
+
+/**
+ * Translation Required Status Response Schema
+ * Values: tbd, required (implicit when languages set), no_translations
+ */
+export const translationRequiredStatusResponseSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
+  sortOrder: z.number().int(),
+  isActive: z.boolean(),
+  description: z.string().nullable(),
+});
+
+export const translationRequiredStatusLookupItemSchema =
+  lookupItemSchema.extend({
+    name: z.string(),
+    displayName: z.string(),
+  });
 
 // ============================================
 // Venue Status Schema
@@ -267,7 +383,7 @@ export const timeStatusLookupItemSchema = lookupItemSchema.extend({
 export const venueStatusResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
@@ -275,7 +391,7 @@ export const venueStatusResponseSchema = z.object({
 
 export const venueStatusLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
 });
 
 // ============================================
@@ -289,16 +405,59 @@ export const venueStatusLookupItemSchema = lookupItemSchema.extend({
 export const cityResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
-  province: z.string().nullable(),
+  provinceOrState: z.string().nullable(),
+  country: z.string().nullable(),
 });
 
 export const cityLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
-  province: z.string().nullable(),
+  displayName: z.string(),
+  provinceOrState: z.string().nullable(),
+  country: z.string().nullable(),
+  sortOrder: z.number().int(),
+  isActive: z.boolean(),
+});
+
+// ============================================
+// Release Types Schema
+// ============================================
+
+export const releaseTypeEmbeddedSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
+  reportAbbreviation: z.string().nullable().optional(),
+  reportSortOrder: z.number().int().optional(),
+  audience: z.enum(RELEASE_TYPE_AUDIENCE),
+  allowsTranslation: z.boolean(),
+});
+
+export const releaseTypeResponseSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
+  sortOrder: z.number().int(),
+  reportAbbreviation: z.string().max(6).nullable(),
+  reportSortOrder: z.number().int(),
+  audience: z.enum(RELEASE_TYPE_AUDIENCE),
+  allowsTranslation: z.boolean(),
+  isActive: z.boolean(),
+  description: z.string().nullable(),
+});
+
+export const releaseTypeLookupItemSchema = lookupItemSchema.extend({
+  name: z.string(),
+  displayName: z.string(),
+  sortOrder: z.number().int(),
+  reportAbbreviation: z.string().max(6).nullable().optional(),
+  reportSortOrder: z.number().int().optional(),
+  isActive: z.boolean(),
+  audience: z.enum(RELEASE_TYPE_AUDIENCE),
+  allowsTranslation: z.boolean(),
+  description: z.string().nullable().optional(),
 });
 
 // ============================================
@@ -312,15 +471,25 @@ export const cityLookupItemSchema = lookupItemSchema.extend({
 export const commsMaterialsResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
+  visibility: z.enum(VISIBILITY),
+  releaseTypeId: z.number().int().nullable(),
+  releaseType: releaseTypeEmbeddedSchema.nullable().optional(),
 });
 
 export const commsMaterialsLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
+  sortOrder: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+  visibility: z.enum(VISIBILITY).optional(),
+  teamNames: z.array(z.string()).optional(),
+  teamIds: z.array(z.number().int()).optional(),
+  releaseTypeId: z.number().int().nullable().optional(),
+  releaseType: releaseTypeEmbeddedSchema.nullable().optional(),
 });
 
 // ============================================
@@ -329,20 +498,30 @@ export const commsMaterialsLookupItemSchema = lookupItemSchema.extend({
 
 /**
  * Translation Language Response Schema
- * Fields from the translated_languages table exposed via API
+ * Fields from the translated_languages table exposed via API.
+ * shortcode: BCP 47 language tag when set.
  */
 export const translationLanguageResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
+  shortcode: z.string().nullable(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   description: z.string().nullable(),
 });
 
+/**
+ * Translation Language Lookup Item Schema.
+ * shortcode: BCP 47 language tag when set.
+ */
 export const translationLanguageLookupItemSchema = lookupItemSchema.extend({
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
+  shortcode: z.string().nullable(),
+  sortOrder: z.number().int(),
+  isActive: z.boolean(),
+  description: z.string().nullable().optional(),
 });
 
 // ============================================
@@ -356,21 +535,23 @@ export const translationLanguageLookupItemSchema = lookupItemSchema.extend({
 export const governmentRepresentativeResponseSchema = z.object({
   id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
   title: z.string().nullable(),
   email: z.string().nullable(),
-  ministryId: z.string().uuid().nullable(),
   representativeType: z.enum(REPRESENTATIVE_TYPE).nullable(),
 });
 
 export const governmentRepresentativeLookupItemSchema = lookupItemSchema.extend(
   {
     name: z.string(),
-    displayName: z.string().nullable(),
+    displayName: z.string(),
+    sortOrder: z.number().int(),
     title: z.string().nullable(),
-    ministryId: z.string().uuid().nullable(),
+    /** Derived: ministry id when this rep is that ministry’s designated minister */
+    ministryId: z.number().int().nullable().optional(),
+    representativeType: z.enum(REPRESENTATIVE_TYPE).nullable(),
   }
 );
 
@@ -402,21 +583,39 @@ export const reportResponseSchema = z.object({
  * Fields from the themes table exposed via API
  */
 export const themeResponseSchema = z.object({
-  id: z.string().uuid(),
-  key: z.string().nullable(),
+  id: z.number().int(),
   name: z.string(),
-  displayName: z.string().nullable(),
+  displayName: z.string(),
   sortOrder: z.number().int(),
   isActive: z.boolean(),
 });
 
 export const themeLookupItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.number().int(),
   label: z.string(),
-  value: z.string().uuid(),
-  key: z.string().nullable(),
-  displayName: z.string().nullable(),
+  value: z.number().int(),
+  name: z.string(),
+  displayName: z.string(),
 });
+
+// ============================================
+// Venue Preset Schema
+// ============================================
+
+/**
+ * Venue Preset Item - admin-defined named venue for the activity form.
+ * GET /lookups/venue-presets returns an array of these.
+ * All active rows appear in the combobox; pinned rows also show as badges.
+ */
+export const venuePresetItemSchema = z
+  .object({
+    id: z.number().int(),
+    sortOrder: z.number().int(),
+    isActive: z.boolean(),
+    isPinned: z.boolean(),
+    pinnedSortOrder: z.number().int(),
+  })
+  .merge(venueAddressSchema);
 
 // ============================================
 // TypeScript Types (inferred from schemas)
@@ -444,9 +643,6 @@ export type MinistryLookupItem = z.infer<typeof ministryLookupItemSchema>;
 export type UserResponse = z.infer<typeof userResponseSchema>;
 export type UserLookupItem = z.infer<typeof userLookupItemSchema>;
 
-export type PitchStatusResponse = z.infer<typeof pitchStatusResponseSchema>;
-export type PitchStatusLookupItem = z.infer<typeof pitchStatusLookupItemSchema>;
-
 export type ActivityStatusResponse = z.infer<
   typeof activityStatusResponseSchema
 >;
@@ -460,6 +656,13 @@ export type DateStatusLookupItem = z.infer<typeof dateStatusLookupItemSchema>;
 export type TimeStatusResponse = z.infer<typeof timeStatusResponseSchema>;
 export type TimeStatusLookupItem = z.infer<typeof timeStatusLookupItemSchema>;
 
+export type TranslationRequiredStatusResponse = z.infer<
+  typeof translationRequiredStatusResponseSchema
+>;
+export type TranslationRequiredStatusLookupItem = z.infer<
+  typeof translationRequiredStatusLookupItemSchema
+>;
+
 export type VenueStatusResponse = z.infer<typeof venueStatusResponseSchema>;
 export type VenueStatusLookupItem = z.infer<typeof venueStatusLookupItemSchema>;
 
@@ -472,6 +675,9 @@ export type CommsMaterialsResponse = z.infer<
 export type CommsMaterialsLookupItem = z.infer<
   typeof commsMaterialsLookupItemSchema
 >;
+
+export type ReleaseTypeResponse = z.infer<typeof releaseTypeResponseSchema>;
+export type ReleaseTypeLookupItem = z.infer<typeof releaseTypeLookupItemSchema>;
 
 export type TranslationLanguageResponse = z.infer<
   typeof translationLanguageResponseSchema
@@ -492,6 +698,8 @@ export type ThemeLookupItem = z.infer<typeof themeLookupItemSchema>;
 
 export type ReportResponse = z.infer<typeof reportResponseSchema>;
 
+export type VenuePresetItem = z.infer<typeof venuePresetItemSchema>;
+
 // ============================================
 // Request Schemas (for create/update operations)
 // ============================================
@@ -500,48 +708,66 @@ export type ReportResponse = z.infer<typeof reportResponseSchema>;
  * Create Category Request Schema
  * Fields required for creating a new category
  */
-export const createCategoryRequestSchema = z.object({
+const createCategoryRequestBaseSchema = z.object({
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
   visibility: z.enum(VISIBILITY).default('global').optional(),
-  allowsPitch: z.boolean().default(true).optional(),
   description: z.string().nullable().optional(),
+  /** When visibility='team', teams that can select this category. */
+  teamIds: z.array(z.number().int()).optional(),
 });
+
+export const createCategoryRequestSchema = refineLookupTeamVisibility(
+  createCategoryRequestBaseSchema
+);
 
 /**
  * Update Category Request Schema
  * All fields optional for partial updates
  */
-export const updateCategoryRequestSchema =
-  createCategoryRequestSchema.partial();
+export const updateCategoryRequestSchema = refineLookupTeamVisibility(
+  createCategoryRequestBaseSchema.partial()
+);
 
 /**
  * Create Tag Request Schema
  */
-export const createTagRequestSchema = z.object({
+const createTagRequestBaseSchema = z.object({
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  displayName: z.preprocess(
+    (v) => (v === '' ? null : v),
+    z.string().min(1).max(255).nullable().optional()
+  ),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
   visibility: z.enum(['global', 'team']).default('global').optional(),
   description: z.string().nullable().optional(),
+  /** When visibility='team', teams that can select this tag. */
+  teamIds: z.array(z.number().int()).optional(),
 });
+
+export const createTagRequestSchema = refineLookupTeamVisibility(
+  createTagRequestBaseSchema
+);
 
 /**
  * Update Tag Request Schema
  */
-export const updateTagRequestSchema = createTagRequestSchema.partial();
+export const updateTagRequestSchema = refineLookupTeamVisibility(
+  createTagRequestBaseSchema.partial()
+);
 
 /**
  * Create City Request Schema
  */
 export const createCityRequestSchema = z.object({
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  province: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  displayName: z.string().min(1).max(255),
+  provinceOrState: z.string().max(255).nullable().optional(),
+  country: z.string().max(255).nullable().optional(),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
 });
 
@@ -551,54 +777,138 @@ export const createCityRequestSchema = z.object({
 export const updateCityRequestSchema = createCityRequestSchema.partial();
 
 /**
+ * Lookup sort mode settings (admin reorderable types).
+ */
+export const lookupSortSettingsResponseSchema = z.record(
+  z.enum(REORDERABLE_LOOKUP_KEYS),
+  z.enum(LOOKUP_SORT_MODES)
+);
+
+export const updateLookupSortModeRequestSchema = z.object({
+  sortMode: z.enum(LOOKUP_SORT_MODES),
+});
+
+export type LookupSortSettingsResponse = z.infer<
+  typeof lookupSortSettingsResponseSchema
+>;
+export type UpdateLookupSortModeRequest = z.infer<
+  typeof updateLookupSortModeRequestSchema
+>;
+
+/**
+ * Reorder Lookup Request Schema - item ids in their new display order
+ */
+export const reorderLookupRequestSchema = z.object({
+  ids: z
+    .array(z.number().int().positive())
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'Lookup IDs must be unique',
+    }),
+});
+
+/**
  * Create Ministry Request Schema
  */
 export const createMinistryRequestSchema = z.object({
+  name: z.string().min(1).max(255),
   displayName: z.string().min(1).max(255),
-  abbreviation: z.string().min(1).max(10),
-  ministerName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  abbreviation: z.string().min(1).max(8),
+  ministerGovernmentRepId: z.number().int().nullable().optional(),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
+  ministryGroupId: z.number().int().nullable().optional(),
 });
 
 /**
  * Update Ministry Request Schema
  */
 export const updateMinistryRequestSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
   displayName: z.string().min(1).max(255).optional(),
-  abbreviation: z.string().min(1).max(10).optional(),
-  ministerName: z.string().max(255).nullable().optional(),
+  abbreviation: z.string().min(1).max(8).optional(),
+  ministerGovernmentRepId: z.number().int().nullable().optional(),
   sortOrder: z.number().int().optional(),
   isActive: z.boolean().optional(),
+  ministryGroupId: z.number().int().nullable().optional(),
+});
+
+const createCommsMaterialRequestBaseSchema = z.object({
+  name: z.string().min(1).max(255),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
+  isActive: z.boolean().default(true).optional(),
+  description: z.string().nullable().optional(),
+  visibility: z.enum(VISIBILITY).default('global').optional(),
+  teamIds: z.array(z.number().int()).optional(),
+  releaseTypeId: z.number().int().nullable().optional(),
 });
 
 /**
  * Create Comms Material Request Schema
  */
-export const createCommsMaterialRequestSchema = z.object({
-  name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
-  isActive: z.boolean().default(true).optional(),
-  description: z.string().nullable().optional(),
-});
+export const createCommsMaterialRequestSchema = refineLookupTeamVisibility(
+  createCommsMaterialRequestBaseSchema
+);
 
 /**
  * Update Comms Material Request Schema
  */
-export const updateCommsMaterialRequestSchema =
-  createCommsMaterialRequestSchema.partial();
+export const updateCommsMaterialRequestSchema = refineLookupTeamVisibility(
+  createCommsMaterialRequestBaseSchema.partial()
+);
+
+export const createReleaseTypeRequestSchema = z.object({
+  name: z.string().min(1).max(255),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
+  reportAbbreviation: z.string().min(1).max(6).nullable().optional(),
+  reportSortOrder: z.number().int().min(0).optional(),
+  isActive: z.boolean().default(true).optional(),
+  description: z.string().nullable().optional(),
+  audience: z.enum(RELEASE_TYPE_AUDIENCE),
+  allowsTranslation: z.boolean().default(false).optional(),
+});
+
+export const updateReleaseTypeRequestSchema =
+  createReleaseTypeRequestSchema.partial();
+
+const translationLanguageShortcodeSchema = z
+  .string()
+  .trim()
+  .min(1, 'Shortcode is required')
+  .max(BCP47_LANGUAGE_TAG_MAX_LENGTH)
+  .refine(isPlausibleBcp47LanguageTag, {
+    message: 'Shortcode must be a valid BCP 47 language tag (e.g. fr, zh-Hans)',
+  });
+
+/**
+ * Create Translation Language Request Schema
+ */
+export const createTranslationLanguageRequestSchema = z.object({
+  name: z.string().min(1).max(255),
+  displayName: z.string().min(1).max(255),
+  shortcode: translationLanguageShortcodeSchema,
+  sortOrder: optionalCreateSortOrderSchema,
+  isActive: z.boolean().optional(),
+  description: z.string().nullable().optional(),
+});
+
+/**
+ * Update Translation Language Request Schema
+ */
+export const updateTranslationLanguageRequestSchema =
+  createTranslationLanguageRequestSchema.partial();
 
 /**
  * Create Government Representative Request Schema
  */
 export const createGovernmentRepresentativeRequestSchema = z.object({
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
+  displayName: z.string().min(1).max(255),
   title: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
-  ministryId: z.string().uuid().nullable().optional(),
   representativeType: z.enum(REPRESENTATIVE_TYPE).nullable().optional(),
 });
 
@@ -612,10 +922,9 @@ export const updateGovernmentRepresentativeRequestSchema =
  * Create Theme Request Schema
  */
 export const createThemeRequestSchema = z.object({
-  key: z.string().max(100).nullable().optional(),
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
 });
 
@@ -629,8 +938,8 @@ export const updateThemeRequestSchema = createThemeRequestSchema.partial();
  */
 export const createActivityStatusRequestSchema = z.object({
   name: z.string().min(1).max(255),
-  displayName: z.string().max(255).nullable().optional(),
-  sortOrder: z.number().int(),
+  displayName: z.string().min(1).max(255),
+  sortOrder: optionalCreateSortOrderSchema,
   isActive: z.boolean().default(true).optional(),
   description: z.string().nullable().optional(),
 });
@@ -640,6 +949,28 @@ export const createActivityStatusRequestSchema = z.object({
  */
 export const updateActivityStatusRequestSchema =
   createActivityStatusRequestSchema.partial();
+
+/**
+ * Create Venue Preset Request Schema
+ */
+export const createVenuePresetRequestSchema = z.object({
+  venueName: z.string().min(1).max(255),
+  addressLine1: z.string().max(255).nullable().optional(),
+  addressLine2: z.string().max(255).nullable().optional(),
+  city: z.string().max(255).nullable().optional(),
+  provinceOrState: z.string().max(255).nullable().optional(),
+  country: z.string().max(255).nullable().optional(),
+  sortOrder: optionalCreateSortOrderSchema,
+  isActive: z.boolean().default(true).optional(),
+  isPinned: z.boolean().default(false).optional(),
+  pinnedSortOrder: z.number().int().default(0).optional(),
+});
+
+/**
+ * Update Venue Preset Request Schema
+ */
+export const updateVenuePresetRequestSchema =
+  createVenuePresetRequestSchema.partial();
 
 // ============================================
 // Request Type Exports
@@ -659,6 +990,18 @@ export type CreateCommsMaterialRequest = z.infer<
 export type UpdateCommsMaterialRequest = z.infer<
   typeof updateCommsMaterialRequestSchema
 >;
+export type CreateReleaseTypeRequest = z.infer<
+  typeof createReleaseTypeRequestSchema
+>;
+export type UpdateReleaseTypeRequest = z.infer<
+  typeof updateReleaseTypeRequestSchema
+>;
+export type CreateTranslationLanguageRequest = z.infer<
+  typeof createTranslationLanguageRequestSchema
+>;
+export type UpdateTranslationLanguageRequest = z.infer<
+  typeof updateTranslationLanguageRequestSchema
+>;
 export type CreateGovernmentRepresentativeRequest = z.infer<
   typeof createGovernmentRepresentativeRequestSchema
 >;
@@ -672,4 +1015,10 @@ export type CreateActivityStatusRequest = z.infer<
 >;
 export type UpdateActivityStatusRequest = z.infer<
   typeof updateActivityStatusRequestSchema
+>;
+export type CreateVenuePresetRequest = z.infer<
+  typeof createVenuePresetRequestSchema
+>;
+export type UpdateVenuePresetRequest = z.infer<
+  typeof updateVenuePresetRequestSchema
 >;

@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 
 import { ApiError, NetworkError } from '../api/errors';
+import { TOAST_DURATION_MS } from './toast-durations';
 
 /**
  * Error Toast Helper
@@ -9,7 +10,38 @@ import { ApiError, NetworkError } from '../api/errors';
  * that don't require full-page error displays.
  *
  * Uses Sonner for toast notifications - no dispatch function needed.
+ *
+ * ---
+ * Toast usage across the app
+ *
+ * When to use helpers vs direct toast:
+ * - Use showErrorToast() for API/network errors so messaging and correlation IDs
+ *   stay consistent. Use showSuccessToast / showInfoToast when you want the
+ *   same default duration and shape as other app toasts.
+ * - Use direct toast.success(), toast.info(), toast.error() from 'sonner' when
+ *   you need custom copy, description, or duration (e.g. "Activity updated" with
+ *   activity details).
+ *
+ * Toast IDs (deduplication):
+ * - When the same logical event can trigger toasts from more than one place
+ *   (e.g. form submit + WebSocket), pass the same `id` in the options so Sonner
+ *   updates one toast instead of showing two. Example: form and WebSocket both
+ *   use id: `activity-updated-${id}`.
+ * - ID convention: `{domain}-{action}-{entityId?}` (e.g. activity-updated-42,
+ *   user-updated-5, team-created). Use a stable id so the same event always
+ *   uses the same string.
  */
+
+/**
+ * Throw after client-side validation has already called `toast.error` so
+ * `submitOverride` callers can abort without `showErrorToast` duplicating noise.
+ */
+export class ClientValidationError extends Error {
+  constructor(message = 'Validation failed') {
+    super(message);
+    this.name = 'ClientValidationError';
+  }
+}
 
 /**
  * Get a human-readable title for an HTTP status code
@@ -77,34 +109,36 @@ export function showErrorToast(error: unknown, customMessage?: string): void {
   let title = 'Error';
   let message = 'An error occurred';
   let variant: 'error' | 'warning' = 'error';
-  let duration = 5000;
+  let duration = TOAST_DURATION_MS.error;
 
   if (error instanceof ApiError) {
     // Handle API errors with appropriate messaging
     title = getErrorTitle(error.status);
     message = customMessage || error.detail;
 
-    // Adjust variant and duration based on error type
+    // Adjust the toast variant based on the error type while keeping the
+    // default 7s duration consistent across app-level error notifications.
     if (error.status === 409) {
-      // Conflict - warning style, longer duration
+      // Conflicts are user-actionable, so surface them as warnings.
       variant = 'warning';
-      duration = 7000;
     } else if (error.status === 429) {
-      // Rate limiting - warning style
+      // Rate limiting is transient; keep it as a warning with the default duration.
       variant = 'warning';
       message = 'Too many requests. Please wait a moment and try again.';
-      duration = 6000;
     } else if (error.status >= 500) {
-      // Server errors - error style, longer duration
-      duration = 8000;
+      // Server-side failures are surfaced as error toasts with the default duration.
       message = 'Server error. Please try again later.';
     } else if (error.isRetryable()) {
-      // Retryable errors - warning style
+      // Retryable client-side conditions are shown as warnings.
       variant = 'warning';
     }
 
-    // Include correlation ID in development
-    if (import.meta.env.DEV && error.correlationId) {
+    // Include correlation ID in development (skip for 409 + custom copy)
+    if (
+      import.meta.env.DEV &&
+      error.correlationId &&
+      !(error.status === 409 && customMessage)
+    ) {
       message += ` (ID: ${error.correlationId})`;
     }
   } else if (error instanceof NetworkError) {
@@ -114,7 +148,7 @@ export function showErrorToast(error: unknown, customMessage?: string): void {
       customMessage ||
       'Unable to connect to server. Please check your connection and try again.';
     variant = 'warning';
-    duration = 6000;
+    duration = TOAST_DURATION_MS.error;
 
     if (import.meta.env.DEV && error.correlationId) {
       message += ` (ID: ${error.correlationId})`;
@@ -134,15 +168,45 @@ export function showErrorToast(error: unknown, customMessage?: string): void {
 }
 
 /**
+ * Show a warning toast with app-standard error duration (7s).
+ */
+export function showWarningToast(
+  title: string,
+  description?: string,
+  duration: number = TOAST_DURATION_MS.error
+): void {
+  toast.warning(title, { description, duration });
+}
+
+/**
+ * Known blocked user action (submit guard, lock verify) with explicit title.
+ */
+export function showActionBlockedToast(input: {
+  title: string;
+  description: string;
+  variant?: 'warning' | 'error';
+}): void {
+  const duration = TOAST_DURATION_MS.error;
+  if (input.variant === 'error') {
+    toast.error(input.title, { description: input.description, duration });
+  } else {
+    toast.warning(input.title, { description: input.description, duration });
+  }
+}
+
+/**
  * Show a success toast notification
  */
 export function showSuccessToast(message: string, title = 'Success'): void {
-  toast.success(title, { description: message, duration: 3000 });
+  toast.success(title, {
+    description: message,
+    duration: TOAST_DURATION_MS.success,
+  });
 }
 
 /**
  * Show an info toast notification
  */
 export function showInfoToast(message: string, title = 'Info'): void {
-  toast.info(title, { description: message, duration: 4000 });
+  toast.info(title, { description: message, duration: TOAST_DURATION_MS.info });
 }

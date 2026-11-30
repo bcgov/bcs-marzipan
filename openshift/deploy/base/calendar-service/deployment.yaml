@@ -15,7 +15,7 @@ metadata:
         {
           "from": {
             "kind": "ImageStreamTag",
-            "name": "calendar-service:latest"
+            "name": "calendar-service:${APP_VERSION}"
           },
           "fieldPath": "spec.template.spec.containers[?(@.name=='calendar-service')].image"
         }
@@ -32,7 +32,7 @@ spec:
     spec:
       containers:
         - name: calendar-service
-          image: image-registry.openshift-image-registry.svc:5000/${DEV_NAMESPACE}/calendar-service:latest
+          image: calendar-service:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -54,6 +54,111 @@ spec:
                 configMapKeyRef:
                   name: calendar-service-config
                   key: NODE_ENV
+            - name: AUTH_STRATEGY
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: AUTH_STRATEGY
+            - name: AUTH_COOKIE_DOMAIN
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: AUTH_COOKIE_DOMAIN
+            - name: POST_LOGIN_REDIRECT_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: POST_LOGIN_REDIRECT_URL
+            - name: PUBLIC_APP_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: PUBLIC_APP_BASE_URL
+            - name: NOTIFICATIONS_EMAIL_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_EMAIL_ENABLED
+            - name: NOTIFICATIONS_EMAIL_FROM
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_EMAIL_FROM
+            - name: NOTIFICATIONS_SMTP_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_SMTP_HOST
+            - name: NOTIFICATIONS_SMTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_SMTP_PORT
+            - name: NOTIFICATIONS_SMTP_SECURE
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_SMTP_SECURE
+            - name: NOTIFICATIONS_EMAIL_SUBJECT_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: NOTIFICATIONS_EMAIL_SUBJECT_PREFIX
+            - name: RATE_LIMIT_MAX
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: RATE_LIMIT_MAX
+            - name: RATE_LIMIT_AUTH_MAX
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: RATE_LIMIT_AUTH_MAX
+            - name: RATE_LIMIT_STORE
+              valueFrom:
+                configMapKeyRef:
+                  name: calendar-service-config
+                  key: RATE_LIMIT_STORE
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: JWT_SECRET
+            - name: NOTIFICATIONS_SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: NOTIFICATIONS_SMTP_USER
+            - name: NOTIFICATIONS_SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: NOTIFICATIONS_SMTP_PASS
+            - name: RATE_LIMIT_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: RATE_LIMIT_REDIS_URL
+            - name: AZURE_TENANT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: AZURE_TENANT_ID
+            - name: AZURE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: AZURE_CLIENT_ID
+            - name: AZURE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: AZURE_CLIENT_SECRET
+            - name: AZURE_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-service-secrets
+                  key: AZURE_REDIRECT_URI
           readinessProbe:
             httpGet:
               path: /ready

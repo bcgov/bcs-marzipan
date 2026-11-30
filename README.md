@@ -22,7 +22,6 @@ The workspace uses npm workspaces to manage dependencies across packages. Intern
 - **Node.js**: >= 24.0.0
 - **npm**: >= 11.0.0
 - **PostgreSQL**: Database server (version 12+)
-- **Docker** (optional): For containerized development
 
 ## Quick Start
 
@@ -66,6 +65,7 @@ npm run seed --workspace=calendar-service
 If you prefer to run SQL manually, the migration and seed files are located at:
 
 - **Schema**: `packages/database/migrations/*.sql`
+- **Config data**: `packages/database/config-data/*.sql`
 - **Seed data**: `packages/database/seeds/*.sql`
 
 See [Database Package Documentation](packages/database/README.md) for detailed setup and schema change workflows.
@@ -90,20 +90,24 @@ npm run dev --workspace=calendar-ui              # Frontend only
 
 ## Environment Variables
 
-| Variable             | Description                                         | Required | Default               |
-| -------------------- | --------------------------------------------------- | -------- | --------------------- |
-| `DATABASE_URL`       | PostgreSQL connection string                        | Yes      | -                     |
-| `API_KEY`            | API authentication key (optional in dev)            | No       | -                     |
-| `PORT`               | Backend service port                                | No       | 3001                  |
-| `VITE_API_BASE_URL`  | Frontend API base URL                               | No       | http://localhost:3001 |
-| `DB_MAX_CONNECTIONS` | Database connection pool size                       | No       | 10                    |
-| `DB_IDLE_TIMEOUT`    | Database idle timeout (seconds)                     | No       | 20                    |
-| `DB_CONNECT_TIMEOUT` | Database connection timeout (seconds)               | No       | 10                    |
-| `AUTH_STRATEGY`      | Authentication strategy: `mock` or `ad`             | No       | mock                  |
-| `JWT_SECRET`         | Secret key for JWT signing (required in production) | No       | dev-secret            |
-| `JWT_EXPIRES_IN`     | JWT token expiration in seconds                     | No       | 3600                  |
+| Variable              | Description                                                              | Required | Default               |
+| --------------------- | ------------------------------------------------------------------------ | -------- | --------------------- |
+| `DATABASE_URL`        | PostgreSQL connection string                                             | Yes      | -                     |
+| `API_KEY`             | API authentication key (optional in dev)                                 | No       | -                     |
+| `PORT`                | Backend service port                                                     | No       | 3001                  |
+| `VITE_API_BASE_URL`   | Frontend API base URL                                                    | No       | http://localhost:3001 |
+| `DB_MAX_CONNECTIONS`  | Database connection pool size                                            | No       | 10                    |
+| `DB_IDLE_TIMEOUT`     | Database idle timeout (seconds)                                          | No       | 20                    |
+| `DB_CONNECT_TIMEOUT`  | Database connection timeout (seconds)                                    | No       | 10                    |
+| `AUTH_STRATEGY`       | Authentication strategy: `mock`, `ad`, or `azure`                        | No       | mock                  |
+| `AZURE_TENANT_ID`     | Azure AD tenant ID (required when `AUTH_STRATEGY=azure`)                 | No       | -                     |
+| `AZURE_CLIENT_ID`     | Azure AD application client ID (required when `AUTH_STRATEGY=azure`)     | No       | -                     |
+| `AZURE_CLIENT_SECRET` | Azure AD application client secret (required when `AUTH_STRATEGY=azure`) | No       | -                     |
+| `AZURE_REDIRECT_URI`  | Optional explicit callback URL override for Azure OIDC                   | No       | auto-derived          |
+| `JWT_SECRET`          | Secret key for JWT signing (required in production)                      | No       | dev-secret            |
+| `JWT_EXPIRES_IN`      | JWT token expiration in seconds                                          | No       | 3600                  |
 
-**Authentication**: The API uses JWT-based authentication. In development, use `AUTH_STRATEGY=mock` to authenticate with any seeded username. The `/health`, `/ready`, and `/auth/login` endpoints are public. See [AUTH_AND_RBAC.md](docs/AUTH_AND_RBAC.md) for details.
+**Authentication**: The API uses JWT-based authentication. In development, use `AUTH_STRATEGY=mock` to authenticate with any seeded username. Azure sign-in is available at `/auth/azure` (or `/api/auth/azure` from the UI) when Azure environment variables are configured. See [AUTH_AND_RBAC.md](docs/AUTH_AND_RBAC.md) for details.
 
 ## Project Structure
 
@@ -158,7 +162,6 @@ bcs-marzipan/
 │   ├── ERROR_HANDLING.md      # Error handling (backend, frontend, database)
 │   ├── TESTING.md             # Testing strategy and standards
 │   ├── SCHEMA_README.md       # Schema and type safety documentation
-│   ├── DOCKER_DEPLOYMENT.md   # Docker deployment guide
 │   └── PRE_COMMIT_HOOKS.md    # Git hooks documentation
 └── package.json               # Root workspace configuration
 ```
@@ -196,7 +199,7 @@ See [Database Package Documentation](packages/database/README.md) for the comple
 npm run test   # Run all unit tests (calendar-service, calendar-ui, packages/shared)
 ```
 
-See [Testing Documentation](docs/TESTING.md) for strategy, naming conventions (`*.spec.ts` / `*.spec.tsx`), what to test, and when tests run (pre-commit, pre-push).
+See [Testing Documentation](docs/TESTING.md) for strategy, naming conventions (`*.spec.ts` / `*.spec.tsx`), what to test, and when tests run (pre-commit, CI). See [CI documentation](docs/CI.md) for GitHub quality gates and `npm run verify`.
 
 ## API Documentation
 
@@ -239,12 +242,13 @@ import { createActivityRequestSchema } from '@corpcal/shared/schemas';
 
 ## Additional Documentation
 
+- **[API DTOs and Swagger](docs/API_DTO_AND_SWAGGER.md)**: How DTOs, Zod schemas, and Swagger are implemented for the API; use this when adding or changing endpoints
+- **[Dates and Timezones](docs/DATE_AND_TIMEZONE.md)**: Cross-cutting contract for calendar dates, civil times, and UTC instants; corp Pacific fixed UTC-7 helpers in `@corpcal/shared`
 - **[Authentication and RBAC](docs/AUTH_AND_RBAC.md)**: JWT authentication, roles, permissions, and authorization
 - **[Error Handling](docs/ERROR_HANDLING.md)**: How errors are handled (backend, frontend, database), global handling, and how to add or extend error handling
 - **[Testing](docs/TESTING.md)**: Testing strategy, standards, naming conventions (`*.spec.ts` / `*.spec.tsx`), and what to test
 - **[Schema Documentation](packages/database/src/schema/docs/SCHEMA_README.md)**: Detailed information about schema flow, type safety, and how to update schemas
 - **[Schema Mapping](packages/database/src/schema/docs/SCHEMA_MAPPING.md)**: Legacy to new schema field mappings
-- **[Docker Deployment](docs/DOCKER_DEPLOYMENT.md)**: Guide for Docker and docker-compose usage
 - **[Database Module](calendar-service/src/database/README.md)**: Database module usage in NestJS services
 - **[Database Package](packages/database/README.md)**: Database package setup and usage
 
@@ -277,18 +281,25 @@ npm install
 ### Code Quality
 
 ```bash
+# Full CI parity (before opening/updating a PR)
+npm run verify
+
+# Faster local gate (format + lint + types)
+npm run verify:quick
+
 # Format all code
 npm run format
 
 # Check formatting
 npm run format:check
 
-# Lint and auto-fix
-npm run lint
-
-# Check linting
-npm run lint
+# Lint and typecheck
+npm run check
 ```
+
+### Editor (VS Code / Cursor)
+
+Workspace settings in `.vscode/` align format-on-save with **`npm run format:check`** and CI (Prettier from `node_modules`, including `.ts` files). Install the recommended Prettier extension and run `npm ci` at the repo root. Details: [Editor setup](docs/PRE_COMMIT_HOOKS.md#editor-setup-vs-code--cursor).
 
 ### Git Hooks
 
@@ -296,16 +307,17 @@ This project uses **Husky** to enforce code quality. See [Pre-Commit Hooks Docum
 
 **Pre-commit hook** (blocking):
 
-- Runs ESLint with auto-fix on staged files
-- Runs Prettier on non-code files
+- Runs Prettier and ESLint with auto-fix on staged TypeScript
+- Runs Prettier on staged non-code files
 - Runs tests for affected files
 
 **Pre-push hook** (blocking):
 
-- Validates full project build
-- Runs all test suites
-- Validates schema types are in sync
-- Validates branch naming convention
+- Repo-wide `format:check` and `check` (lint + typecheck)
+- Shared schema / DB alignment (`validate-types`)
+- Validates branch naming on feature branches
+
+**GitHub CI:** Pull requests to `main` / `develop` run `npm run verify`. See [CI documentation](docs/CI.md) for deploy gates and branch protection.
 
 **Commit-msg hook** (non-blocking):
 
@@ -323,8 +335,6 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<sc
 
 Examples: `feat(activities): add filtering`, `fix(database): resolve connection issue`
 
-Use `npm run commit` for an interactive prompt.
-
 ### Branch Naming
 
 Format: `<type>/CORPCAL-<number>-<short-description>`
@@ -337,4 +347,4 @@ Example: `feat/CORPCAL-123-add-user-authentication`
 
 Protected branches (`main`, `master`, `develop`) skip validation.
 
-For detailed hook documentation, see [Pre-Commit Hooks Documentation](docs/PRE_COMMIT_HOOKS.md).
+For detailed hook documentation see [Pre-Commit Hooks Documentation](docs/PRE_COMMIT_HOOKS.md).

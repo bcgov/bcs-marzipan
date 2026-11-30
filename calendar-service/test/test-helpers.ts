@@ -31,17 +31,18 @@ export async function e2eLogin(
     .post('/auth/login')
     .send({ username })
     .expect(200);
-  if (typeof res.body?.accessToken !== 'string') {
+  const payload = res.body?.data ?? res.body;
+  if (typeof payload?.accessToken !== 'string') {
     throw new Error(
       'e2eLogin: expected accessToken in response. Ensure DB is seeded and AUTH_STRATEGY=mock.'
     );
   }
-  return res.body.accessToken as string;
+  return payload.accessToken as string;
 }
 
 /**
  * Returns a supertest-like object that sends Authorization: Bearer <token> on every request.
- * In supertest v7, request(server) only has .get/.post/etc.; .set() is on the result of those.
+ * In supertest v7, request(server) only has .get/.post/.put/etc.; .set() is on the result of those.
  */
 export function createAuthRequest(app: INestApplication, accessToken: string) {
   const server = app.getHttpServer();
@@ -49,6 +50,7 @@ export function createAuthRequest(app: INestApplication, accessToken: string) {
   return {
     get: (path: string) => request(server).get(path).set(authHeader),
     post: (path: string) => request(server).post(path).set(authHeader),
+    put: (path: string) => request(server).put(path).set(authHeader),
     patch: (path: string) => request(server).patch(path).set(authHeader),
     delete: (path: string) => request(server).delete(path).set(authHeader),
   };

@@ -3,8 +3,6 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { createApiError } from './errors';
 
 const api = axios.create({
-  // Use /api prefix to go through Vite's proxy in development
-  // In production, set VITE_API_BASE_URL in your environment
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 30000, // 30 seconds - increased to handle complex operations
   withCredentials: true, // Include httpOnly cookies in requests
@@ -32,8 +30,13 @@ api.interceptors.response.use(
   (response) => {
     // Store correlation ID from response header for debugging
     const correlationId = response.headers['x-correlation-id'];
-    if (correlationId && import.meta.env.DEV) {
-      // Store in response data for potential use in components
+    if (
+      correlationId &&
+      import.meta.env.DEV &&
+      response.data != null &&
+      typeof response.data === 'object' &&
+      !Array.isArray(response.data)
+    ) {
       response.data._correlationId = correlationId;
     }
     return response;

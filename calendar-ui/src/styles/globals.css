@@ -1,84 +1,48 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@corpcal/shared/styles/bcds-primitives.css';
+@import '@corpcal/shared/styles/corpcal-tokens.css';
+@import '@corpcal/shared/styles/bcsans-font-face.css';
 
 @custom-variant dark (&:is(.dark *));
-
-/* BCSans Font Face Declarations */
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_01_01_BCSans-Regular_2f.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_01_01_BCSans-Italic_2f.woff2') format('woff2');
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_03_14_BCSans-Light_2g.woff2') format('woff2');
-  font-weight: 300;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_01_01_BCSans-LightItalic_2f.woff2') format('woff2');
-  font-weight: 300;
-  font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_01_01_BCSans-Bold_2f.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'BCSans';
-  src: url('/fonts/2023_01_01_BCSans-BoldItalic_2f.woff2') format('woff2');
-  font-weight: 700;
-  font-style: italic;
-  font-display: swap;
-}
 
 @layer base {
   :root {
     --radius: 0.625rem;
+    --input-height: 2.5rem;
+    --popover-list-max-height: 18rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
+    /* Primary actions (buttons, etc.) — Fluent brand blue */
+    --primary: var(--fluent-primary);
+    --primary-foreground: var(--bcsds-white-00);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
     --muted-foreground: oklch(0.556 0 0);
+    /* Secondary icons (grid metadata, activity actions); alias allows future tuning */
+    --icon-muted-foreground: var(--muted-foreground);
+    /* Active/selected row action icons (watchlist, shares); alias allows future tuning */
+    --icon-active-foreground: var(--foreground);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.985 0 0);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
+    /* Unchecked checkbox outline — stronger than --input for visibility */
+    --checkbox-border: oklch(0.708 0 0);
     --ring: oklch(0.708 0 0);
     --chart-1: oklch(0.646 0.222 41.116);
     --chart-2: oklch(0.6 0.118 184.704);
     --chart-3: oklch(0.398 0.07 227.392);
     --chart-4: oklch(0.828 0.189 84.429);
     --chart-5: oklch(0.769 0.188 70.08);
-    --sidebar: oklch(0.985 0 0);
+    --sidebar: oklch(0.995 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
     --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -89,22 +53,67 @@
     --inverted-background: oklch(0.145 0 0);
     --inverted-foreground: oklch(1 0 0);
 
-    /* BC Government Brand Colors */
-    --bc-blue: #013366;
-    --bc-blue-light: #1a4b82;
-    --bc-gold: #fcba19;
-    --bc-gold-dark: #e8a317;
+    /* BC / BCDS color primitives: see @corpcal/shared/styles/bcds-primitives.css */
+
+    /* Fluent primative colours */
+    --fluent-primary: #0f6cbd;
+    --fluent-brand-background-2: var(--bcsds-bc-blue-20);
+    /* BCSDS semantic tokens */
+    --sidebar-foreground-active: var(--fluent-primary);
+    --bcsds-button-primary-background: var(--fluent-primary);
+    --bcsds-button-primary-foreground: var(--bcsds-white-00);
+    --bcsds-button-primary-hover-background: var(--bcsds-bc-blue-90);
+
+    /* Tabs underline (#0F6CBD equivalent) */
+    --tabs-underline: oklch(0.5263 0.1493 251.63);
+
+    /* Tabs underline (#0F6CBD equivalent) */
+    --tabs-underline: oklch(0.5263 0.1493 251.63);
+
+    /* Link / interactive blue (#0F6CBD equivalent) */
+    --link: oklch(0.5263 0.1493 251.63);
+
+    /* Activity status badge colours (blue/yellow/red: corpcal-tokens.css) */
+    --status-green: #d0f1c8;
+    --status-grey: #ebebeb;
+    --status-dark: #292929;
+    --status-purple: #d8caff;
+
+    /* Activity status badge semantic aliases */
+    --activity-status-new: var(--status-blue);
+    --activity-status-changed: var(--status-yellow);
+    --activity-status-reviewed: var(--status-green);
+    --activity-status-deleted: var(--status-red);
+    --activity-status-on-hold: var(--status-grey);
+    --activity-status-completed: var(--status-dark);
+
+    /* Entity Active / Inactive badges (user, team, lookup tables) */
+    --entity-status-active: var(--status-green);
+    --entity-status-inactive: var(--status-grey);
+
+    /* Required field asterisk — matches Deleted activity status badge background */
+    --required-field-indicator: var(--activity-status-deleted);
+
+    /* Activity flag feature */
+    --fluent-success-foreground-inverted: #13a10e;
+    --flag-button-icon: var(--fluent-success-foreground-inverted);
+
+    /* Changed-field / review diff highlight (activity list, inline diffs) */
+    --review-highlight: var(--color-amber-200);
+    /* Sync with REPORT_PRINT_SHEET_CONTENT_MAX_WIDTH_CSS in @corpcal/shared/reports/reportPrintDimensions. */
+    --corpcal-report-sheet-content-max-width: 933px;
   }
 
   .dark {
+    --popover-list-max-height: 18rem;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
     --card-foreground: oklch(0.985 0 0);
     --popover: oklch(0.269 0 0);
     --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
+    --primary: var(--fluent-primary);
+    --primary-foreground: var(--bcsds-white-00);
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
@@ -112,6 +121,7 @@
     --accent: oklch(0.371 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.985 0 0);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
@@ -120,7 +130,7 @@
     --chart-3: oklch(0.769 0.188 70.08);
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
+    --sidebar: oklch(0.26 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
     --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -128,8 +138,12 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.439 0 0);
+    --sidebar-foreground-active: oklch(0.626 0.2 252);
     --inverted-background: oklch(0.985 0 0);
     --inverted-foreground: oklch(0.145 0 0);
+
+    --tabs-underline: oklch(0.5263 0.1493 251.63);
+    --link: oklch(0.5263 0.1493 251.63);
   }
 }
 
@@ -137,6 +151,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-checkbox-border: var(--checkbox-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -148,6 +163,8 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
+  --color-icon-muted-foreground: var(--icon-muted-foreground);
+  --color-icon-active-foreground: var(--icon-active-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
@@ -155,6 +172,18 @@
   --color-card-foreground: var(--card-foreground);
   --color-inverted-background: var(--inverted-background);
   --color-inverted-foreground: var(--inverted-foreground);
+  --color-tabs-underline: var(--tabs-underline);
+  --color-link: var(--link);
+  --color-status-blue: var(--status-blue);
+  --color-status-yellow: var(--status-yellow);
+  --color-status-green: var(--status-green);
+  --color-status-red: var(--status-red);
+  --color-status-grey: var(--status-grey);
+  --color-status-dark: var(--status-dark);
+  --color-status-purple: var(--status-purple);
+  --color-required-field-indicator: var(--required-field-indicator);
+  --color-corpcal-text-alert: var(--corpcal-text-alert);
+  --color-review-highlight: var(--review-highlight);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -185,121 +214,101 @@
   }
 }
 
-@theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-}
-
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
+/* Hide scrollbar while keeping scroll; works in Firefox, Chrome, Safari, Edge */
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
-  body {
-    @apply bg-background text-foreground;
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
   }
+}
+
+/*
+ * Popover list scrollbars: shared look for Select, Combobox, Command, menus, etc.
+ * Radix Select injects scrollbar hiding on [data-radix-select-viewport]; the second block restores it.
+ */
+.popover-list-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--foreground) 45%, var(--muted))
+    color-mix(in oklch, var(--muted) 85%, transparent);
+  -ms-overflow-style: auto;
+}
+.popover-list-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+.popover-list-scroll::-webkit-scrollbar-track {
+  background: color-mix(in oklch, var(--muted) 80%, transparent);
+  border-radius: 5px;
+}
+.popover-list-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--foreground) 40%, var(--muted));
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.popover-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 55%, var(--muted));
+  background-clip: padding-box;
+}
+[data-radix-select-viewport].popover-list-scroll {
+  scrollbar-width: thin !important;
+  scrollbar-color: color-mix(in oklch, var(--foreground) 45%, var(--muted))
+    color-mix(in oklch, var(--muted) 85%, transparent) !important;
+  -ms-overflow-style: auto !important;
+}
+[data-radix-select-viewport].popover-list-scroll::-webkit-scrollbar {
+  display: block !important;
+  width: 10px;
+}
+[data-radix-select-viewport].popover-list-scroll::-webkit-scrollbar-track {
+  background: color-mix(in oklch, var(--muted) 80%, transparent);
+  border-radius: 5px;
+}
+[data-radix-select-viewport].popover-list-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--foreground) 40%, var(--muted));
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+[data-radix-select-viewport].popover-list-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--foreground) 55%, var(--muted));
+  background-clip: padding-box;
+}
+
+/* Sidebar glass: translucent background + blur so content behind shows through.
+   Target by data attribute so styles apply regardless of class ordering. */
+[data-sidebar='sidebar'][data-slot='sidebar-inner'],
+[data-sidebar='sidebar'][data-mobile='true'] {
+  background-color: color-mix(in oklch, var(--sidebar) 85%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@keyframes live-row-highlight-fade {
+  0% {
+    background-color: rgb(254 249 195 / 0.55);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes live-row-highlight-fade-pinned {
+  0% {
+    background-color: rgb(254 249 195 / 0.55);
+  }
+  100% {
+    background-color: rgb(255 255 255);
+  }
+}
+
+/* Cross-user refresh flash (reports preview + Look Ahead table). Animated from globals.css in app shell only. */
+.live-row-highlight > td {
+  animation: live-row-highlight-fade 1.5s ease-out forwards;
+}
+
+.live-row-highlight > td[data-grid-pinned='true'] {
+  animation-name: live-row-highlight-fade-pinned;
 }

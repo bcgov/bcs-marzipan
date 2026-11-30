@@ -4,8 +4,17 @@ import {
   DYNAMIC_LOOKUP_CACHE_MS,
   REFERENCE_LOOKUP_CACHE_MS,
 } from '@corpcal/shared';
-import type { ReportResponse } from '@corpcal/shared/api/types';
+import type {
+  ActivityTeamSharingResponse,
+  DateStatusLookupItem,
+  ExtendedLookupItem,
+  ReportResponse,
+  TimeStatusLookupItem,
+  TranslationRequiredStatusLookupItem,
+  VenueStatusLookupItem,
+} from '@corpcal/shared/api/types';
 
+import { fetchActivityTeamSharing } from '../api/activityTeamSharingApi';
 import {
   fetchActivitiesForLookup,
   fetchActivityStatuses,
@@ -18,13 +27,14 @@ import {
   fetchNewsReleaseDistributions,
   fetchNewsReleaseOrigins,
   fetchOrganizations,
-  fetchPitchStatuses,
   fetchPremierRequested,
   fetchReports,
   fetchTags,
   fetchTimeStatuses,
   fetchTranslationLanguages,
+  fetchTranslationRequiredStatuses,
   fetchUsers,
+  fetchVenueStatuses,
   type ActivityStatusLookupItem,
   type CategoryLookupItem,
   type CommsMaterialsLookupItem,
@@ -33,15 +43,29 @@ import {
   type LookupQueryParams,
   type MinistryLookupItem,
   type OrganizationLookupItem,
-  type PitchStatusLookupItem,
   type TagLookupItem,
   type TranslationLanguageLookupItem,
   type UserLookupItem,
 } from '../api/lookupsApi';
+import { fetchTeams } from '../api/usersApi';
+import { lookupQueryKeys } from '../lib/lookupQueryKeys';
+
+type TeamLookupItem = Awaited<ReturnType<typeof fetchTeams>>[number];
+
+/**
+ * Teams plus ministry quick-share groups for activity create/edit (single payload).
+ */
+export function useActivityTeamSharing() {
+  return useQuery<ActivityTeamSharingResponse>({
+    queryKey: lookupQueryKeys.activityTeamSharing(),
+    queryFn: fetchActivityTeamSharing,
+    staleTime: REFERENCE_LOOKUP_CACHE_MS,
+  });
+}
 
 export function useCategories() {
   return useQuery<CategoryLookupItem[]>({
-    queryKey: ['lookups', 'categories'],
+    queryKey: lookupQueryKeys.categories(),
     queryFn: () => fetchCategories(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -49,7 +73,7 @@ export function useCategories() {
 
 export function useOrganizations(params?: LookupQueryParams) {
   return useQuery<OrganizationLookupItem[]>({
-    queryKey: ['lookups', 'organizations', params],
+    queryKey: lookupQueryKeys.organizations(params),
     queryFn: () => fetchOrganizations(params),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -57,31 +81,31 @@ export function useOrganizations(params?: LookupQueryParams) {
 
 export function useUsers(params?: LookupQueryParams) {
   return useQuery<UserLookupItem[]>({
-    queryKey: ['lookups', 'users', params],
+    queryKey: lookupQueryKeys.users(params),
     queryFn: () => fetchUsers(params),
     staleTime: DYNAMIC_LOOKUP_CACHE_MS,
   });
 }
 
-export function useTags() {
-  return useQuery<TagLookupItem[]>({
-    queryKey: ['lookups', 'tags'],
-    queryFn: () => fetchTags(),
+export function useTeams() {
+  return useQuery<TeamLookupItem[]>({
+    queryKey: lookupQueryKeys.teams(),
+    queryFn: fetchTeams,
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
 }
 
-export function usePitchStatuses() {
-  return useQuery<PitchStatusLookupItem[]>({
-    queryKey: ['lookups', 'pitch-statuses'],
-    queryFn: () => fetchPitchStatuses(),
-    staleTime: REFERENCE_LOOKUP_CACHE_MS,
+export function useTags() {
+  return useQuery<TagLookupItem[]>({
+    queryKey: lookupQueryKeys.tags(),
+    queryFn: () => fetchTags(),
+    staleTime: DYNAMIC_LOOKUP_CACHE_MS, // user-specific results; don't cache as long as static lookups
   });
 }
 
 export function useActivityStatuses() {
   return useQuery<ActivityStatusLookupItem[]>({
-    queryKey: ['lookups', 'activity-statuses'],
+    queryKey: lookupQueryKeys.activityStatuses(),
     queryFn: () => fetchActivityStatuses(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -89,7 +113,7 @@ export function useActivityStatuses() {
 
 export function useCommsMaterials() {
   return useQuery<CommsMaterialsLookupItem[]>({
-    queryKey: ['lookups', 'comms-materials'],
+    queryKey: lookupQueryKeys.commsMaterials(),
     queryFn: () => fetchCommsMaterials(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -97,7 +121,7 @@ export function useCommsMaterials() {
 
 export function useTranslationLanguages() {
   return useQuery<TranslationLanguageLookupItem[]>({
-    queryKey: ['lookups', 'translation-languages'],
+    queryKey: lookupQueryKeys.translationLanguages(),
     queryFn: () => fetchTranslationLanguages(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -105,7 +129,7 @@ export function useTranslationLanguages() {
 
 export function useGovernmentRepresentatives() {
   return useQuery<GovernmentRepresentativeLookupItem[]>({
-    queryKey: ['lookups', 'government-representatives'],
+    queryKey: lookupQueryKeys.governmentRepresentatives(),
     queryFn: () => fetchGovernmentRepresentatives(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -113,15 +137,15 @@ export function useGovernmentRepresentatives() {
 
 export function useEventPlanners() {
   return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'event-planners'],
+    queryKey: lookupQueryKeys.eventPlanners(),
     queryFn: () => fetchEventPlanners(),
-    staleTime: REFERENCE_LOOKUP_CACHE_MS,
+    staleTime: DYNAMIC_LOOKUP_CACHE_MS,
   });
 }
 
 export function useNewsReleaseDistributions() {
   return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'news-release-distributions'],
+    queryKey: lookupQueryKeys.newsReleaseDistributions(),
     queryFn: () => fetchNewsReleaseDistributions(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -129,15 +153,15 @@ export function useNewsReleaseDistributions() {
 
 export function usePremierRequested() {
   return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'premier-requested'],
+    queryKey: lookupQueryKeys.premierRequested(),
     queryFn: () => fetchPremierRequested(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
 }
 
 export function useNewsReleaseOrigins() {
-  return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'news-release-origins'],
+  return useQuery<ExtendedLookupItem[]>({
+    queryKey: lookupQueryKeys.newsReleaseOrigins(),
     queryFn: () => fetchNewsReleaseOrigins(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
@@ -147,7 +171,7 @@ export function useActivitiesForLookup(
   params?: Pick<LookupQueryParams, 'userId' | 'role'>
 ) {
   return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'activities', params],
+    queryKey: lookupQueryKeys.activities(params),
     queryFn: () => fetchActivitiesForLookup(params),
     staleTime: DYNAMIC_LOOKUP_CACHE_MS,
   });
@@ -155,31 +179,47 @@ export function useActivitiesForLookup(
 
 export function useReports() {
   return useQuery<ReportResponse[]>({
-    queryKey: ['reports'],
+    queryKey: lookupQueryKeys.reports(),
     queryFn: () => fetchReports(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
 }
 
 export function useDateStatuses() {
-  return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'date-statuses'],
+  return useQuery<DateStatusLookupItem[]>({
+    queryKey: lookupQueryKeys.dateStatuses(),
     queryFn: () => fetchDateStatuses(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
 }
 
 export function useTimeStatuses() {
-  return useQuery<LookupItem[]>({
-    queryKey: ['lookups', 'time-statuses'],
+  return useQuery<TimeStatusLookupItem[]>({
+    queryKey: lookupQueryKeys.timeStatuses(),
     queryFn: () => fetchTimeStatuses(),
+    staleTime: REFERENCE_LOOKUP_CACHE_MS,
+  });
+}
+
+export function useVenueStatuses() {
+  return useQuery<VenueStatusLookupItem[]>({
+    queryKey: lookupQueryKeys.venueStatuses(),
+    queryFn: () => fetchVenueStatuses(),
+    staleTime: REFERENCE_LOOKUP_CACHE_MS,
+  });
+}
+
+export function useTranslationRequiredStatuses() {
+  return useQuery<TranslationRequiredStatusLookupItem[]>({
+    queryKey: lookupQueryKeys.translationRequiredStatuses(),
+    queryFn: () => fetchTranslationRequiredStatuses(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });
 }
 
 export function useMinistries() {
   return useQuery<MinistryLookupItem[]>({
-    queryKey: ['lookups', 'ministries'],
+    queryKey: lookupQueryKeys.ministries(),
     queryFn: () => fetchMinistries(),
     staleTime: REFERENCE_LOOKUP_CACHE_MS,
   });

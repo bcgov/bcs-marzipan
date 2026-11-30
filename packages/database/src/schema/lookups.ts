@@ -1,25 +1,28 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
   serial,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 
+import { normalizedLookupName } from './lookup-name-index';
 import { ministries } from './ministry';
-import { teamCategories } from './relations';
+import { teamCategories, teamCommsMaterials, teamTags } from './relations';
 import { users } from './user';
 
 /**
  * ActivityStatus lookup table - Activity statuses
  * Used for both activity entry status and field review statuses
  * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/Status.cs
- * Values: 'new', 'queued', 'reviewed', 'changed', 'paused', 'deleted'
+ * Values: 'new', 'reviewed', 'changed', 'deleted', 'delete_requested', 'completed', 'on_hold'
  */
 export const activityStatuses = pgTable('activity_statuses', {
   id: serial('id').primaryKey(),
@@ -54,34 +57,48 @@ export const activityStatuses = pgTable('activity_statuses', {
  * - visibility = 'global': Category is viewable by all teams
  * - visibility = 'team': Category is viewable only by teams listed in the teamCategories junction table
  */
-export const categories = pgTable('categories', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }).notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-  allowsPitch: boolean('allows_pitch').notNull().default(true),
-  visibility: varchar('visibility', { length: 50 }).notNull().default('global'), // 'global' or 'team'
-  isActive: boolean('is_active').notNull().default(true),
-  description: text('description'),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
-  })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+export const categories = pgTable(
+  'categories',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    visibility: varchar('visibility', { length: 50 })
+      .notNull()
+      .default('global'), // 'global' or 'team'
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex('categories_normalized_name_unique').on(
+      normalizedLookupName(table.name)
+    ),
+    // Trigram index for ILIKE search on display_name
+    index('idx_categories_display_name_trgm').using(
+      'gin',
+      sql`lower(${table.displayName}) gin_trgm_ops`
+    ),
+  ]
+);
 
 /**
  * DateStatus lookup table - Date statuses
- * Values: 'unknown', 'tentative', 'confirmed'
+ * Values: 'tbd', 'confirmed'
  */
 export const dateStatuses = pgTable('date_statuses', {
   id: serial('id').primaryKey(),
@@ -108,7 +125,7 @@ export const dateStatuses = pgTable('date_statuses', {
 
 /**
  * TimeStatus lookup table - Time statuses
- * Values: 'unknown', 'tentative', 'confirmed'
+ * Values: 'tbd', 'confirmed'
  */
 export const timeStatuses = pgTable('time_statuses', {
   id: serial('id').primaryKey(),
@@ -134,13 +151,44 @@ export const timeStatuses = pgTable('time_statuses', {
 });
 
 /**
- * VenueStatus lookup table - Venue statuses
- * Values: 'unknown', 'tentative', 'confirmed'
+ * Translation required status lookup (comms-driven activity field).
+ * Seeded names: `tbd`, `required` (implicit when languages selected), `no_translations`.
+ * Activities may also leave the FK null when translations do not apply.
+ */
+export const translationRequiredStatuses = pgTable(
+  'translation_required_statuses',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  }
+);
+
+/**
+ * VenueStatus lookup table — linked from activities.venue_status_id
+ * Values: TBC, TBD (see seed data for `name` / `display_name`)
  */
 export const venueStatuses = pgTable('venue_statuses', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   description: text('description'),
@@ -165,114 +213,74 @@ export const venueStatuses = pgTable('venue_statuses', {
  * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/City.cs
  * TODO: Consider address complete common component
  */
-export const cities = pgTable('cities', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }).notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  province: varchar('province', { length: 100 }),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
+export const cities = pgTable(
+  'cities',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    provinceOrState: varchar('province_or_state', { length: 255 }),
+    country: varchar('country', { length: 255 }),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => ({
+    normalizedNameUnique: uniqueIndex('cities_normalized_name_unique').on(
+      normalizedLookupName(table.name)
+    ),
   })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
-
-/**
- * Venue lookup table - Venues for activities
- * TODO: Consider address complete common component
- */
-export const venues = pgTable('venues', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }).notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  address: jsonb('address'), // {street, city, provinceOrState, country}
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
-  })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+);
 
 /**
  * Government Representative lookup table - Representatives for activities
  * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/GovernmentRepresentative.cs
  * TODO: Consider ministry API
  */
-export const governmentRepresentatives = pgTable('government_representatives', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  title: varchar('title', { length: 255 }),
-  ministryId: uuid('ministry_id').references(() => ministries.id), // Nullable FK - links ministers to ministries
-  representativeType: varchar('representative_type', { length: 50 }), // 'premier', 'minister', 'cabinet_member', 'mla', 'other'
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
+export const governmentRepresentatives = pgTable(
+  'government_representatives',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    title: varchar('title', { length: 255 }),
+    representativeType: varchar('representative_type', { length: 50 }), // 'premier', 'minister', 'minister_of_state', 'cabinet_member', 'mla', 'other'
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => ({
+    normalizedNameUnique: uniqueIndex(
+      'government_representatives_normalized_name_unique'
+    ).on(normalizedLookupName(table.name)),
   })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
-
-/**
- * CommsContact lookup table - Comms contacts for activities
- * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/CommunicationContact.cs
- * TODO: this might be related to user accounts in the future and replaced by AD integration
- */
-export const commsContacts = pgTable('comms_contacts', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  email: varchar('email', { length: 255 }),
-  phone: varchar('phone', { length: 50 }),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
-  })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+);
 
 /**
  * Event Planner lookup table - Event planners for activities
@@ -281,7 +289,7 @@ export const commsContacts = pgTable('comms_contacts', {
 export const eventPlanners = pgTable('event_planners', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   email: varchar('email', { length: 255 }),
@@ -304,33 +312,41 @@ export const eventPlanners = pgTable('event_planners', {
 
 /**
  * Theme lookup table - Classification themes for activities
- * Uses UUID primary key (unlike Category which uses serial).
+ * Legacy: used UUID primary key.
  * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/Theme.cs
+ * Note: The `key` column was removed as a legacy field
  */
-export const themes = pgTable('themes', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  key: varchar('key', { length: 100 }),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  topReleaseId: uuid('top_release_id'), // FK to News Release (integration)
-  featureReleaseId: uuid('feature_release_id'), // FK to News Release (integration)
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
+export const themes = pgTable(
+  'themes',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    topReleaseId: uuid('top_release_id'), // FK to News Release (integration)
+    featureReleaseId: uuid('feature_release_id'), // FK to News Release (integration)
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => ({
+    normalizedNameUnique: uniqueIndex('themes_normalized_name_unique').on(
+      normalizedLookupName(table.name)
+    ),
   })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+);
 
 /**
  * Tag lookup table - Classification tags for activities
@@ -338,115 +354,173 @@ export const themes = pgTable('themes', {
  * Inferred from Hub.Legacy/Gcpe.Calendar.Data/Entity/Keyword.cs
  *
  * Access Control:
- * Tags can be restricted to specific teams via the visibility field (future feature flag).
- * - visibility = 'global': Tag is viewable by all teams (current default - all tags are global)
- * - visibility = 'team': Tag is viewable only by specific teams (future feature - not yet implemented)
- * NOTE: All tags are currently global. Team visibility is a future feature flag.
+ * Tags can be restricted to specific teams via the visibility field and teamTags junction table.
+ * - visibility = 'global': Tag is viewable by all teams
+ * - visibility = 'team': Tag is viewable only by teams listed in the teamTags junction table
  */
-export const tags = pgTable('tags', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  visibility: varchar('visibility', { length: 50 }).notNull().default('global'), // 'global' or 'team' - future feature flag use `global` for now
-  isActive: boolean('is_active').notNull().default(true),
-  description: text('description'),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
-  })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+export const tags = pgTable(
+  'tags',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    visibility: varchar('visibility', { length: 50 })
+      .notNull()
+      .default('global'), // 'global' or 'team' - future feature flag use `global` for now
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex('tags_normalized_name_unique').on(
+      normalizedLookupName(table.name)
+    ),
+    // Trigram index for ILIKE search on display_name
+    index('idx_tags_display_name_trgm').using(
+      'gin',
+      sql`lower(${table.displayName}) gin_trgm_ops`
+    ),
+  ]
+);
 
 /**
- * PitchStatus lookup table - Pitch approval statuses
- * Values: 'not required', 'submitted', 'pitched', 'approved'
+ * Release types lookup - Sister-app publication kinds (audience + workflow flags).
+ * Linked from comms_materials when a material is syndicated to the sister app.
  */
-export const pitchStatuses = pgTable('pitch_statuses', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  description: text('description'),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
+export const releaseTypes = pgTable(
+  'release_types',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    /** Look Ahead report abbrev (max 6 chars). */
+    reportAbbreviation: varchar('report_abbreviation', { length: 6 }),
+    /** Sort order for release abbrevs on Look Ahead reports (NR first). */
+    reportSortOrder: integer('report_sort_order').notNull().default(0),
+    /** Sister-app audience: media or public (required on every row). */
+    audience: varchar('audience', { length: 50 }).notNull(),
+    allowsTranslation: boolean('allows_translation').notNull().default(false),
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => ({
+    normalizedNameUnique: uniqueIndex(
+      'release_types_normalized_name_unique'
+    ).on(normalizedLookupName(table.name)),
   })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+);
 
 /**
  * CommsMaterials lookup table - Comms materials types
  * Values: 'Backgrounder','Digital Content','Event or Media Plan','Factsheet','IGRS: Biography','IGRS: Briefing Note','IGRS: Gift','Information Bulletin','Issues Note','Itinerary','Key Messages','Media Advisory','Minister's Message','News Release','NYCU News You Can Use','Opinion Editorial','Press Conference','Q&As','Quote','Report','Speaking Notes','Statement','Tech Briefing' (user editable)
+ *
+ * Access Control:
+ * - visibility = 'global': viewable by all teams in list; selectable per form rules
+ * - visibility = 'team': selectable only by teams in teamCommsMaterials when visibility = 'team'
  */
-export const commsMaterials = pgTable('comms_materials', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  description: text('description'),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
-  })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+export const commsMaterials = pgTable(
+  'comms_materials',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    visibility: varchar('visibility', { length: 50 })
+      .notNull()
+      .default('global'),
+    releaseTypeId: integer('release_type_id').references(() => releaseTypes.id),
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex('comms_materials_normalized_name_unique').on(
+      normalizedLookupName(table.name)
+    ),
+    uniqueIndex('comms_materials_release_type_id_unique')
+      .on(table.releaseTypeId)
+      .where(sql`${table.releaseTypeId} IS NOT NULL`),
+  ]
+);
 
 /**
- * TranslatedLanguage lookup table - Languages for translations
- * Values: 'Arabic','Chinese Simplified','Chinese Traditional','Dutch','Farsi','Finnish','French','Gujarati','Hebrew','Hindi','Indonesian','Japanese','Korean','Portuguese','Punjabi','Russian','Somali','Spanish','Swahili','Tagalog','Ukrainian','Urdu','Vietnamese' (user editable)
+ * TranslatedLanguage lookup table - Languages for translations (user-editable list).
+ * shortcode: BCP 47 language tag for display, APIs, and external integrations (e.g. Nexus culture).
  */
-export const translatedLanguages = pgTable('translated_languages', {
-  id: serial('id').primaryKey(),
-  name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
-  sortOrder: integer('sort_order').notNull().default(0),
-  isActive: boolean('is_active').notNull().default(true),
-  description: text('description'),
-  createdDateTime: timestamp('created_date_time', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  createdBy: integer('created_by')
-    .notNull()
-    .references(() => users.id),
-  lastUpdatedDateTime: timestamp('last_updated_date_time', {
-    withTimezone: true,
+export const translatedLanguages = pgTable(
+  'translated_languages',
+  {
+    id: serial('id').primaryKey(),
+    name: varchar('name', { length: 255 }).notNull(),
+    displayName: varchar('display_name', { length: 255 }).notNull(),
+    /** BCP 47 language tag (e.g. fr, zh-Hans) */
+    shortcode: varchar('shortcode', { length: 15 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    description: text('description'),
+    createdDateTime: timestamp('created_date_time', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    lastUpdatedDateTime: timestamp('last_updated_date_time', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    lastUpdatedBy: integer('last_updated_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (table) => ({
+    normalizedNameUnique: uniqueIndex(
+      'translated_languages_normalized_name_unique'
+    ).on(normalizedLookupName(table.name)),
   })
-    .notNull()
-    .defaultNow(),
-  lastUpdatedBy: integer('last_updated_by')
-    .notNull()
-    .references(() => users.id),
-});
+);
 
 /**
  * News Release Origin lookup table - News release origins
@@ -455,7 +529,7 @@ export const translatedLanguages = pgTable('translated_languages', {
 export const newsReleaseOrigins = pgTable('news_release_origins', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   description: text('description'),
@@ -482,7 +556,7 @@ export const newsReleaseOrigins = pgTable('news_release_origins', {
 export const sectors = pgTable('sectors', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   description: text('description'),
@@ -509,7 +583,7 @@ export const sectors = pgTable('sectors', {
 export const newsReleaseDistributions = pgTable('news_release_distributions', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   description: text('description'),
@@ -536,7 +610,7 @@ export const newsReleaseDistributions = pgTable('news_release_distributions', {
 export const premierRequested = pgTable('premier_requested', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 255 }).notNull(),
-  displayName: varchar('display_name', { length: 255 }),
+  displayName: varchar('display_name', { length: 255 }).notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
   isActive: boolean('is_active').notNull().default(true),
   description: text('description'),
@@ -595,10 +669,40 @@ export const reports = pgTable('reports', {
   // Visibility: 'global' or 'team' (multi-team support deferred to future work)
   visibility: varchar('visibility', { length: 50 }).notNull().default('team'),
 
-  // Report configuration (JSONB)
-  // Type: ReportConfig from @corpcal/shared/schemas/report-config.schema
-  // Structure: { fields: string[], globalFilter?: FilterConfig, sections: Array<{id, name, order, filter?}> }
-  // globalFilter applies to all activities; section filters augment/update the global filter
+  // Report configuration (JSONB).
+  // Authoritative shape: ReportConfig in
+  //   packages/shared/src/schemas/report-config.schema.ts
+  // (Zod schema is the source of truth for validation and TS types; this
+  // comment is a quick on-call reference. Update both together.)
+  //
+  // Top level:
+  //   {
+  //     fields: string[],                         // report-level field whitelist
+  //     globalFilter?: FilterConfig,              // applied to all activities
+  //     printTemplate?: string,                   // e.g. 'lookAheadV1'; falls back to reports.name
+  //     sections: ReportSection[],
+  //   }
+  //
+  // FilterConfig:
+  //   { status?: string[], category?: string[], tags?: string[],
+  //     dateRange?: { start: string, end: string },
+  //     lookAheadSection?: string }               // bucket key (e.g. 'events', 'issues')
+  // Section filters augment/override globalFilter (section wins on per-key overlap).
+  //
+  // ReportSection:
+  //   {
+  //     id: string,                               // stable, referenced by activities
+  //     name: string,                             // canonical id-style label
+  //     uiDisplayName?: string,                   // short label for activity form/filter UI
+  //     reportDisplayName?: string,               // longer label for cover/section heading
+  //     legendColor?: string,                     // '#RRGGBB' or '#RGB' swatch
+  //     order: number,                            // ascending sort within report
+  //     filter?: FilterConfig,                    // section-specific filter overrides
+  //     fields?: string[],                        // optional per-section fields override
+  //     printPerDayColumnHeaderRepeat?: boolean,  // per-day date row + cloned column header band
+  //                                               // (look-ahead print rollup; opt-in, defaults to false)
+  //     printOmitReleaseColumn?: boolean,         // hide Release column; widen Activity details (print/PDF)
+  //   }
   config: jsonb('config'),
 
   description: text('description'), // Optional description of the report
@@ -625,9 +729,10 @@ export const reports = pgTable('reports', {
 export const governmentRepresentativesRelations = relations(
   governmentRepresentatives,
   ({ one }) => ({
-    ministry: one(ministries, {
-      fields: [governmentRepresentatives.ministryId],
-      references: [ministries.id],
+    /** Ministry that designates this rep as its minister (via ministries.minister_government_rep_id). */
+    ministryAsPortfolio: one(ministries, {
+      fields: [governmentRepresentatives.id],
+      references: [ministries.ministerGovernmentRepId],
     }),
   })
 );
@@ -635,3 +740,22 @@ export const governmentRepresentativesRelations = relations(
 export const categoriesRelations = relations(categories, ({ many }) => ({
   teamCategories: many(teamCategories),
 }));
+
+export const tagsRelations = relations(tags, ({ many }) => ({
+  teamTags: many(teamTags),
+}));
+
+export const releaseTypesRelations = relations(releaseTypes, ({ many }) => ({
+  commsMaterials: many(commsMaterials),
+}));
+
+export const commsMaterialsRelations = relations(
+  commsMaterials,
+  ({ one, many }) => ({
+    releaseType: one(releaseTypes, {
+      fields: [commsMaterials.releaseTypeId],
+      references: [releaseTypes.id],
+    }),
+    teamCommsMaterials: many(teamCommsMaterials),
+  })
+);
