@@ -141,9 +141,17 @@ export const CORPCAL_SEMANTIC_TOKEN_CSS = `/*
   --status-yellow: #ffddb3;
   --status-red: #ff978d;
 
-  /* Look Ahead report activity flag badge fills */
+  /* Look Ahead report activity flag badge fills (New/Changed column pills) */
   --corpcal-print-badge-confidential: var(--status-red);
   --corpcal-print-badge-fyi: var(--status-yellow);
   --corpcal-print-badge-issue: var(--corpcal-print-accent-purple-soft);
+
+  /* Look Ahead narrative inline flag chips (Confidential / Issue / FYI) */
+  --corpcal-print-flag-confidential-bg: var(--bcsds-red-15);
+  --corpcal-print-flag-confidential-fg: var(--corpcal-text-alert);
+  --corpcal-print-flag-issue-bg: var(--corpcal-print-accent-purple-soft);
+  --corpcal-print-flag-issue-fg: var(--corpcal-print-accent-purple);
+  --corpcal-print-flag-fyi-bg: var(--bcsds-gold-15);
+  --corpcal-print-flag-fyi-fg: var(--bcsds-gold-90);
 }
 `;

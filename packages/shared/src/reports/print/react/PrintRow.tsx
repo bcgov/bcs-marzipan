@@ -15,21 +15,48 @@ function isLookAheadRollupVariant(variant: PrintReportVariant): boolean {
   return variant === 'lookAhead' || variant === 'execLookAhead';
 }
 
-/** Corporate Look Ahead: executive summary (flags render as badges above). */
+/** Corporate Look Ahead: executive summary (flags inline at narrative start). */
 function narrativeIsExecutiveSummaryInline(
   variant: PrintReportVariant
 ): boolean {
   return variant === 'lookAhead';
 }
 
-/** Exec Look Ahead and 30/60/90: title + inline summary (flags render as badges above). */
+/** Exec Look Ahead and 30/60/90: title + inline summary (flags inline on Look Ahead family). */
 function narrativeIsExecTitleSummaryInline(
   variant: PrintReportVariant
 ): boolean {
   return isExecLikeRollupVariant(variant);
 }
 
-/** Confidential, Issue, and FYI badges on one line at the top of Activity details. */
+/** Narrow chips for Confidential / Issue / FYI (Look Ahead activity details). */
+function ActivityDetailFlagChips({ flags }: { flags: ColumnFlags }) {
+  if (!flags.isConfidential && !flags.isIssue && !flags.isFyi) {
+    return null;
+  }
+
+  return (
+    <>
+      {flags.isConfidential ? (
+        <span className="corpcal-print-flag-chip corpcal-print-flag-chip-confidential">
+          Confidential
+        </span>
+      ) : null}
+      {flags.isIssue ? (
+        <span className="corpcal-print-flag-chip corpcal-print-flag-chip-issue">
+          Issue
+        </span>
+      ) : null}
+      {flags.isFyi ? (
+        <span className="corpcal-print-flag-chip corpcal-print-flag-chip-fyi">
+          FYI
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Non–Look Ahead report variants: flag chips above narrative (same chip styles). */
 function ActivityDetailBadges({ flags }: { flags: ColumnFlags }) {
   if (!flags.isConfidential && !flags.isIssue && !flags.isFyi) {
     return null;
@@ -37,19 +64,7 @@ function ActivityDetailBadges({ flags }: { flags: ColumnFlags }) {
 
   return (
     <div className="corpcal-print-flags">
-      {flags.isConfidential ? (
-        <span className="corpcal-print-pill corpcal-print-pill-confidential">
-          Confidential
-        </span>
-      ) : null}
-      {flags.isIssue ? (
-        <span className="corpcal-print-pill corpcal-print-pill-issue">
-          Issue
-        </span>
-      ) : null}
-      {flags.isFyi ? (
-        <span className="corpcal-print-pill corpcal-print-pill-fyi">FYI</span>
-      ) : null}
+      <ActivityDetailFlagChips flags={flags} />
     </div>
   );
 }
@@ -240,15 +255,19 @@ function ActivityDetailsCell({
   const showLastUpdatedInDetails = isExecLikeRollupVariant(variant);
   const showSignificanceInDetails =
     isExecLikeRollupVariant(variant) && variant !== 'planning';
+  const flagsInlineWithNarrative = isLookAheadRollupVariant(variant);
 
   return (
     <div className="corpcal-print-stack-md">
-      <ActivityDetailBadges flags={row.flags} />
+      {!flagsInlineWithNarrative ? (
+        <ActivityDetailBadges flags={row.flags} />
+      ) : null}
 
       {narrativeIsExecutiveSummaryInline(variant) ? (
         <>
           {row.executiveSummaryStored ? (
             <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
+              <ActivityDetailFlagChips flags={row.flags} />
               <PrintRichText
                 value={row.executiveSummaryStored}
                 className="corpcal-print-rich corpcal-print-rich-inline"
@@ -256,6 +275,7 @@ function ActivityDetailsCell({
             </div>
           ) : (
             <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
+              <ActivityDetailFlagChips flags={row.flags} />
               <PrintRichText
                 value={lookAheadExecutiveSummaryPlaceholder(
                   row.lead.org,
@@ -274,6 +294,9 @@ function ActivityDetailsCell({
       ) : narrativeIsExecTitleSummaryInline(variant) ? (
         <>
           <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
+            {flagsInlineWithNarrative ? (
+              <ActivityDetailFlagChips flags={row.flags} />
+            ) : null}
             {row.title ? <strong>{row.title}</strong> : null}
             {row.title && row.summaryStored ? ' ' : null}
             <PrintRichText
