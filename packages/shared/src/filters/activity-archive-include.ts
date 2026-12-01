@@ -110,7 +110,8 @@ export function shouldShowCompletedHiddenByStatusHint(
 
 /** Summary copy when completed rows are implicitly included via past date range. */
 export function isImplicitCompletedWidenActive(
-  filterState: ActivityFilterState
+  filterState: ActivityFilterState,
+  _statusArchiveIds: ActivityStatusArchiveIds
 ): boolean {
   if (filterState.activityStatusIds.length > 0) return false;
   return dateRangeOverlapsPast(filterState.dateRange);

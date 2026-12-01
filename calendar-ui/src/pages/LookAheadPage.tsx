@@ -226,6 +226,7 @@ export function LookAheadPage() {
       dateRange: (typeof preferences)['filterState']['dateRange'],
       activePreset: LookAheadCuratedPresetId | null
     ) => {
+      savedFilters.clearActiveSavedFilter();
       setPreferences((prev) => ({
         ...prev,
         activeCuratedPreset: activePreset,
@@ -235,7 +236,7 @@ export function LookAheadPage() {
         },
       }));
     },
-    [setPreferences]
+    [savedFilters, setPreferences]
   );
 
   const handlePresetApplied = useCallback(
@@ -250,8 +251,9 @@ export function LookAheadPage() {
   );
 
   const handleResetCuratedFilters = useCallback(() => {
+    savedFilters.clearActiveSavedFilter();
     setPreferences((prev) => clearLookAheadCuratedFilters(prev));
-  }, [setPreferences]);
+  }, [savedFilters, setPreferences]);
 
   const handleExecToggle = useCallback(
     (checked: boolean) => {
@@ -370,13 +372,15 @@ export function LookAheadPage() {
             setPartialPreferences({ filtersExpanded })
           }
           searchKeyword={preferences.searchKeyword}
-          onSearchKeywordChange={(searchKeyword) =>
-            setPartialPreferences({ searchKeyword })
-          }
+          onSearchKeywordChange={(searchKeyword) => {
+            savedFilters.clearActiveSavedFilter();
+            setPartialPreferences({ searchKeyword });
+          }}
           filterState={preferences.filterState}
-          onFilterStateChange={(filterState) =>
-            setPartialPreferences({ filterState })
-          }
+          onFilterStateChange={(filterState) => {
+            savedFilters.clearActiveSavedFilter();
+            setPartialPreferences({ filterState });
+          }}
           onResetCuratedFilters={handleResetCuratedFilters}
           savedFilters={savedFilters.savedFiltersHook}
           onApplySavedFilter={savedFilters.handleApplySavedFilter}

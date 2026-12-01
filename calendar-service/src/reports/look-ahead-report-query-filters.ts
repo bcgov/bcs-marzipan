@@ -6,6 +6,19 @@ import {
 import { getEffectiveReportFields } from '@corpcal/shared/reports/reportTypeConfig';
 import type { FilterActivitiesQueryParams } from '@corpcal/shared/schemas';
 
+/** Merge user query filters without overriding a clamped report-level date window. */
+export function assignQueryActivityFiltersWithoutDateBounds(
+  filters: FilterActivitiesQueryParams,
+  queryActivityFilters: FilterActivitiesQueryParams
+): void {
+  const {
+    startDateFrom: _startDateFrom,
+    startDateTo: _startDateTo,
+    ...withoutDates
+  } = queryActivityFilters;
+  Object.assign(filters, withoutDates);
+}
+
 export function applyScheduledDateWindowToFilters(
   filters: FilterActivitiesQueryParams,
   start: string | undefined,

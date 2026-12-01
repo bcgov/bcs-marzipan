@@ -142,10 +142,15 @@ function flushInvalidate(queryClient: QueryClient): void {
     typeof document !== 'undefined' &&
     document.visibilityState === 'hidden'
   ) {
-    // Skip LA report refetch while tab is in the background.
+    // Skip Look Ahead bundle refetch in background; refresh other report previews.
+    void queryClient.invalidateQueries({
+      predicate: (query) =>
+        query.queryKey[0] === 'report-data' &&
+        !isLookAheadReportDataQueryKey(query.queryKey),
+    });
   } else {
     void queryClient.invalidateQueries({
-      predicate: (query) => isLookAheadReportDataQueryKey(query.queryKey),
+      predicate: (query) => query.queryKey[0] === 'report-data',
     });
   }
   if (invalidateActivities) {

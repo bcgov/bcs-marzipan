@@ -12,6 +12,7 @@ import {
   scheduleLiveActivityRefresh,
   suppressLiveRowHighlightForActivity,
 } from './liveActivitySync';
+import { reportQueryKeys } from './reportQueryKeys';
 
 describe('liveActivitySync', () => {
   beforeEach(() => {
@@ -72,6 +73,64 @@ describe('liveActivitySync', () => {
     });
     vi.advanceTimersByTime(LIVE_ACTIVITY_REFRESH_DEBOUNCE_MS + 1);
     expect(queued).toEqual([]);
+  });
+
+  it('invalidates all report-data when tab is visible', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    scheduleLiveActivityRefresh(queryClient, { source: 'local' });
+    vi.advanceTimersByTime(LIVE_ACTIVITY_REFRESH_DEBOUNCE_MS + 1);
+
+    const reportPredicateCall = invalidateSpy.mock.calls.find(
+      (c) => typeof c[0]?.predicate === 'function'
+    );
+    const predicate = reportPredicateCall?.[0]?.predicate;
+    expect(predicate).toBeTypeOf('function');
+    if (typeof predicate !== 'function') {
+      throw new Error('expected invalidateQueries call with predicate');
+    }
+    expect(
+      predicate({ queryKey: reportQueryKeys.lookAheadBundle('p') } as never)
+    ).toBe(true);
+    expect(
+      predicate({ queryKey: reportQueryKeys.data('planning', 'p') } as never)
+    ).toBe(true);
+
+    invalidateSpy.mockRestore();
+  });
+
+  it('skips Look Ahead invalidation when tab is hidden', () => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    scheduleLiveActivityRefresh(queryClient, { source: 'local' });
+    vi.advanceTimersByTime(LIVE_ACTIVITY_REFRESH_DEBOUNCE_MS + 1);
+
+    const reportPredicateCall = invalidateSpy.mock.calls.find(
+      (c) => typeof c[0]?.predicate === 'function'
+    );
+    const predicate = reportPredicateCall?.[0]?.predicate;
+    expect(predicate).toBeTypeOf('function');
+    if (typeof predicate !== 'function') {
+      throw new Error('expected invalidateQueries call with predicate');
+    }
+    expect(
+      predicate({ queryKey: reportQueryKeys.lookAheadBundle('p') } as never)
+    ).toBe(false);
+    expect(
+      predicate({ queryKey: reportQueryKeys.data('planning', 'p') } as never)
+    ).toBe(true);
+
+    invalidateSpy.mockRestore();
   });
 
   it('local refresh invalidates reports only by default', () => {

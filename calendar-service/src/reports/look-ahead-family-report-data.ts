@@ -25,6 +25,7 @@ import { applyLookAheadFamilyReportOpenables } from './finalize-look-ahead-repor
 import {
   applyLookAheadReportInclusionFilters,
   applyScheduledDateWindowToFilters,
+  assignQueryActivityFiltersWithoutDateBounds,
   unionHydrationFieldsForReports,
 } from './look-ahead-report-query-filters';
 import { partitionActivitiesIntoReportSections } from './partition-activities-into-report-sections';
@@ -78,7 +79,7 @@ export async function buildLookAheadFamilyReportData(
     reportLevelDateWindow.start,
     reportLevelDateWindow.end
   );
-  Object.assign(filters, queryActivityFilters);
+  assignQueryActivityFiltersWithoutDateBounds(filters, queryActivityFilters);
   applyLookAheadReportInclusionFilters(
     filters,
     allowedLookAheadSectionKeys,
@@ -96,7 +97,9 @@ export async function buildLookAheadFamilyReportData(
     outputShape: 'list',
     publicationScope: true,
   });
-  activities = filterActivityResponsesBySearchKeyword(activities, search);
+  activities = filterActivityResponsesBySearchKeyword(activities, search, {
+    lookAheadCorporateAudience: !options.includeExec,
+  });
 
   const openableIds =
     await deps.activitiesService.resolveOpenableActivityIdsAmong(ctx, [

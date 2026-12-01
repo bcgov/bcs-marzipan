@@ -59,6 +59,7 @@ export function useLookAheadSavedFilters(options: {
         );
       }
       setPreferences({
+        activeCuratedPreset: null,
         searchKeyword: projected.searchKeyword,
         filterState: projected.filterState,
       });
@@ -67,9 +68,14 @@ export function useLookAheadSavedFilters(options: {
     [setPreferences]
   );
 
+  const clearActiveSavedFilter = useCallback(() => {
+    setActiveSavedFilter(null);
+  }, []);
+
   return {
     savedFiltersHook,
     activeSavedFilter,
+    clearActiveSavedFilter,
     handleApplySavedFilter,
     parseSavedFilterForDraft,
   };
