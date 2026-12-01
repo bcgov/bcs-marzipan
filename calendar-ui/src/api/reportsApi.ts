@@ -1,5 +1,5 @@
 import type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataMeta,
   ReportDataResponse,
   ReportSectionData,
@@ -12,7 +12,7 @@ import {
 import api from './axios';
 
 export type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataMeta,
   ReportDataResponse,
   ReportSectionData,
@@ -47,13 +47,13 @@ export async function fetchReportData(
   return response.data.data;
 }
 
-export async function fetchLookAheadFamilyReportData(
+export async function fetchLookAheadBundleReportData(
   params?: ReportDataRequestParams
-): Promise<LookAheadFamilyReportDataResponse> {
+): Promise<LookAheadBundleReportDataResponse> {
   const response = await api.get<{
     success: true;
-    data: LookAheadFamilyReportDataResponse;
-  }>(`/reports/data/look-ahead-family`, {
+    data: LookAheadBundleReportDataResponse;
+  }>(`/reports/data/look-ahead-bundle`, {
     params: serializeReportDataQueryParams(params),
   });
   return response.data.data;

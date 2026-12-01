@@ -8,7 +8,7 @@ import {
   type Visibility,
 } from '@corpcal/shared';
 import type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataResponse,
   ReportResponse,
   ReportSectionData,
@@ -41,7 +41,6 @@ import {
   REPORT_PRINT_LANDSCAPE_PDF_LAYOUT_TO_LETTER_SCALE,
   wrapReportHtmlDocument,
 } from '@corpcal/shared/reports/reportPrintHtml';
-import { getEffectiveReportFields } from '@corpcal/shared/reports/reportTypeConfig';
 import {
   buildCalendarMonthSections,
   groupActivitiesByMonthSection,
@@ -69,6 +68,11 @@ import {
   canIncludeExecLookAheadSlice,
   isLookAheadFamilyReportNameForDelegate,
 } from './look-ahead-family-report-data';
+import {
+  applyLookAheadReportInclusionFilters,
+  applyScheduledDateWindowToFilters,
+  hydrationFieldsForLookAheadFamilyReport,
+} from './look-ahead-report-query-filters';
 import { mergePinnedLookAheadSection } from './merge-pinned-look-ahead-section';
 import { mergePdfBuffersInOrder } from './merge-report-pdfs';
 import { PdfGeneratorService } from './pdf-generator.service';
@@ -110,41 +114,6 @@ function withoutActivityStartDateWindow(
 ): Partial<FilterActivitiesQueryParams> {
   const { startDateFrom: _f, startDateTo: _t, ...rest } = filters;
   return rest;
-}
-
-function applyScheduledDateWindowToFilters(
-  filters: FilterActivitiesQueryParams,
-  start: string | undefined,
-  end: string | undefined
-): void {
-  if (start) {
-    filters.startDateFrom = start;
-  }
-  if (end) {
-    filters.startDateTo = end;
-  }
-  if (start ?? end) {
-    filters.scheduledDateRangeOverlaps = true;
-  }
-}
-
-/** User query filters ready to merge onto section-scoped activity queries. */
-function applyLookAheadReportInclusionFilters(
-  reportName: string,
-  filters: FilterActivitiesQueryParams,
-  allowedLookAheadSectionKeys: string[] | undefined
-): void {
-  if (
-    (LOOK_AHEAD_SOURCE_REPORT_NAMES as readonly string[]).includes(reportName)
-  ) {
-    filters.requireAssignedLookAheadSection = true;
-    if (
-      allowedLookAheadSectionKeys != null &&
-      allowedLookAheadSectionKeys.length > 0
-    ) {
-      filters.allowedLookAheadSectionKeys = allowedLookAheadSectionKeys;
-    }
-  }
 }
 
 function buildUserActivityFilterOverlay(
@@ -309,14 +278,6 @@ export class ReportsService {
     return allowedLookAheadSectionKeysFromReports(configs);
   }
 
-  private hydrationFieldsForReport(report: ReportResponse): readonly string[] {
-    const fields = getEffectiveReportFields(report);
-    if (report.name === 'look-ahead') {
-      return fields.filter((key) => key !== 'title' && key !== 'summary');
-    }
-    return fields;
-  }
-
   private async findActivitiesForReport(
     reportName: string,
     filters: FilterActivitiesQueryParams,
@@ -354,10 +315,10 @@ export class ReportsService {
   /**
    * Curated Look Ahead page: one activity load, corporate + optional exec payloads.
    */
-  async getLookAheadFamilyReportData(
+  async getLookAheadBundleReportData(
     query: ReportDataQueryParams,
     ctx: RequestContextType
-  ): Promise<LookAheadFamilyReportDataResponse> {
+  ): Promise<LookAheadBundleReportDataResponse> {
     assertReportTypeAccess(LOOK_AHEAD_REPORT_NAME, ctx.user?.permissions);
     const includeExec = canIncludeExecLookAheadSlice(ctx.user?.permissions);
     if (includeExec) {
@@ -382,8 +343,17 @@ export class ReportsService {
     query: ReportDataQueryParams,
     ctx: RequestContextType
   ): Promise<ReportDataResponse> {
-    const family = await this.getLookAheadFamilyReportData(query, ctx);
     const normalized = reportName.trim().toLowerCase();
+    const includeExec = normalized === EXEC_LOOK_AHEAD_REPORT_NAME;
+    const family = await buildLookAheadFamilyReportData(
+      {
+        findReportByName: (name) => this.findReportByName(name),
+        activitiesService: this.activitiesService,
+      },
+      query,
+      ctx,
+      { includeExec }
+    );
     if (normalized === EXEC_LOOK_AHEAD_REPORT_NAME) {
       if (!family.exec) {
         throw new NotFoundException(
@@ -509,9 +479,9 @@ export class ReportsService {
         buildUserActivityFilterOverlay(queryActivityFilters, true)
       );
       applyLookAheadReportInclusionFilters(
-        report.name,
         filters,
-        lookAheadAllowedSectionKeys
+        lookAheadAllowedSectionKeys,
+        { reportName: report.name }
       );
 
       if (report.config.globalFilter?.lookAheadSection) {
@@ -525,7 +495,7 @@ export class ReportsService {
         report.name,
         filters,
         ctx,
-        this.hydrationFieldsForReport(report),
+        hydrationFieldsForLookAheadFamilyReport(report),
         query
       );
       activities = filterActivityResponsesBySearchKeyword(activities, search);
@@ -582,9 +552,9 @@ export class ReportsService {
           buildUserActivityFilterOverlay(queryActivityFilters, sectionPinsDates)
         );
         applyLookAheadReportInclusionFilters(
-          report.name,
           filters,
-          lookAheadAllowedSectionKeys
+          lookAheadAllowedSectionKeys,
+          { reportName: report.name }
         );
 
         if (mergedFilter?.lookAheadSection) {
@@ -595,7 +565,7 @@ export class ReportsService {
           report.name,
           filters,
           ctx,
-          this.hydrationFieldsForReport(report),
+          hydrationFieldsForLookAheadFamilyReport(report),
           query
         );
         activities = filterActivityResponsesBySearchKeyword(activities, search);

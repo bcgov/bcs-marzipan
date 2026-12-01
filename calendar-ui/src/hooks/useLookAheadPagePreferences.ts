@@ -11,6 +11,7 @@ import {
   LOOK_AHEAD_SEARCH_SYNC_DEBOUNCE_MS,
   lookAheadPreferencesToSearchParams,
   parseLookAheadPreferencesFromSearchParams,
+  stableSerializeLookAheadUrlFilterState,
 } from '@/lib/lookAheadPagePreferencesParams';
 
 export type { LookAheadPagePreferences } from '@/lib/lookAheadPagePreferences';
@@ -118,8 +119,8 @@ export function useLookAheadPagePreferences(options: {
       prev.execMode === preferences.execMode &&
       prev.activeCuratedPreset === preferences.activeCuratedPreset &&
       prev.filtersExpanded === preferences.filtersExpanded &&
-      JSON.stringify(prev.filterState) ===
-        JSON.stringify(preferences.filterState) &&
+      stableSerializeLookAheadUrlFilterState(prev.filterState) ===
+        stableSerializeLookAheadUrlFilterState(preferences.filterState) &&
       prev.searchKeyword !== preferences.searchKeyword;
 
     if (onlySearchChanged) {

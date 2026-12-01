@@ -5,7 +5,10 @@ import type { ActivityListItem } from '@corpcal/shared/schemas';
 
 import { ActivitiesService } from '../activities/services/activities.service';
 import type { RequestContext } from '../policy/dto/user-context.dto';
-import { finalizeLookAheadFamilyReportData } from './finalize-look-ahead-report-data';
+import {
+  applyLookAheadFamilyReportOpenables,
+  finalizeLookAheadFamilyReportData,
+} from './finalize-look-ahead-report-data';
 
 const BASE_ACTIVITY = {
   id: 7,
@@ -60,5 +63,36 @@ describe('finalizeLookAheadFamilyReportData', () => {
     expect(rows[0].title).toBe('');
     expect(rows[1].canOpenActivity).toBe(false);
     expect(resolveOpenableActivityIdsAmong).toHaveBeenCalledWith(ctx, [7, 8]);
+  });
+
+  it('skips resolve when openable ids are supplied', async () => {
+    const resolveOpenableActivityIdsAmong = vi.fn();
+    const activitiesService = {
+      resolveOpenableActivityIdsAmong,
+    } as unknown as ActivitiesService;
+
+    const data = minimalReport([BASE_ACTIVITY]);
+    const result = await finalizeLookAheadFamilyReportData(
+      activitiesService,
+      'look-ahead',
+      data,
+      {} as RequestContext,
+      new Set([7])
+    );
+
+    expect(resolveOpenableActivityIdsAmong).not.toHaveBeenCalled();
+    expect(result.sections[0].activities[0].canOpenActivity).toBe(true);
+  });
+});
+
+describe('applyLookAheadFamilyReportOpenables', () => {
+  it('redacts corporate fields without a service call', () => {
+    const data = minimalReport([BASE_ACTIVITY]);
+    const result = applyLookAheadFamilyReportOpenables(
+      'look-ahead',
+      data,
+      new Set([7])
+    );
+    expect(result.sections[0].activities[0].title).toBe('');
   });
 });

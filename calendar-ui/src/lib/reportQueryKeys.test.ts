@@ -8,7 +8,7 @@ import {
 describe('reportQueryKeys', () => {
   it('identifies look-ahead family and legacy per-type keys', () => {
     expect(
-      isLookAheadReportDataQueryKey(reportQueryKeys.lookAheadFamily('params'))
+      isLookAheadReportDataQueryKey(reportQueryKeys.lookAheadBundle('params'))
     ).toBe(true);
     expect(
       isLookAheadReportDataQueryKey(reportQueryKeys.data('exec', 'p'))

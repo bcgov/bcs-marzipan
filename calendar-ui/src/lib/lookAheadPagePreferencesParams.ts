@@ -1,4 +1,7 @@
-import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
+import {
+  DEFAULT_ACTIVITY_FILTER_STATE,
+  type ActivityFilterState,
+} from '@corpcal/shared';
 import type { LookAheadCuratedPresetId } from '@corpcal/shared/reports/look-ahead';
 import { parseIdListFromQueryParam } from '@corpcal/shared/schemas';
 
@@ -10,6 +13,23 @@ import {
 } from './lookAheadPagePreferences';
 
 export const LOOK_AHEAD_SEARCH_SYNC_DEBOUNCE_MS = 400;
+
+/** Stable compare for URL-synced filter fields (order-independent ID lists). */
+export function stableSerializeLookAheadUrlFilterState(
+  filterState: ActivityFilterState
+): string {
+  const { dateRange, categoryIds, leadTeamIds } = filterState;
+  return JSON.stringify({
+    dateRange: {
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+      noStartDate: dateRange.noStartDate,
+      noEndDate: dateRange.noEndDate,
+    },
+    categoryIds: [...categoryIds].sort((a, b) => a - b),
+    leadTeamIds: [...leadTeamIds].sort((a, b) => a - b),
+  });
+}
 
 const URL_PARAM_SEARCH = 'search';
 const URL_PARAM_DATE_FROM = 'dateFrom';

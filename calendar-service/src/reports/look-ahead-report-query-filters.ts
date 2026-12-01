@@ -1,0 +1,72 @@
+import type { ReportResponse } from '@corpcal/shared/api/types';
+import {
+  LOOK_AHEAD_REPORT_NAME,
+  LOOK_AHEAD_SOURCE_REPORT_NAMES,
+} from '@corpcal/shared/reports/look-ahead';
+import { getEffectiveReportFields } from '@corpcal/shared/reports/reportTypeConfig';
+import type { FilterActivitiesQueryParams } from '@corpcal/shared/schemas';
+
+export function applyScheduledDateWindowToFilters(
+  filters: FilterActivitiesQueryParams,
+  start: string | undefined,
+  end: string | undefined
+): void {
+  if (start) {
+    filters.startDateFrom = start;
+  }
+  if (end) {
+    filters.startDateTo = end;
+  }
+  if (start ?? end) {
+    filters.scheduledDateRangeOverlaps = true;
+  }
+}
+
+/**
+ * Look Ahead family activity queries: require assigned section and optional key allow-list.
+ */
+export function applyLookAheadReportInclusionFilters(
+  filters: FilterActivitiesQueryParams,
+  allowedLookAheadSectionKeys: string[] | undefined,
+  scope: 'family' | { reportName: string }
+): void {
+  if (scope !== 'family') {
+    if (
+      !(LOOK_AHEAD_SOURCE_REPORT_NAMES as readonly string[]).includes(
+        scope.reportName
+      )
+    ) {
+      return;
+    }
+  }
+  filters.requireAssignedLookAheadSection = true;
+  if (
+    allowedLookAheadSectionKeys != null &&
+    allowedLookAheadSectionKeys.length > 0
+  ) {
+    filters.allowedLookAheadSectionKeys = allowedLookAheadSectionKeys;
+  }
+}
+
+/** Corporate look-ahead responses omit title/summary at hydration (server redacts on output). */
+export function hydrationFieldsForLookAheadFamilyReport(
+  report: ReportResponse
+): readonly string[] {
+  const fields = getEffectiveReportFields(report);
+  if (report.name === LOOK_AHEAD_REPORT_NAME) {
+    return fields.filter((key) => key !== 'title' && key !== 'summary');
+  }
+  return fields;
+}
+
+export function unionHydrationFieldsForReports(
+  reports: ReportResponse[]
+): readonly string[] {
+  const keys = new Set<string>();
+  for (const report of reports) {
+    for (const key of hydrationFieldsForLookAheadFamilyReport(report)) {
+      keys.add(key);
+    }
+  }
+  return [...keys];
+}

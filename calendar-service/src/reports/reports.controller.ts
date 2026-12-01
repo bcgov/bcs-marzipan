@@ -4,7 +4,7 @@ import { Response } from 'express';
 
 import { PERMISSIONS } from '@corpcal/shared';
 import type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataResponse,
 } from '@corpcal/shared/api/types';
 import {
@@ -29,23 +29,23 @@ import { ReportsService } from './reports.service';
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
-  @Get('data/look-ahead-family')
+  @Get('data/look-ahead-bundle')
   @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
   @ApiOperation({
     summary:
-      'Curated Look Ahead family data (corporate and optional exec) in one request',
+      'Curated Look Ahead bundle (corporate and optional exec) in one request',
   })
   @ApiZodQueries(reportDataQuerySchema)
   @ApiResponse({
     status: 200,
-    description: 'Look Ahead family report payloads',
+    description: 'Look Ahead bundle report payloads',
   })
-  async getLookAheadFamilyReportData(
+  async getLookAheadBundleReportData(
     @Query(new ZodValidationPipe(reportDataQuerySchema))
     query: ReportDataQueryParams,
     @RequestContext() ctx: RequestContextType
-  ): Promise<{ success: true; data: LookAheadFamilyReportDataResponse }> {
-    const data = await this.reportsService.getLookAheadFamilyReportData(
+  ): Promise<{ success: true; data: LookAheadBundleReportDataResponse }> {
+    const data = await this.reportsService.getLookAheadBundleReportData(
       query,
       ctx
     );

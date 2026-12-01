@@ -45,12 +45,12 @@ export const lookAheadDataResponseSchema = z.object({
 
 export type LookAheadDataResponse = z.infer<typeof lookAheadDataResponseSchema>;
 
-/** Payload for GET /reports/data/look-ahead-family (curated Look Ahead page). */
-export const lookAheadFamilyReportDataResponseSchema = z.object({
+/** Payload for GET /reports/data/look-ahead-bundle (curated Look Ahead page). */
+export const lookAheadBundleReportDataResponseSchema = z.object({
   lookAhead: reportDataResponseSchema,
   exec: reportDataResponseSchema.optional(),
 });
 
-export type LookAheadFamilyReportDataResponse = z.infer<
-  typeof lookAheadFamilyReportDataResponseSchema
+export type LookAheadBundleReportDataResponse = z.infer<
+  typeof lookAheadBundleReportDataResponseSchema
 >;

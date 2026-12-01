@@ -25,23 +25,14 @@ function mapSectionActivities(
   });
 }
 
-export async function finalizeLookAheadFamilyReportData(
-  activitiesService: ActivitiesService,
+export function applyLookAheadFamilyReportOpenables(
   reportName: string,
   data: ReportDataResponse,
-  ctx: RequestContextType
-): Promise<ReportDataResponse> {
+  openableIds: Set<number> | null
+): ReportDataResponse {
   if (!isLookAheadFamilyReportName(reportName)) {
     return data;
   }
-
-  const activityIds = data.sections.flatMap((section) =>
-    section.activities.map((activity) => activity.id)
-  );
-  const openableIds = await activitiesService.resolveOpenableActivityIdsAmong(
-    ctx,
-    activityIds
-  );
 
   return {
     ...data,
@@ -54,4 +45,34 @@ export async function finalizeLookAheadFamilyReportData(
       ),
     })),
   };
+}
+
+export function collectActivityIdsFromReportData(
+  data: ReportDataResponse
+): number[] {
+  return data.sections.flatMap((section) =>
+    section.activities.map((activity) => activity.id)
+  );
+}
+
+export async function finalizeLookAheadFamilyReportData(
+  activitiesService: ActivitiesService,
+  reportName: string,
+  data: ReportDataResponse,
+  ctx: RequestContextType,
+  openableIds?: Set<number> | null
+): Promise<ReportDataResponse> {
+  if (!isLookAheadFamilyReportName(reportName)) {
+    return data;
+  }
+
+  const resolved =
+    openableIds !== undefined
+      ? openableIds
+      : await activitiesService.resolveOpenableActivityIdsAmong(
+          ctx,
+          collectActivityIdsFromReportData(data)
+        );
+
+  return applyLookAheadFamilyReportOpenables(reportName, data, resolved);
 }

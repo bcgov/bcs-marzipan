@@ -14,13 +14,12 @@ import { activityFilterStateToQueryParams, PERMISSIONS } from '@corpcal/shared';
 import type { LookAheadCuratedPresetId } from '@corpcal/shared/reports/look-ahead';
 import { LOOK_AHEAD_LARGE_RANGE_WARNING_DAYS } from '@corpcal/shared/reports/reportDateRange';
 import { reportPrintSheetLayoutWidthPx } from '@corpcal/shared/reports/reportPrintHtml';
-import { fetchLookAheadFamilyReportData } from '@/api/reportsApi';
+import { fetchLookAheadBundleReportData } from '@/api/reportsApi';
 import { PageHeader } from '@/components/layout';
 import { LookAheadCuratedFilters } from '@/components/look-ahead/LookAheadCuratedFilters';
 import { LookAheadDateRangeControl } from '@/components/look-ahead/LookAheadDateRangeControl';
 import { LookAheadSectionToc } from '@/components/look-ahead/LookAheadSectionToc';
 import { PrintReportPreview } from '@/components/reports/PrintReportPreview';
-import { ReportLargeRangeWarning } from '@/components/reports/ReportLargeRangeWarning';
 import { ReportPrintWidthToggle } from '@/components/reports/ReportPrintWidthToggle';
 import {
   ActivityConnectionStatusAlert,
@@ -149,8 +148,8 @@ export function LookAheadPage() {
     error,
     dataUpdatedAt,
   } = useQuery({
-    queryKey: reportQueryKeys.lookAheadFamily(reportFetchParamsKey),
-    queryFn: () => fetchLookAheadFamilyReportData(reportFetchParams),
+    queryKey: reportQueryKeys.lookAheadBundle(reportFetchParamsKey),
+    queryFn: () => fetchLookAheadBundleReportData(reportFetchParams),
     placeholderData: (previousData) => previousData,
   });
 
@@ -344,6 +343,8 @@ export function LookAheadPage() {
               activePreset={preferences.activeCuratedPreset}
               onDateRangeChange={handleDateRangeChange}
               onPresetApplied={handlePresetApplied}
+              showLargeRangeWarning={showLargeRangeWarning}
+              wasDateRangeClamped={wasDateRangeClamped}
             />
           }
           action={
@@ -362,15 +363,6 @@ export function LookAheadPage() {
           }
           className="mb-3"
         />
-
-        {showLargeRangeWarning || wasDateRangeClamped ? (
-          <div className="mb-2 px-2 md:px-4">
-            <ReportLargeRangeWarning
-              showLargeRangeWarning={showLargeRangeWarning}
-              wasClamped={wasDateRangeClamped}
-            />
-          </div>
-        ) : null}
 
         <LookAheadCuratedFilters
           expanded={preferences.filtersExpanded}

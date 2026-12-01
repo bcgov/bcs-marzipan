@@ -132,7 +132,7 @@ export type {
 } from '../schemas/lookup.schema';
 
 export type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataMeta,
   ReportDataResponse,
   ReportSectionData,

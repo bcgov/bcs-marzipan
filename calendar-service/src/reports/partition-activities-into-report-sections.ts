@@ -31,6 +31,10 @@ function activityInSectionDateWindow(
 
 /**
  * Assigns pre-loaded activities into report section buckets (in-memory).
+ *
+ * Look Ahead family routes use this after a single report-level SQL window.
+ * Section `filter.dateRange` overlaps are applied here only (not query overrides).
+ * Non–Look Ahead reports still resolve section date pins per query in `reports.service`.
  */
 export function partitionActivitiesIntoReportSections(
   report: ReportResponse,

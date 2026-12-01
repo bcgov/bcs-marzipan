@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 
 import { PERMISSIONS, resolveReportHydrationProfile } from '@corpcal/shared';
 import type {
-  LookAheadFamilyReportDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataResponse,
   ReportResponse,
 } from '@corpcal/shared/api/types';
@@ -13,7 +13,6 @@ import {
   LOOK_AHEAD_SOURCE_REPORT_NAMES,
 } from '@corpcal/shared/reports/look-ahead';
 import { resolveReportActivityDateWindow } from '@corpcal/shared/reports/reportDateRange';
-import { getEffectiveReportFields } from '@corpcal/shared/reports/reportTypeConfig';
 import {
   reportDataQueryToActivityFindAllFilters,
   type FilterActivitiesQueryParams,
@@ -22,7 +21,12 @@ import {
 
 import { ActivitiesService } from '../activities/services/activities.service';
 import type { RequestContext as RequestContextType } from '../policy/dto/user-context.dto';
-import { finalizeLookAheadFamilyReportData } from './finalize-look-ahead-report-data';
+import { applyLookAheadFamilyReportOpenables } from './finalize-look-ahead-report-data';
+import {
+  applyLookAheadReportInclusionFilters,
+  applyScheduledDateWindowToFilters,
+  unionHydrationFieldsForReports,
+} from './look-ahead-report-query-filters';
 import { partitionActivitiesIntoReportSections } from './partition-activities-into-report-sections';
 import { filterActivityResponsesBySearchKeyword } from './report-activity-search';
 import { withReportMeta } from './report-data-meta';
@@ -32,50 +36,6 @@ export type LookAheadFamilyReportLoaderDeps = {
   activitiesService: ActivitiesService;
 };
 
-function hydrationFieldsForReport(report: ReportResponse): readonly string[] {
-  const fields = getEffectiveReportFields(report);
-  if (report.name === LOOK_AHEAD_REPORT_NAME) {
-    return fields.filter((key) => key !== 'title' && key !== 'summary');
-  }
-  return fields;
-}
-
-function unionHydrationFields(reports: ReportResponse[]): readonly string[] {
-  const keys = new Set<string>();
-  for (const report of reports) {
-    for (const key of hydrationFieldsForReport(report)) {
-      keys.add(key);
-    }
-  }
-  return [...keys];
-}
-
-function applyLookAheadReportInclusionFilters(
-  filters: FilterActivitiesQueryParams,
-  allowedLookAheadSectionKeys: string[]
-): void {
-  filters.requireAssignedLookAheadSection = true;
-  if (allowedLookAheadSectionKeys.length > 0) {
-    filters.allowedLookAheadSectionKeys = allowedLookAheadSectionKeys;
-  }
-}
-
-function applyScheduledDateWindowToFilters(
-  filters: FilterActivitiesQueryParams,
-  start: string | undefined,
-  end: string | undefined
-): void {
-  if (start) {
-    filters.startDateFrom = start;
-  }
-  if (end) {
-    filters.startDateTo = end;
-  }
-  if (start ?? end) {
-    filters.scheduledDateRangeOverlaps = true;
-  }
-}
-
 export async function buildLookAheadFamilyReportData(
   deps: LookAheadFamilyReportLoaderDeps,
   query: ReportDataQueryParams,
@@ -83,7 +43,7 @@ export async function buildLookAheadFamilyReportData(
   options: {
     includeExec: boolean;
   }
-): Promise<LookAheadFamilyReportDataResponse> {
+): Promise<LookAheadBundleReportDataResponse> {
   const lookAheadReport = await deps.findReportByName(LOOK_AHEAD_REPORT_NAME);
   if (!lookAheadReport?.config) {
     throw new NotFoundException('Look Ahead report not found or misconfigured');
@@ -119,9 +79,13 @@ export async function buildLookAheadFamilyReportData(
     reportLevelDateWindow.end
   );
   Object.assign(filters, queryActivityFilters);
-  applyLookAheadReportInclusionFilters(filters, allowedLookAheadSectionKeys);
+  applyLookAheadReportInclusionFilters(
+    filters,
+    allowedLookAheadSectionKeys,
+    'family'
+  );
 
-  const effectiveFields = unionHydrationFields(familyReports);
+  const effectiveFields = unionHydrationFieldsForReports(familyReports);
   const profile = resolveReportHydrationProfile({
     effectiveFields,
     query,
@@ -134,6 +98,11 @@ export async function buildLookAheadFamilyReportData(
   });
   activities = filterActivityResponsesBySearchKeyword(activities, search);
 
+  const openableIds =
+    await deps.activitiesService.resolveOpenableActivityIdsAmong(ctx, [
+      ...new Set(activities.map((activity) => activity.id)),
+    ]);
+
   const lookAheadSections = partitionActivitiesIntoReportSections(
     lookAheadReport,
     activities
@@ -145,14 +114,13 @@ export async function buildLookAheadFamilyReportData(
     reportLevelDateWindow
   );
 
-  lookAheadData = await finalizeLookAheadFamilyReportData(
-    deps.activitiesService,
+  lookAheadData = applyLookAheadFamilyReportOpenables(
     LOOK_AHEAD_REPORT_NAME,
     lookAheadData,
-    ctx
+    openableIds
   );
 
-  const result: LookAheadFamilyReportDataResponse = {
+  const result: LookAheadBundleReportDataResponse = {
     lookAhead: lookAheadData,
   };
 
@@ -170,11 +138,10 @@ export async function buildLookAheadFamilyReportData(
         startDateTo: query.startDateTo,
       })
     );
-    execData = await finalizeLookAheadFamilyReportData(
-      deps.activitiesService,
+    execData = applyLookAheadFamilyReportOpenables(
       EXEC_LOOK_AHEAD_REPORT_NAME,
       execData,
-      ctx
+      openableIds
     );
     result.exec = execData;
   }
