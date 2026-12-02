@@ -666,4 +666,30 @@ describe('filterActivityRowsByKeyword', () => {
     ];
     expect(filterActivityRowsByKeyword(rows, 'briefing')).toEqual([rows[0]]);
   });
+
+  it('matches in commsMaterials', () => {
+    const rows = [
+      makeRow({
+        id: 1,
+        title: 'Event',
+        commsMaterials: ['News release', 'Social media'],
+      }),
+      makeRow({ id: 2, title: 'Other', commsMaterials: [] }),
+    ];
+    expect(filterActivityRowsByKeyword(rows, 'social media')).toEqual([
+      rows[0],
+    ]);
+  });
+
+  it('matches in translationsRequired (legacy and current rows)', () => {
+    const rows = [
+      makeRow({
+        id: 1,
+        title: 'Event',
+        translationsRequired: ['French', 'Punjabi'],
+      }),
+      makeRow({ id: 2, title: 'Other', translationsRequired: [] }),
+    ];
+    expect(filterActivityRowsByKeyword(rows, 'french')).toEqual([rows[0]]);
+  });
 });

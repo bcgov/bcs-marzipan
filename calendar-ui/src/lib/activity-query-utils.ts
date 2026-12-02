@@ -37,6 +37,8 @@ function activityTableRowToSearchableInput(
     eventPlanners: row.eventPlanners ?? [],
     activityStatus: row.activityStatus,
     representatives: row.activityRepresentatives,
+    commsMaterialTexts: row.commsMaterials ?? [],
+    translationLanguageTexts: row.translationsRequired ?? [],
   };
 }
 
