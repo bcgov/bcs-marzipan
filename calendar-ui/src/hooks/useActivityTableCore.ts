@@ -506,15 +506,18 @@ export function useActivityTableCore({
 
   const legacyActive =
     includeLegacy && dateRangeReachesPast(filterState.dateRange);
-  const legacyQuery = useLegacyActivities(legacyActive, {
-    search: searchKeyword.trim() || undefined,
-    startDate: filterState.dateRange.noStartDate
-      ? undefined
-      : filterState.dateRange.startDate || undefined,
-    endDate: filterState.dateRange.noEndDate
-      ? undefined
-      : filterState.dateRange.endDate || undefined,
-  });
+  const legacyListQuery = useMemo(
+    () => ({
+      startDate: debouncedDateRange.noStartDate
+        ? undefined
+        : debouncedDateRange.startDate || undefined,
+      endDate: debouncedDateRange.noEndDate
+        ? undefined
+        : debouncedDateRange.endDate || undefined,
+    }),
+    [debouncedDateRange]
+  );
+  const legacyQuery = useLegacyActivities(legacyActive, legacyListQuery);
   const data = useMemo(() => {
     const current = (activitiesQuery.data ?? []).map(mapActivityToTableRow);
     if (!legacyActive) return current;

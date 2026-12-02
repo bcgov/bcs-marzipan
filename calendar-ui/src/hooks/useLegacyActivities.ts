@@ -14,6 +14,7 @@ export function useLegacyActivities(
     queryKey: ['legacy-activities', query],
     queryFn: () => fetchAllLegacyActivities(query),
     enabled,
+    placeholderData: (previousData) => previousData,
   });
 }
 

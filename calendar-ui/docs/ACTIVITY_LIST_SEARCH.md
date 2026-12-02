@@ -42,6 +42,7 @@ Keyword search is implemented as **client-side filtering** over the cached activ
 
 - The list is already fetched for the current filter set (tab, include completed, include deleted) via TanStack Query. The query key does **not** include the search term, date, status, or category.
 - When the user types a search term, the client filters the in-memory `ActivityTableRow[]` before sorting and pagination. No new network request is made for search.
+- **Legacy rows** (All tab, scheduled date reaches the past): fetched by **date bounds only** via `/legacy-activities`; keyword uses the same client `filterActivityRowsByKeyword` pass on the merged rows.
 - When the cache is invalidated or refetched (e.g. refetch interval or after a mutation), the same search term is reapplied to the new data.
 
 ### Persistence (URL and sessionStorage, debounced for search)
