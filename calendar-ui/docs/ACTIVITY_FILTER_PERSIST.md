@@ -53,7 +53,7 @@ So URL and sessionStorage are updated together; they are not sources of truth fo
 
 ## Data shape and URL param names
 
-Defined in [calendar-ui/src/hooks/useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts):
+Defined in [calendar-ui/src/hooks/useActivityTablePreferences.tsx](src/hooks/useActivityTablePreferences.tsx):
 
 | Preference    | URL param  | Type                                    | Default     |
 | ------------- | ---------- | --------------------------------------- | ----------- |
@@ -69,7 +69,7 @@ Defined in [calendar-ui/src/hooks/useActivityTablePreferences.ts](src/hooks/useA
 
 To add a new persisted filter (or any new field in the preferences object), update the hook in one place and the consumer (e.g. ActivityTable) in another.
 
-### 1. Hook: [useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts)
+### 1. Hook: [useActivityTablePreferences.tsx](src/hooks/useActivityTablePreferences.tsx)
 
 Do all of the following so the new field is read from URL, read from sessionStorage, validated, and written back to both.
 
@@ -118,7 +118,7 @@ The breadcrumb “Activities list” link uses `getStoredActivityListSearch()` t
 
 | File                                                                                                                  | Purpose                                                                                                                                                                      |
 | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [calendar-ui/src/hooks/useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts)                      | `ActivityTablePreferencesProvider` plus `useActivityTablePreferences`; one store for URL/session sync. Exports `getStoredActivityListSearch` and `ActivityTablePreferences`. |
+| [calendar-ui/src/hooks/useActivityTablePreferences.tsx](src/hooks/useActivityTablePreferences.tsx)                    | `ActivityTablePreferencesProvider` plus `useActivityTablePreferences`; one store for URL/session sync. Exports `getStoredActivityListSearch` and `ActivityTablePreferences`. |
 | [calendar-ui/src/pages/ActivityListPage.tsx](src/pages/ActivityListPage.tsx)                                          | Wraps the list and report dialog in `ActivityTablePreferencesProvider`.                                                                                                      |
 | [calendar-ui/src/components/ActivityTable/ActivityTable.tsx](src/components/activity/ActivityTable/ActivityTable.tsx) | `useActivityTableCore` consumes the same provider as the report dialog.                                                                                                      |
 | [calendar-ui/src/components/ActivityBreadcrumb.tsx](src/components/shared/ActivityBreadcrumb.tsx)                     | “Activities list” link uses `getStoredActivityListSearch()` so View/Edit/Create breadcrumbs return to the list with stored sort/filters in the URL.                          |

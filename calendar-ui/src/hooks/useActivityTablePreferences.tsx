@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -115,7 +116,10 @@ function useActivityTablePreferencesState(): ActivityTablePreferencesContextValu
     };
   }, [preferences, syncToUrl]);
 
-  return { preferences, setPreferences };
+  return useMemo(
+    () => ({ preferences, setPreferences }),
+    [preferences, setPreferences]
+  );
 }
 
 /**
