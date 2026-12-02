@@ -8,14 +8,14 @@ import { useEffect, useState } from 'react';
 export function useActivityFormDirtyFlag<TFieldValues extends FieldValues>(
   form: UseFormReturn<TFieldValues>
 ): boolean {
-  const [isDirty, setIsDirty] = useState(() => form.formState.isDirty);
+  const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => {
-    let current = form.formState.isDirty;
+    let current = false;
     return form.subscribe({
       formState: { isDirty: true },
       callback: ({ isDirty: next }) => {
-        if (next !== current) {
+        if (typeof next === 'boolean' && next !== current) {
           current = next;
           setIsDirty(next);
         }

@@ -195,6 +195,30 @@ describe('useActivityFormSubmitState', () => {
       vi.useRealTimers();
     });
 
+    it('syncs submit state on mount without waiting for a field edit', () => {
+      const { result } = renderHook(() => {
+        const form = useForm<TestFormData>({
+          resolver: zodResolver(testSchema as never) as Resolver<TestFormData>,
+          mode: 'onChange',
+          defaultValues: {
+            title: 'Quarterly planning session',
+            categoryIds: [1],
+          },
+        });
+
+        const submitState = useActivityFormSubmitState(form, {
+          getFieldLabel: (field) => field,
+          schema: testSchema,
+          debounceMs: ACTIVITY_FORM_SUBMIT_STATE_DEBOUNCE_MS,
+        });
+
+        return { form, submitState };
+      });
+
+      expect(result.current.submitState.isFormValid).toBe(true);
+      expect(result.current.submitState.missingFieldsHelperText).toBeNull();
+    });
+
     it('defers sticky safeParse updates until the debounce window elapses', () => {
       const { result } = renderHook(() => {
         const form = useForm<TestFormData>({

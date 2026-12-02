@@ -61,6 +61,29 @@ const INERT_SUBMIT_STATE: ActivityFormSubmitState = {
   canSubmit: false,
 };
 
+function isSameSubmitState(
+  a: ActivityFormSubmitState,
+  b: ActivityFormSubmitState
+): boolean {
+  if (
+    a.isFormValid !== b.isFormValid ||
+    a.canSubmit !== b.canSubmit ||
+    a.missingFieldsHelperText !== b.missingFieldsHelperText ||
+    a.missingFields.length !== b.missingFields.length ||
+    a.missingFieldItems.length !== b.missingFieldItems.length
+  ) {
+    return false;
+  }
+  return (
+    a.missingFields.every((label, i) => label === b.missingFields[i]) &&
+    a.missingFieldItems.every(
+      (item, i) =>
+        item.name === b.missingFieldItems[i]?.name &&
+        item.label === b.missingFieldItems[i]?.label
+    )
+  );
+}
+
 function buildSubmitStateFromSchemaParse<TFieldValues extends FieldValues>(
   values: TFieldValues,
   schema: ActivityFormValidationSchema,
@@ -112,7 +135,8 @@ function useDebouncedSchemaSubmitState<TFieldValues extends FieldValues>(
 
     const applyLatest = () => {
       if (!cancelled) {
-        setState(compute(form.getValues()));
+        const next = compute(form.getValues());
+        setState((prev) => (isSameSubmitState(prev, next) ? prev : next));
       }
     };
 
@@ -130,6 +154,8 @@ function useDebouncedSchemaSubmitState<TFieldValues extends FieldValues>(
     const subscription = form.watch(() => {
       schedule();
     });
+
+    applyLatest();
 
     return () => {
       cancelled = true;

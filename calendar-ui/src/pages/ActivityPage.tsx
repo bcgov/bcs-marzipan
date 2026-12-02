@@ -165,6 +165,7 @@ export type ActivityPageProps = {
 type ActivityEditFormStickyBarProps = {
   form: UseFormReturn<ActivityFormData>;
   activityFormRef: RefObject<HTMLFormElement | null>;
+  isDirty: boolean;
   isSubmitting: boolean;
   isViewOnlyByPermission: boolean;
   showRequestDeleteButton: boolean;
@@ -192,6 +193,7 @@ type ActivityEditFormStickyBarProps = {
 function ActivityEditFormStickyBar({
   form,
   activityFormRef,
+  isDirty,
   isSubmitting,
   isViewOnlyByPermission,
   showRequestDeleteButton,
@@ -215,8 +217,6 @@ function ActivityEditFormStickyBar({
   onReview,
   onComplete,
 }: ActivityEditFormStickyBarProps): React.ReactElement {
-  const isDirty = useActivityFormDirtyFlag(form);
-
   const { isFormValid, missingFieldItems, missingFieldsHelperText } =
     useActivityFormSubmitState(form, {
       getFieldLabel: getActivityFieldLabel,
@@ -1631,7 +1631,7 @@ export function ActivityPage({
       }
     }
     if (markAsCompleted) {
-      if (form.formState.isDirty) {
+      if (isDirtyRef.current) {
         await form.handleSubmit(async (data) => {
           await runSubmitUpdate({
             kind: 'completeWithSave',
@@ -1649,7 +1649,7 @@ export function ActivityPage({
       }
       return;
     }
-    if (form.formState.isDirty) {
+    if (isDirtyRef.current) {
       await form.handleSubmit(async (data) => {
         await runSubmitUpdate({
           kind: 'reviewWithSave',
@@ -1671,7 +1671,7 @@ export function ActivityPage({
     payload: import('@/components/activity/activities/EditActivityConfirmModal').ActivitySaveConfirmPayload
   ) => {
     const { notes, renewPublicLastUpdated } = payload;
-    if (form.formState.isDirty) {
+    if (isDirtyRef.current) {
       await form.handleSubmit(async (data) => {
         await runSubmitUpdate({
           kind: 'completeWithSave',
@@ -2064,6 +2064,7 @@ export function ActivityPage({
           <ActivityEditFormStickyBar
             form={form}
             activityFormRef={activityFormRef}
+            isDirty={isDirty}
             isSubmitting={isSubmitting}
             isViewOnlyByPermission={isViewOnlyByPermission}
             showRequestDeleteButton={showRequestDeleteButton}

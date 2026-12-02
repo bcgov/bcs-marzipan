@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useForm, useFormContext, type Resolver } from 'react-hook-form';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { useRef, type ReactElement } from 'react';
+import { type MutableRefObject, type ReactElement } from 'react';
 
 import { Input } from '@/components/ui/input';
 
@@ -15,6 +15,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  useFormField,
 } from './form';
 
 const twoFieldSchema = z.object({
@@ -24,9 +25,26 @@ const twoFieldSchema = z.object({
 
 type TwoFieldForm = z.infer<typeof twoFieldSchema>;
 
-function NotesFieldChrome(): ReactElement {
-  const notesRendersRef = useRef(0);
-  notesRendersRef.current += 1;
+function FormFieldRenderProbe({
+  rendersRef,
+}: {
+  rendersRef: MutableRefObject<number>;
+}): ReactElement {
+  rendersRef.current += 1;
+  useFormField();
+  return (
+    <span
+      data-testid="notes-use-form-field-renders"
+      data-render-count={rendersRef.current}
+    />
+  );
+}
+
+function NotesFieldChrome({
+  useFormFieldRendersRef,
+}: {
+  useFormFieldRendersRef: MutableRefObject<number>;
+}): ReactElement {
   const { control } = useFormContext<TwoFieldForm>();
 
   return (
@@ -35,9 +53,8 @@ function NotesFieldChrome(): ReactElement {
       name="notes"
       render={({ field }) => (
         <FormItem data-testid="notes-field">
-          <FormLabel data-render-count={notesRendersRef.current}>
-            Notes
-          </FormLabel>
+          <FormFieldRenderProbe rendersRef={useFormFieldRendersRef} />
+          <FormLabel>Notes</FormLabel>
           <FormControl>
             <Input {...field} value={field.value ?? ''} aria-label="Notes" />
           </FormControl>
@@ -52,10 +69,12 @@ function TwoFieldFormHarness({
   mode = 'onChange' as const,
   defaultValues,
   formRef,
+  useFormFieldRendersRef,
 }: {
   mode?: 'onChange' | 'onTouched';
   defaultValues?: Partial<TwoFieldForm>;
   formRef?: { current: ReturnType<typeof useForm<TwoFieldForm>> | null };
+  useFormFieldRendersRef: MutableRefObject<number>;
 }): ReactElement {
   const form = useForm<TwoFieldForm>({
     resolver: zodResolver(twoFieldSchema) as Resolver<TwoFieldForm>,
@@ -88,7 +107,7 @@ function TwoFieldFormHarness({
             </FormItem>
           )}
         />
-        <NotesFieldChrome />
+        <NotesFieldChrome useFormFieldRendersRef={useFormFieldRendersRef} />
         <button type="submit">Submit</button>
       </form>
     </Form>
@@ -140,26 +159,34 @@ function NestedFieldFormHarness(): ReactElement {
 describe('useFormField (field-scoped formState)', () => {
   it('does not re-render unrelated field chrome when another field changes', async () => {
     const user = userEvent.setup();
-    render(<TwoFieldFormHarness />);
-
-    const baseline = Number(
-      screen.getByText('Notes').getAttribute('data-render-count')
+    const useFormFieldRendersRef = { current: 0 };
+    render(
+      <TwoFieldFormHarness
+        mode="onTouched"
+        useFormFieldRendersRef={useFormFieldRendersRef}
+      />
     );
+
+    const probe = screen.getByTestId('notes-use-form-field-renders');
+    const baseline = Number(probe.getAttribute('data-render-count'));
 
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'a');
 
-    const afterTitleEdits = Number(
-      screen.getByText('Notes').getAttribute('data-render-count')
-    );
-
-    expect(afterTitleEdits).toBe(baseline);
+    expect(Number(probe.getAttribute('data-render-count'))).toBe(baseline);
   });
 
   it('defers inline FormMessage until the field is dirty or touched', async () => {
     const formRef: {
       current: ReturnType<typeof useForm<TwoFieldForm>> | null;
     } = { current: null };
-    render(<TwoFieldFormHarness mode="onChange" formRef={formRef} />);
+    const useFormFieldRendersRef = { current: 0 };
+    render(
+      <TwoFieldFormHarness
+        mode="onChange"
+        formRef={formRef}
+        useFormFieldRendersRef={useFormFieldRendersRef}
+      />
+    );
 
     expect(screen.queryByText('Title required')).toBeNull();
 
@@ -178,7 +205,13 @@ describe('useFormField (field-scoped formState)', () => {
 
   it('shows errors on untouched fields after a failed submit (submitCount)', async () => {
     const user = userEvent.setup();
-    render(<TwoFieldFormHarness mode="onTouched" />);
+    const useFormFieldRendersRef = { current: 0 };
+    render(
+      <TwoFieldFormHarness
+        mode="onTouched"
+        useFormFieldRendersRef={useFormFieldRendersRef}
+      />
+    );
 
     await user.click(screen.getByRole('button', { name: 'Submit' }));
 
