@@ -24,7 +24,8 @@
     "seed:config": "ts-node -r tsconfig-paths/register src/commands/seed.command.ts --scope=config",
     "seed:data": "ts-node -r tsconfig-paths/register src/commands/seed.command.ts --scope=seed",
     "seed:snapshot": "npm run seed && npm run backfill:review-snapshots",
-    "backfill:review-snapshots": "ts-node -r tsconfig-paths/register src/commands/backfill-review-snapshots.command.ts"
+    "backfill:review-snapshots": "ts-node -r tsconfig-paths/register src/commands/backfill-review-snapshots.command.ts",
+    "legacy:generate-sql": "ts-node --files src/commands/legacy-import.command.ts"
   },
   "dependencies": {
     "@corpcal/database": "*",
