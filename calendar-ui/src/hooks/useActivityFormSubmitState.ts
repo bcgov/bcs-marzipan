@@ -5,6 +5,7 @@ import {
   type FormState,
   type UseFormReturn,
 } from 'react-hook-form';
+import { useCallback, useEffect, useState } from 'react';
 
 import { getActivityFormSectionFieldKeys } from '@corpcal/shared';
 
@@ -16,6 +17,9 @@ import {
 } from '../lib/form-utils';
 
 const ACTIVITY_FORM_FIELD_ORDER = getActivityFormSectionFieldKeys();
+
+/** Trailing debounce for sticky-bar safeParse (reduces re-renders while typing). */
+export const ACTIVITY_FORM_SUBMIT_STATE_DEBOUNCE_MS = 200;
 
 type ActivityFormValidationSchema = {
   safeParse: (data: unknown) =>
@@ -34,6 +38,11 @@ type UseActivityFormSubmitStateOptions = {
    * RHF async validation settles).
    */
   schema?: ActivityFormValidationSchema;
+  /**
+   * Debounce for schema safeParse updates. Submit still validates via handleSubmit.
+   * @default ACTIVITY_FORM_SUBMIT_STATE_DEBOUNCE_MS
+   */
+  debounceMs?: number;
 };
 
 export type ActivityFormSubmitState = {
@@ -44,46 +53,114 @@ export type ActivityFormSubmitState = {
   canSubmit: boolean;
 };
 
-/**
- * Subscribes to activity form values / validation for create/edit submit gating.
- */
-export function useActivityFormSubmitState<TFieldValues extends FieldValues>(
-  form: UseFormReturn<TFieldValues>,
-  options?: UseActivityFormSubmitStateOptions
+const INERT_SUBMIT_STATE: ActivityFormSubmitState = {
+  isFormValid: false,
+  missingFields: [],
+  missingFieldItems: [],
+  missingFieldsHelperText: null,
+  canSubmit: false,
+};
+
+function buildSubmitStateFromSchemaParse<TFieldValues extends FieldValues>(
+  values: TFieldValues,
+  schema: ActivityFormValidationSchema,
+  getFieldLabel?: (fieldName: string) => string
 ): ActivityFormSubmitState {
-  // useWatch subscribes to edits; getValues() reads the latest store on each render.
-  // Do not memoize getValues() on watchedValues — RHF may reuse the watch object reference.
-  useWatch({ control: form.control });
-  const values = form.getValues();
+  const result = schema.safeParse(values);
+  const missingFieldItems = result.success
+    ? []
+    : getMissingRequiredFieldItemsFromZodError(
+        result.error,
+        getFieldLabel,
+        ACTIVITY_FORM_FIELD_ORDER
+      );
+
+  return {
+    isFormValid: result.success,
+    missingFields: missingFieldItems.map((field) => field.label),
+    missingFieldItems,
+    missingFieldsHelperText: formatMissingRequiredFieldsCountMessage(
+      missingFieldItems.length
+    ),
+    canSubmit: result.success,
+  };
+}
+
+function useDebouncedSchemaSubmitState<TFieldValues extends FieldValues>(
+  form: UseFormReturn<TFieldValues>,
+  schema: ActivityFormValidationSchema | undefined,
+  getFieldLabel: ((fieldName: string) => string) | undefined,
+  debounceMs: number
+): ActivityFormSubmitState {
+  const compute = useCallback(
+    (values: TFieldValues) => {
+      if (!schema) return INERT_SUBMIT_STATE;
+      return buildSubmitStateFromSchemaParse(values, schema, getFieldLabel);
+    },
+    [schema, getFieldLabel]
+  );
+
+  const [state, setState] = useState(() =>
+    schema ? compute(form.getValues()) : INERT_SUBMIT_STATE
+  );
+
+  useEffect(() => {
+    if (!schema) return undefined;
+
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const applyLatest = () => {
+      if (!cancelled) {
+        setState(compute(form.getValues()));
+      }
+    };
+
+    const schedule = () => {
+      if (debounceMs <= 0) {
+        applyLatest();
+        return;
+      }
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+      timeoutId = setTimeout(applyLatest, debounceMs);
+    };
+
+    const subscription = form.watch(() => {
+      schedule();
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    };
+  }, [form, schema, compute, debounceMs]);
+
+  return state;
+}
+
+function useRhfErrorsSubmitState<TFieldValues extends FieldValues>(
+  form: UseFormReturn<TFieldValues>,
+  getFieldLabel: ((fieldName: string) => string) | undefined,
+  enabled: boolean
+): ActivityFormSubmitState {
+  useWatch({ control: form.control, disabled: !enabled });
   const { isValid, errors } = useFormState({
     control: form.control,
-    disabled: Boolean(options?.schema),
+    disabled: !enabled,
   });
 
-  if (options?.schema) {
-    const result = options.schema.safeParse(values);
-    const missingFieldItems = result.success
-      ? []
-      : getMissingRequiredFieldItemsFromZodError(
-          result.error,
-          options.getFieldLabel,
-          ACTIVITY_FORM_FIELD_ORDER
-        );
-
-    return {
-      isFormValid: result.success,
-      missingFields: missingFieldItems.map((field) => field.label),
-      missingFieldItems,
-      missingFieldsHelperText: formatMissingRequiredFieldsCountMessage(
-        missingFieldItems.length
-      ),
-      canSubmit: result.success,
-    };
+  if (!enabled) {
+    return INERT_SUBMIT_STATE;
   }
 
   const missingFieldItems = getMissingRequiredFieldItems(
     { errors } as FormState<TFieldValues>,
-    options?.getFieldLabel,
+    getFieldLabel,
     ACTIVITY_FORM_FIELD_ORDER
   );
 
@@ -96,4 +173,30 @@ export function useActivityFormSubmitState<TFieldValues extends FieldValues>(
     ),
     canSubmit: isValid,
   };
+}
+
+/**
+ * Subscribes to activity form values / validation for create/edit submit gating.
+ */
+export function useActivityFormSubmitState<TFieldValues extends FieldValues>(
+  form: UseFormReturn<TFieldValues>,
+  options?: UseActivityFormSubmitStateOptions
+): ActivityFormSubmitState {
+  const debounceMs =
+    options?.debounceMs ?? ACTIVITY_FORM_SUBMIT_STATE_DEBOUNCE_MS;
+  const useSchema = Boolean(options?.schema);
+
+  const schemaState = useDebouncedSchemaSubmitState(
+    form,
+    options?.schema,
+    options?.getFieldLabel,
+    debounceMs
+  );
+  const rhfState = useRhfErrorsSubmitState(
+    form,
+    options?.getFieldLabel,
+    !useSchema
+  );
+
+  return useSchema ? schemaState : rhfState;
 }
