@@ -116,11 +116,12 @@ The breadcrumb “Activities list” link uses `getStoredActivityListSearch()` t
 
 ## Key files
 
-| File                                                                                                                  | Purpose                                                                                                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [calendar-ui/src/hooks/useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts)                      | Hook that holds preferences state, reads from URL or sessionStorage on mount, and syncs writes to both. Exports `useActivityTablePreferences`, `getStoredActivityListSearch`, and `ActivityTablePreferences`. |
-| [calendar-ui/src/components/ActivityTable/ActivityTable.tsx](src/components/activity/ActivityTable/ActivityTable.tsx) | Uses `useActivityTablePreferences()` and passes `preferences` / `setPreferences` into sort and filter UI.                                                                                                     |
-| [calendar-ui/src/components/ActivityBreadcrumb.tsx](src/components/shared/ActivityBreadcrumb.tsx)                     | “Activities list” link uses `getStoredActivityListSearch()` so View/Edit/Create breadcrumbs return to the list with stored sort/filters in the URL.                                                           |
+| File                                                                                                                  | Purpose                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [calendar-ui/src/hooks/useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts)                      | `ActivityTablePreferencesProvider` plus `useActivityTablePreferences`; one store for URL/session sync. Exports `getStoredActivityListSearch` and `ActivityTablePreferences`. |
+| [calendar-ui/src/pages/ActivityListPage.tsx](src/pages/ActivityListPage.tsx)                                          | Wraps the list and report dialog in `ActivityTablePreferencesProvider`.                                                                                                      |
+| [calendar-ui/src/components/ActivityTable/ActivityTable.tsx](src/components/activity/ActivityTable/ActivityTable.tsx) | `useActivityTableCore` consumes the same provider as the report dialog.                                                                                                      |
+| [calendar-ui/src/components/ActivityBreadcrumb.tsx](src/components/shared/ActivityBreadcrumb.tsx)                     | “Activities list” link uses `getStoredActivityListSearch()` so View/Edit/Create breadcrumbs return to the list with stored sort/filters in the URL.                          |
 
 ## Edge cases
 

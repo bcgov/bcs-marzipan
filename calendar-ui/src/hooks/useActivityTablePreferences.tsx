@@ -1,5 +1,14 @@
 import { useSearchParams } from 'react-router-dom';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import {
   applyPreferencesToSearchParams,
@@ -12,15 +21,15 @@ import {
 export type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 export { getStoredActivityListSearch } from '@/lib/activityTablePreferencesParams';
 
-/**
- * Persists activity table sort and filters using URL search params and sessionStorage.
- * URL is source of truth when params are present (shareable links); when the user
- * lands on the page with no params, state is restored from sessionStorage.
- */
-export function useActivityTablePreferences(): {
+export type ActivityTablePreferencesContextValue = {
   preferences: ActivityTablePreferences;
   setPreferences: (partial: Partial<ActivityTablePreferences>) => void;
-} {
+};
+
+const ActivityTablePreferencesContext =
+  createContext<ActivityTablePreferencesContextValue | null>(null);
+
+function useActivityTablePreferencesState(): ActivityTablePreferencesContextValue {
   const [searchParams, setSearchParams] = useSearchParams();
   const [preferences, setPreferencesState] = useState<ActivityTablePreferences>(
     () => getInitialPreferences(searchParams)
@@ -107,4 +116,33 @@ export function useActivityTablePreferences(): {
   }, [preferences, syncToUrl]);
 
   return { preferences, setPreferences };
+}
+
+/**
+ * Supplies a single activity list preferences store for the table and report dialog.
+ */
+export function ActivityTablePreferencesProvider({
+  children,
+}: {
+  children: ReactNode;
+}): ReactElement {
+  const value = useActivityTablePreferencesState();
+  return (
+    <ActivityTablePreferencesContext.Provider value={value}>
+      {children}
+    </ActivityTablePreferencesContext.Provider>
+  );
+}
+
+/**
+ * Reads activity table sort/filter preferences from {@link ActivityTablePreferencesProvider}.
+ */
+export function useActivityTablePreferences(): ActivityTablePreferencesContextValue {
+  const context = useContext(ActivityTablePreferencesContext);
+  if (context == null) {
+    throw new Error(
+      'useActivityTablePreferences must be used within ActivityTablePreferencesProvider'
+    );
+  }
+  return context;
 }
