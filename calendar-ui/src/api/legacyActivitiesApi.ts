@@ -7,6 +7,7 @@ export type LegacyActivityListQuery = {
   endDate?: string;
   limit?: number;
   offset?: number;
+  beforeId?: number;
 };
 
 export type LegacyActivity = {
@@ -56,7 +57,8 @@ export type LegacyActivityDetails = LegacyActivity & {
 };
 
 export async function fetchLegacyActivities(
-  query: LegacyActivityListQuery
+  query: LegacyActivityListQuery,
+  signal?: AbortSignal
 ): Promise<LegacyActivity[]> {
   const params: Record<string, string | number | boolean> = {};
 
@@ -66,8 +68,9 @@ export async function fetchLegacyActivities(
   if (query.endDate?.trim()) params.endDate = query.endDate.trim();
   if (typeof query.limit === 'number') params.limit = query.limit;
   if (typeof query.offset === 'number') params.offset = query.offset;
+  if (typeof query.beforeId === 'number') params.beforeId = query.beforeId;
 
-  const res = await api.get('/legacy-activities', { params });
+  const res = await api.get('/legacy-activities', { params, signal });
 
   if (Array.isArray(res.data)) {
     return res.data as LegacyActivity[];
@@ -85,21 +88,41 @@ export async function fetchLegacyActivities(
   return [];
 }
 
-const LEGACY_PAGE_SIZE = 100;
+export const LEGACY_PAGE_SIZE = 500;
 
-/** Pages through the server-filtered legacy result set until all matches are loaded. */
+/** Pages through the server-filtered legacy result set using keyset pagination until all matches are loaded. */
 export async function fetchAllLegacyActivities(
-  query: Omit<LegacyActivityListQuery, 'limit' | 'offset'> = {}
+  query: Omit<LegacyActivityListQuery, 'limit' | 'offset' | 'beforeId'> = {},
+  signal?: AbortSignal
 ): Promise<LegacyActivity[]> {
   const all: LegacyActivity[] = [];
-  for (let offset = 0; ; offset += LEGACY_PAGE_SIZE) {
-    const page = await fetchLegacyActivities({
-      ...query,
-      limit: LEGACY_PAGE_SIZE,
-      offset,
-    });
+  let beforeId: number | undefined;
+  for (;;) {
+    const page = await fetchLegacyActivities(
+      {
+        ...query,
+        limit: LEGACY_PAGE_SIZE,
+        ...(beforeId !== undefined ? { beforeId } : {}),
+      },
+      signal
+    );
+
+    if (page.length === 0) break;
+
+    const pageCursor = page[page.length - 1]?.id;
+    const cursorStalled =
+      beforeId !== undefined &&
+      page.length >= LEGACY_PAGE_SIZE &&
+      (typeof pageCursor !== 'number' ||
+        !Number.isFinite(pageCursor) ||
+        pageCursor >= beforeId);
+
+    if (cursorStalled) break;
+
     all.push(...page);
     if (page.length < LEGACY_PAGE_SIZE) break;
+    if (typeof pageCursor !== 'number' || !Number.isFinite(pageCursor)) break;
+    beforeId = pageCursor;
   }
   return all;
 }

@@ -8,11 +8,11 @@ import {
 
 export function useLegacyActivities(
   enabled: boolean,
-  query: Omit<LegacyActivityListQuery, 'limit' | 'offset'> = {}
+  query: Omit<LegacyActivityListQuery, 'limit' | 'offset' | 'beforeId'> = {}
 ) {
   return useQuery({
     queryKey: ['legacy-activities', query],
-    queryFn: () => fetchAllLegacyActivities(query),
+    queryFn: ({ signal }) => fetchAllLegacyActivities(query, signal),
     enabled,
     placeholderData: (previousData) => previousData,
   });

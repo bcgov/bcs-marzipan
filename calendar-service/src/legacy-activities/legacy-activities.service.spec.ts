@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
@@ -56,6 +57,81 @@ describe('LegacyActivitiesService', () => {
     expect(predicate.params).toContain('%north coast%');
     expect(mockLimit).toHaveBeenCalledWith(25);
     expect(mockOffset).toHaveBeenCalledWith(0);
+  });
+
+  it('supports keyset pagination via beforeId without offset and allows limit up to 500', async () => {
+    const mockWhere = vi.fn();
+    const mockLimit = vi.fn();
+    const mockOffset = vi.fn();
+
+    const limitResult = Object.assign(Promise.resolve([]), {
+      offset: mockOffset,
+    });
+
+    const chain = {
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      where: mockWhere.mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: mockLimit.mockReturnValue(limitResult),
+    };
+
+    const service = new LegacyActivitiesService({
+      db: { select: vi.fn().mockReturnValue(chain) },
+    } as unknown as DatabaseService);
+
+    const rows = await service.list({
+      startDate: '2025-01-01',
+      limit: 500,
+      beforeId: 12345,
+      offset: 999,
+    });
+
+    expect(rows).toEqual([]);
+    expect(mockWhere).toHaveBeenCalledOnce();
+    const predicate = new PgDialect().sqlToQuery(
+      mockWhere.mock.calls[0][0] as SQL
+    );
+    expect(predicate.sql).toContain('"legacy_activities"."id" <');
+    expect(predicate.params).toContain(12345);
+    expect(mockLimit).toHaveBeenCalledWith(500);
+    expect(mockOffset).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid beforeId with BadRequestException', async () => {
+    const service = new LegacyActivitiesService({
+      db: { select: vi.fn() },
+    } as unknown as DatabaseService);
+
+    await expect(service.list({ beforeId: 'abc' })).rejects.toThrow(
+      BadRequestException
+    );
+    await expect(service.list({ beforeId: 0 })).rejects.toThrow(
+      BadRequestException
+    );
+  });
+
+  it('forwards beforeId from controller to service', async () => {
+    const service = { list: vi.fn().mockResolvedValue([]) };
+    const controller = new LegacyActivitiesController(
+      service as unknown as LegacyActivitiesService
+    );
+
+    await controller.list({
+      startDate: '2025-01-01',
+      limit: 500,
+      beforeId: 42,
+    });
+
+    expect(service.list).toHaveBeenCalledWith({
+      search: undefined,
+      status: undefined,
+      startDate: '2025-01-01',
+      endDate: undefined,
+      limit: 500,
+      offset: 0,
+      beforeId: 42,
+    });
   });
 
   it('returns only the selected Comms fields for legacy list rows', async () => {

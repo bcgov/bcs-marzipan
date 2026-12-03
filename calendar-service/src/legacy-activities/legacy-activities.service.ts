@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { and, desc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
 
@@ -7,6 +7,11 @@ import { DatabaseService } from '../database/database.service';
 
 const { legacyActivities, activityStatuses } = schema;
 
+/**
+ * Query params for `GET /legacy-activities`.
+ * Sort order is always `id DESC`. Use `beforeId` for keyset pagination (`id < beforeId`);
+ * when `beforeId` is set, `offset` is ignored.
+ */
 export type LegacyActivityListQuery = {
   search?: string;
   status?: string;
@@ -14,6 +19,8 @@ export type LegacyActivityListQuery = {
   endDate?: string;
   limit?: number | string;
   offset?: number | string;
+  /** Keyset cursor: return rows with primary key strictly less than this value. */
+  beforeId?: number | string;
 };
 
 export type LegacyActivityListRow = {
@@ -88,8 +95,9 @@ export class LegacyActivitiesService {
   async list(
     query: LegacyActivityListQuery = {}
   ): Promise<LegacyActivityListRow[]> {
-    const normalizedLimit = this.normalizeNumber(query.limit, 25, 1, 100);
+    const normalizedLimit = this.normalizeNumber(query.limit, 25, 1, 500);
     const normalizedOffset = this.normalizeNumber(query.offset, 0, 0, 10_000);
+    const beforeId = this.parseBeforeId(query.beforeId);
 
     const baseQuery = this.db.db
       .select({
@@ -116,8 +124,12 @@ export class LegacyActivitiesService {
         activityStatuses,
         eq(legacyActivities.activityStatusId, activityStatuses.id)
       )
-      .orderBy(desc(legacyActivities.importedAt), desc(legacyActivities.id));
+      .orderBy(desc(legacyActivities.id));
     const predicates = [];
+
+    if (beforeId !== null) {
+      predicates.push(lt(legacyActivities.id, beforeId));
+    }
 
     const searchValue =
       typeof query.search === 'string' ? query.search.trim() : '';
@@ -154,9 +166,11 @@ export class LegacyActivitiesService {
       baseQuery.where(and(...predicates));
     }
 
-    const rows = await baseQuery
-      .limit(normalizedLimit)
-      .offset(normalizedOffset);
+    const limitedQuery = baseQuery.limit(normalizedLimit);
+    const rows =
+      beforeId !== null
+        ? await limitedQuery
+        : await limitedQuery.offset(normalizedOffset);
 
     return rows.map(
       ({
@@ -265,6 +279,19 @@ export class LegacyActivitiesService {
     if (!Number.isFinite(parsed)) {
       return fallback;
     }
-    return Math.min(Math.max(parsed, min), max);
+    return Math.min(Math.max(Math.floor(parsed), min), max);
+  }
+
+  private parseBeforeId(value: number | string | undefined): number | null {
+    if (value === undefined || value === null || value === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      throw new BadRequestException(
+        'beforeId must be a positive integer when provided'
+      );
+    }
+    return parsed;
   }
 }
