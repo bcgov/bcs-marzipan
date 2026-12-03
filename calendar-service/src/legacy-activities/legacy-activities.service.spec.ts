@@ -160,9 +160,63 @@ describe('LegacyActivitiesService', () => {
         commsMaterials: ['News release'],
         translations: ['French'],
         commsContactName: 'Jane Smith',
+        categories: [],
+        tags: [],
       },
     ]);
     expect(select.mock.calls[0][0]).not.toHaveProperty('rawRecord');
+  });
+
+  it('returns categories and tags from raw_record JSON projections on list rows', async () => {
+    const chain = {
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      offset: vi.fn().mockResolvedValue([
+        {
+          id: 1,
+          rawCommsMaterials: null,
+          rawTranslations: null,
+          rawCommsContactName: null,
+          rawCategory: ['Announcement', 'Community'],
+          rawCategories: ['Ignored'],
+          rawTags: ['North Coast', null, 3],
+        },
+        {
+          id: 2,
+          rawCommsMaterials: null,
+          rawTranslations: null,
+          rawCommsContactName: null,
+          rawCategory: null,
+          rawCategories: 'Event',
+          rawTags: 'SingleTag',
+        },
+      ]),
+    };
+    const select = vi.fn().mockReturnValue(chain);
+    const service = new LegacyActivitiesService({
+      db: { select },
+    } as unknown as DatabaseService);
+
+    expect(await service.list()).toEqual([
+      {
+        id: 1,
+        commsMaterials: [],
+        translations: [],
+        commsContactName: null,
+        categories: ['Announcement', 'Community'],
+        tags: ['North Coast'],
+      },
+      {
+        id: 2,
+        commsMaterials: [],
+        translations: [],
+        commsContactName: null,
+        categories: ['Event'],
+        tags: ['SingleTag'],
+      },
+    ]);
   });
 
   it('projects only Overview fields and restricts notes', async () => {
@@ -210,6 +264,8 @@ describe('LegacyActivitiesService', () => {
       commsMaterials: ['News release', 'Social media'],
       translations: ['French', 'Punjabi'],
       commsContactName: 'Jane Smith',
+      categories: ['Announcement', 'Event'],
+      tags: ['Health', 'Community'],
       overview: {
         category: ['Announcement', 'Event'],
         confidential: true,
@@ -282,6 +338,8 @@ describe('LegacyActivitiesService', () => {
       commsMaterials: ['News release'],
       translations: ['French'],
       commsContactName: null,
+      categories: ['Event'],
+      tags: ['Health'],
       overview: {
         category: ['Event'],
         confidential: false,

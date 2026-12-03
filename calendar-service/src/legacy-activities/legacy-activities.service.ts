@@ -39,6 +39,8 @@ export type LegacyActivityListRow = {
   commsMaterials: string[];
   translations: string[];
   commsContactName: string | null;
+  categories: string[];
+  tags: string[];
   createdDateTime: Date | string | null;
   importedAt: Date | string | null;
 };
@@ -88,6 +90,14 @@ function readLegacyTextList(value: unknown): string[] {
     .filter((text): text is string => text !== null);
 }
 
+/** Matches `getById` overview category resolution (`category` ?? `categories`). */
+function readLegacyCategoryList(
+  rawCategory: unknown,
+  rawCategories: unknown
+): string[] {
+  return readLegacyTextList(rawCategory ?? rawCategories);
+}
+
 @Injectable()
 export class LegacyActivitiesService {
   constructor(private readonly db: DatabaseService) {}
@@ -116,6 +126,9 @@ export class LegacyActivitiesService {
         rawCommsMaterials: sql<unknown>`${legacyActivities.rawRecord} -> 'commsMaterials'`,
         rawTranslations: sql<unknown>`${legacyActivities.rawRecord} -> 'translations'`,
         rawCommsContactName: sql<unknown>`${legacyActivities.rawRecord} -> 'commsContactName'`,
+        rawCategory: sql<unknown>`${legacyActivities.rawRecord} -> 'category'`,
+        rawCategories: sql<unknown>`${legacyActivities.rawRecord} -> 'categories'`,
+        rawTags: sql<unknown>`${legacyActivities.rawRecord} -> 'tags'`,
         createdDateTime: legacyActivities.createdDateTime,
         importedAt: legacyActivities.importedAt,
       })
@@ -177,12 +190,17 @@ export class LegacyActivitiesService {
         rawCommsMaterials,
         rawTranslations,
         rawCommsContactName,
+        rawCategory,
+        rawCategories,
+        rawTags,
         ...row
       }) => ({
         ...row,
         commsMaterials: readLegacyTextList(rawCommsMaterials),
         translations: readLegacyTextList(rawTranslations),
         commsContactName: readLegacyText(rawCommsContactName),
+        categories: readLegacyCategoryList(rawCategory, rawCategories),
+        tags: readLegacyTextList(rawTags),
       })
     );
   }
@@ -227,19 +245,24 @@ export class LegacyActivitiesService {
         ? (rawRecord as Record<string, unknown>)
         : {};
 
+    const categories = readLegacyCategoryList(raw.category, raw.categories);
+    const tags = readLegacyTextList(raw.tags);
+
     return {
       ...activity,
       commsMaterials: readLegacyTextList(raw.commsMaterials),
       translations: readLegacyTextList(raw.translations),
       commsContactName: readLegacyText(raw.commsContactName),
+      categories,
+      tags,
       lookAheadStatus: canViewLookAhead ? activity.lookAheadStatus : null,
       overview: {
-        category: readLegacyTextList(raw.category ?? raw.categories),
+        category: categories,
         confidential: readLegacyBoolean(
           raw.confidential ?? raw.isConfidential ?? raw.is_confidential
         ),
         issue: readLegacyBoolean(raw.issue ?? raw.isIssue ?? raw.is_issue),
-        tags: readLegacyTextList(raw.tags),
+        tags,
         significance: readLegacyText(raw.significance),
         ...(canViewNotes ? { notes: readLegacyText(raw.notes) } : {}),
       },

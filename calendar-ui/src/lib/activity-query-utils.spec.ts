@@ -4,7 +4,10 @@ import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 import type { ActivityListItem } from '@corpcal/shared/api/types';
 import type { UpdateActivityRequest } from '@corpcal/shared/schemas';
 import { createMockActivityListItem } from '@corpcal/shared/test-utils';
-import type { ActivityTableRow } from '@/components/activity/ActivityTable/activityTableRow';
+import {
+  mapLegacyActivityToTableRow,
+  type ActivityTableRow,
+} from '@/components/activity/ActivityTable/activityTableRow';
 
 import {
   buildOptimisticActivity,
@@ -691,5 +694,36 @@ describe('filterActivityRowsByKeyword', () => {
       makeRow({ id: 2, title: 'Other', translationsRequired: [] }),
     ];
     expect(filterActivityRowsByKeyword(rows, 'french')).toEqual([rows[0]]);
+  });
+
+  it('matches legacy row categories and tags via mapLegacyActivityToTableRow', () => {
+    const legacyRow = mapLegacyActivityToTableRow({
+      id: 1,
+      displayId: 'LEG-1001',
+      title: 'Untitled',
+      summary: null,
+      startDate: null,
+      endDate: null,
+      activityStatusId: 1,
+      activityStatus: 'Archived',
+      lookAheadStatus: null,
+      leadOrgName: null,
+      ministryName: null,
+      locationName: null,
+      commsMaterials: [],
+      translations: [],
+      commsContactName: null,
+      categories: ['Community'],
+      tags: ['Investment'],
+      createdDateTime: null,
+      importedAt: null,
+    });
+
+    expect(filterActivityRowsByKeyword([legacyRow], 'community')).toEqual([
+      legacyRow,
+    ]);
+    expect(filterActivityRowsByKeyword([legacyRow], 'investment')).toEqual([
+      legacyRow,
+    ]);
   });
 });

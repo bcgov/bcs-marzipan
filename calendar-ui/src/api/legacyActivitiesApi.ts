@@ -26,6 +26,8 @@ export type LegacyActivity = {
   commsMaterials: string[];
   translations: string[];
   commsContactName: string | null;
+  categories: string[];
+  tags: string[];
   createdDateTime: string | null;
   importedAt: string | null;
 };

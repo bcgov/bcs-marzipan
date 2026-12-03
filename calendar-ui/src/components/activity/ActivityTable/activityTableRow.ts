@@ -230,14 +230,17 @@ export function mapLegacyActivityToTableRow(
     legacyCreatedDateTime: legacy.createdDateTime,
 
     title: legacy.title ?? '(Untitled legacy record)',
-    activityCategories: [],
+    activityCategories: legacy.categories ?? [],
     categoryIds: [],
     isConfidential: false,
     isIssue: false,
 
     summary: legacy.summary ?? '',
     executiveSummary: '',
-    tags: [],
+    tags: (legacy.tags ?? []).map((text, index) => ({
+      id: -(index + 1),
+      text,
+    })),
     lookAheadStatus: legacy.lookAheadStatus,
     lookAheadSection: null,
 
