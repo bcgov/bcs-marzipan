@@ -19,6 +19,7 @@ import {
 import type { ActivitySchedulingLookupResolvers } from '@corpcal/shared/validation';
 
 import { getDefaultFormValues } from '../lib/activity-form-defaults';
+import { getActivityFormValidationModeConfig } from './useActivityFormSetup.validation-mode';
 import { useCommsContactCandidates } from './useCommsContactCandidates';
 import { useCommsContactSync } from './useCommsContactSync';
 import { useFormLookups, type FormLookupData } from './useFormLookups';
@@ -96,7 +97,7 @@ export function useActivityFormSetup({
 
   const form = useForm<ActivityFormData>({
     resolver: zodResolver(formSchema) as Resolver<ActivityFormData>,
-    mode: 'onChange',
+    ...getActivityFormValidationModeConfig(mode),
     // Create/edit pages focus invalid fields in layout order via onError + form-utils.
     shouldFocusError: false,
     defaultValues: getDefaultFormValues(),

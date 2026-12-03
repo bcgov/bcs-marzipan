@@ -69,6 +69,7 @@ import { cancelForceHandoff, requestForceHandoff } from '../api/locksApi';
 import { useActivityEditActions } from '../hooks/useActivityEditActions';
 import { useActivityEditConnectionUi } from '../hooks/useActivityEditConnectionUi';
 import { useActivityEditFormHydration } from '../hooks/useActivityEditFormHydration';
+import { useActivityFormDirtyFlag } from '../hooks/useActivityFormDirtyFlag';
 import { useActivityFormSetup } from '../hooks/useActivityFormSetup';
 import { useActivityFormSubmitState } from '../hooks/useActivityFormSubmitState';
 import {
@@ -512,7 +513,7 @@ export function ActivityPage({
 
   const [isEditing, setIsEditing] = useState(false);
   isEditingRef.current = isEditing;
-  const isDirty = form.formState.isDirty;
+  const isDirty = useActivityFormDirtyFlag(form);
   const isDirtyRef = useRef(false);
   isDirtyRef.current = isDirty;
   const [editRecoveryState, setEditRecoveryState] =
@@ -1630,7 +1631,7 @@ export function ActivityPage({
       }
     }
     if (markAsCompleted) {
-      if (isDirty) {
+      if (isDirtyRef.current) {
         await form.handleSubmit(async (data) => {
           await runSubmitUpdate({
             kind: 'completeWithSave',
@@ -1648,7 +1649,7 @@ export function ActivityPage({
       }
       return;
     }
-    if (isDirty) {
+    if (isDirtyRef.current) {
       await form.handleSubmit(async (data) => {
         await runSubmitUpdate({
           kind: 'reviewWithSave',
@@ -1670,7 +1671,7 @@ export function ActivityPage({
     payload: import('@/components/activity/activities/EditActivityConfirmModal').ActivitySaveConfirmPayload
   ) => {
     const { notes, renewPublicLastUpdated } = payload;
-    if (isDirty) {
+    if (isDirtyRef.current) {
       await form.handleSubmit(async (data) => {
         await runSubmitUpdate({
           kind: 'completeWithSave',

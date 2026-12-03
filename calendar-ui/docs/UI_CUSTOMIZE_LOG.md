@@ -108,3 +108,5 @@ Append-only notes for fork-level UI changes that diverge from stock Shadcn/Radix
 **Scope:** Applies to all forms using `FormControl` / `FormMessage` / `FormLabel` from this module (not opt-in via `FormDisplayOptionsProvider`).
 
 **Rationale:** Keeps validation running on change for submit gating without showing errors on untouched empty fields on first paint. Left in `useFormField` so message, control, and a11y attributes stay consistent in one place.
+
+**Performance (2026-06):** `useFormField` subscribes via `useFormState({ control, name })` instead of reading full `formState` from `useFormContext()`, so editing one field no longer re-renders unrelated `FormLabel` / `FormControl` / `FormMessage` trees. `showError` rules above are unchanged.
