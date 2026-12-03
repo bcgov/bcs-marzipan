@@ -99,7 +99,12 @@ const FormField = <
 const useFormField = () => {
   const fieldContext = useContext(FormFieldContext);
   const itemContext = useContext(FormItemContext);
-  const { getFieldState, formState } = useFormContext();
+  const { control, getFieldState } = useFormContext();
+  const fieldFormState = useFormState({
+    control,
+    name: fieldContext?.name,
+    disabled: !fieldContext,
+  });
 
   if (!fieldContext) {
     throw new Error('useFormField should be used within <FormField>');
@@ -109,11 +114,13 @@ const useFormField = () => {
     throw new Error('useFormField should be used within <FormItem>');
   }
 
-  const fieldState = getFieldState(fieldContext.name, formState);
+  const fieldState = getFieldState(fieldContext.name, fieldFormState);
   const { id, ariaRequired } = itemContext;
   const showError = Boolean(
     fieldState.error &&
-    (fieldState.isTouched || fieldState.isDirty || formState.submitCount > 0)
+    (fieldState.isTouched ||
+      fieldState.isDirty ||
+      fieldFormState.submitCount > 0)
   );
 
   return {
@@ -194,6 +201,7 @@ function useFormPathsFieldHighlight(
   const { showFieldChangeHighlights, reviewerChangedPaths } =
     useFormDisplayOptions();
   const { control } = useFormContext();
+  // Form-level dirtyFields: group labels must react when any nested path in `names` is dirty.
   const { dirtyFields } = useFormState({ control });
 
   if (!showFieldChangeHighlights) {

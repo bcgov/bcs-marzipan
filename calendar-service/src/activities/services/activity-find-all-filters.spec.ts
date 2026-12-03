@@ -532,6 +532,21 @@ describe('buildActivityFindAllConditions', () => {
     });
     expect(conditions).toHaveLength(2);
   });
+
+  it('omits visibility condition when publicationScope is true', () => {
+    const { db } = createMockDb();
+    const conditions = buildActivityFindAllConditions({
+      filters: baseFilters(),
+      deletedStatusId: DELETED_STATUS_ID,
+      completedStatusId: COMPLETED_STATUS_ID,
+      allowIncludeDeleted: false,
+      canViewDeleted: false,
+      db,
+      dataScope: { teamIds: [1], bypass: false },
+      publicationScope: true,
+    });
+    expect(conditions).toHaveLength(2);
+  });
 });
 
 describe('buildScheduledWindowOverlapConditions', () => {

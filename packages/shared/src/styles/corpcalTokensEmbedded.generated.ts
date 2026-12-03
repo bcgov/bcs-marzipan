@@ -132,18 +132,54 @@ export const CORPCAL_SEMANTIC_TOKEN_CSS = `/*
   --corpcal-print-accent-blue-soft: var(--bcsds-bc-blue-20);
   --corpcal-print-accent-amber: var(--bcsds-gold-80);
   --corpcal-print-accent-amber-soft: var(--bcsds-gold-15);
-  /* Issue badge (Look Ahead issues section legend #ccc0d9) */
-  --corpcal-print-accent-purple: #5c4d7a;
-  --corpcal-print-accent-purple-soft: #ccc0d9;
+  /* Issue badge (Look Ahead issues section legend #dcd3e6) */
+  --corpcal-print-accent-purple: #483a62;
+  --corpcal-print-accent-purple-soft: #dcd3e6;
 
   /* Activity / report status badge fills (shared with calendar-ui) */
   --status-blue: #b7e8ea;
   --status-yellow: #ffddb3;
   --status-red: #ff978d;
 
-  /* Look Ahead report activity flag badge fills */
+  /* Look Ahead report activity flag badge fills (New/Changed column pills) */
   --corpcal-print-badge-confidential: var(--status-red);
   --corpcal-print-badge-fyi: var(--status-yellow);
   --corpcal-print-badge-issue: var(--corpcal-print-accent-purple-soft);
+
+  /* Look Ahead + activity list flag chips (Confidential / Issue / FYI) */
+  --corpcal-print-flag-confidential-bg: var(--bcsds-red-15);
+  --corpcal-print-flag-confidential-fg: var(--corpcal-text-alert);
+  --corpcal-print-flag-issue-bg: var(--corpcal-print-accent-purple-soft);
+  --corpcal-print-flag-issue-fg: var(--corpcal-print-accent-purple);
+  --corpcal-print-flag-fyi-bg: var(--bcsds-gold-15);
+  --corpcal-print-flag-fyi-fg: var(--bcsds-gold-90);
+}
+
+/* Pill chips: Look Ahead report + activity list (see ActivityFlagChips). */
+.corpcal-activity-flag-chip {
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0.1em 0.5em;
+  margin-right: 0.35em;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: uppercase;
+  vertical-align: baseline;
+  letter-spacing: 0.02em;
+}
+.corpcal-activity-flag-chip-confidential {
+  background: var(--corpcal-print-flag-confidential-bg);
+  color: var(--corpcal-print-flag-confidential-fg);
+}
+.corpcal-activity-flag-chip-issue {
+  background: var(--corpcal-print-flag-issue-bg);
+  color: var(--corpcal-print-flag-issue-fg);
+}
+.corpcal-activity-flag-chip-fyi {
+  background: var(--corpcal-print-flag-fyi-bg);
+  color: var(--corpcal-print-flag-fyi-fg);
 }
 `;

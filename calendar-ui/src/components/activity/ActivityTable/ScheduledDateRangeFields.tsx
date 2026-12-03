@@ -1,5 +1,13 @@
 import { format } from 'date-fns';
-import { useCallback, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react';
 
 import { isDateRangeActive, type DateRangeValue } from '@corpcal/shared';
 import { Button } from '@/components/ui/button';
@@ -14,6 +22,60 @@ import { cn } from '@/lib/utils';
 export type { DateRangeValue };
 export { isDateRangeActive };
 
+/** Uppercase section title for date range popovers (activity list filter pattern). */
+export const SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS =
+  'text-muted-foreground px-2 py-1.5 text-xs font-normal uppercase';
+
+const EMPTY_DATE_RANGE: DateRangeValue = {
+  startDate: '',
+  endDate: '',
+  noStartDate: false,
+  noEndDate: false,
+};
+
+export function dateRangeValuesEqual(
+  a: DateRangeValue,
+  b: DateRangeValue
+): boolean {
+  return (
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate &&
+    a.noStartDate === b.noStartDate &&
+    a.noEndDate === b.noEndDate
+  );
+}
+
+export type ScheduledDateRangePopoverHeaderAction = 'clear' | 'reset';
+
+export interface ScheduledDateRangeClearButtonProps {
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  label?: string;
+  className?: string;
+}
+
+/** Shared clear control for scheduled date range popovers and filter panels. */
+export function ScheduledDateRangeClearButton({
+  onClick,
+  label = 'Clear dates',
+  className,
+}: ScheduledDateRangeClearButtonProps) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn(
+        'text-muted-foreground h-8 shrink-0 gap-1 px-2 text-xs',
+        className
+      )}
+      onClick={onClick}
+    >
+      <X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {label}
+    </Button>
+  );
+}
+
 export interface ScheduledDateRangeFieldsProps {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
@@ -22,6 +84,102 @@ export interface ScheduledDateRangeFieldsProps {
   clearButtonLabel?: string;
   showClearButton?: boolean;
   onAfterClear?: () => void;
+}
+
+export interface ScheduledDateRangePopoverPanelProps extends Omit<
+  ScheduledDateRangeFieldsProps,
+  'showClearButton' | 'clearButtonLabel'
+> {
+  title?: string;
+  /** Rendered below the date fields (e.g. range warnings). */
+  footerBelow?: ReactNode;
+  /**
+   * `clear` removes bounds (activity filters). `reset` restores {@link resetDateRange}
+   * or calls {@link onReset} (Look Ahead / reports).
+   */
+  headerAction?: ScheduledDateRangePopoverHeaderAction;
+  /** Default range for `headerAction: 'reset'`. */
+  resetDateRange?: DateRangeValue;
+  /** When set, runs instead of applying `resetDateRange` on reset. */
+  onReset?: () => void;
+  /** Override header control visibility (defaults derived from action + value). */
+  showHeaderAction?: boolean;
+  /** When false, header action is hidden regardless of value. */
+  showHeaderClear?: boolean;
+}
+
+/**
+ * Popover body for report/date controls: uppercase heading, header clear, fields,
+ * optional footer (matches activity list scheduled date filter layout).
+ */
+export function ScheduledDateRangePopoverPanel({
+  title = 'Date range',
+  value,
+  onChange,
+  footerBelow,
+  headerAction = 'clear',
+  resetDateRange,
+  onReset,
+  showHeaderAction,
+  showHeaderClear = true,
+  onAfterClear,
+  ...fieldsProps
+}: ScheduledDateRangePopoverPanelProps) {
+  const dateRangeActive = isDateRangeActive(value);
+
+  const headerActionVisible = useMemo(() => {
+    if (showHeaderAction != null) return showHeaderAction;
+    if (!dateRangeActive) return false;
+    if (headerAction === 'clear') return true;
+    if (resetDateRange == null) return true;
+    return !dateRangeValuesEqual(value, resetDateRange);
+  }, [dateRangeActive, headerAction, resetDateRange, showHeaderAction, value]);
+
+  const headerActionLabel =
+    headerAction === 'reset' ? 'Reset dates' : 'Clear dates';
+
+  const handleHeaderAction = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (headerAction === 'reset') {
+        if (onReset) {
+          onReset();
+        } else if (resetDateRange != null) {
+          onChange(resetDateRange);
+        }
+      } else {
+        onChange(EMPTY_DATE_RANGE);
+      }
+      onAfterClear?.();
+    },
+    [headerAction, onAfterClear, onChange, onReset, resetDateRange]
+  );
+
+  return (
+    <div>
+      <div className="mb-2 flex w-full items-center justify-between gap-2">
+        <span className={SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS}>
+          {title}
+        </span>
+        {showHeaderClear && headerActionVisible ? (
+          <ScheduledDateRangeClearButton
+            label={headerActionLabel}
+            className="text-primary hover:text-primary h-auto px-0 hover:bg-transparent"
+            onClick={handleHeaderAction}
+          />
+        ) : null}
+      </div>
+      <ScheduledDateRangeFields
+        value={value}
+        onChange={onChange}
+        showClearButton={false}
+        onAfterClear={onAfterClear}
+        {...fieldsProps}
+      />
+      {footerBelow != null ? <div className="mt-3">{footerBelow}</div> : null}
+    </div>
+  );
 }
 
 export function ScheduledDateRangeFields({
@@ -183,17 +341,14 @@ export function ScheduledDateRangeFields({
           }
         />
       </div>
-      {showClearButton && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground w-full"
-          onClick={handleClear}
-        >
-          {clearButtonLabel}
-        </Button>
-      )}
+      {showClearButton ? (
+        <div className="flex justify-end">
+          <ScheduledDateRangeClearButton
+            onClick={handleClear}
+            label={clearButtonLabel}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

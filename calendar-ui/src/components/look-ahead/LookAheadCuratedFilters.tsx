@@ -2,6 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 
 import type { ActivityFilterState } from '@corpcal/shared';
+import type { SavedFilterResponse } from '@corpcal/shared/schemas';
 import { CategoriesFilterPanel } from '@/components/activity/ActivityTable/CategoriesFilter';
 import { LeadTeamFilterPanel } from '@/components/activity/ActivityTable/LeadTeamFilterPanel';
 import { HistorySearchInput } from '@/components/history/HistorySearchInput';
@@ -9,11 +10,17 @@ import {
   ResponsiveFilterRow,
   type ResponsiveFilterSlot,
 } from '@/components/shared/ResponsiveFilterRow';
+import { FilterSection } from '@/components/table/FilterSection';
 import { TableFilterSummary } from '@/components/table/TableSummaryBar';
 import { Button } from '@/components/ui/button';
 import { useCategories, useTeams } from '@/hooks/useLookups';
+import type { UseSavedFiltersReturn } from '@/hooks/useSavedFilters';
 import { formatLeadTeamSelectLabel } from '@/lib/lead-team-display-label';
+import type { OnApplySavedFilterRow } from '@/lib/savedFilterApply';
 import { cn } from '@/lib/utils';
+
+/** Space for Hide filters / Filter toggle beside Saved filters (resize measurement). */
+const FILTER_TOGGLE_TRAILING_RESERVE_PX = 118;
 
 export interface LookAheadCuratedFiltersProps {
   expanded: boolean;
@@ -23,8 +30,18 @@ export interface LookAheadCuratedFiltersProps {
   filterState: ActivityFilterState;
   onFilterStateChange: (next: ActivityFilterState) => void;
   onResetCuratedFilters: () => void;
-  /** Right-aligned controls on the filter row (e.g. Exec detail). */
+  /** Right-aligned controls on the filter row (e.g. print width). */
   trailingContent?: ReactNode;
+  /** Right-aligned controls on the summary row (e.g. refreshed label, exec toggle). */
+  summaryTrailing?: ReactNode;
+  savedFilters?: UseSavedFiltersReturn;
+  onApplySavedFilter?: OnApplySavedFilterRow;
+  activeSavedFilterId?: number | null;
+  parseSavedFilterForDraft?: (savedFilter: SavedFilterResponse) => {
+    filterState: import('@corpcal/shared').ActivityFilterState;
+    searchKeyword: string;
+  };
+  appliedSavedFilterName?: string | null;
 }
 
 function curatedActiveFilterCount(
@@ -47,6 +64,12 @@ export function LookAheadCuratedFilters({
   onFilterStateChange,
   onResetCuratedFilters,
   trailingContent,
+  summaryTrailing,
+  savedFilters,
+  onApplySavedFilter,
+  activeSavedFilterId,
+  parseSavedFilterForDraft,
+  appliedSavedFilterName,
 }: LookAheadCuratedFiltersProps) {
   const { data: categories = [] } = useCategories();
   const { data: teams = [] } = useTeams();
@@ -76,6 +99,11 @@ export function LookAheadCuratedFilters({
   );
 
   const activeCount = curatedActiveFilterCount(searchKeyword, filterState);
+
+  const showSummaryRow =
+    summaryTrailing != null ||
+    activeCount > 0 ||
+    (appliedSavedFilterName != null && appliedSavedFilterName.length > 0);
 
   const appliedFilterTypeLabels = useMemo(() => {
     const labels: string[] = [];
@@ -174,7 +202,7 @@ export function LookAheadCuratedFilters({
   );
 
   return (
-    <div className="flex flex-col gap-2">
+    <FilterSection className="mb-0">
       <div className="flex min-w-0 items-center gap-2">
         {expanded ? (
           <div
@@ -192,8 +220,15 @@ export function LookAheadCuratedFilters({
               slots={filterSlots}
               overflowTriggerClassName="h-10"
               onClearAll={activeCount > 0 ? onResetCuratedFilters : undefined}
+              savedFilters={savedFilters}
+              filterState={filterState}
+              searchKeyword={searchKeyword}
+              onApplySavedFilter={onApplySavedFilter}
+              activeSavedFilterId={activeSavedFilterId}
+              parseSavedFilterForDraft={parseSavedFilterForDraft}
+              trailingContent={filterToggleButton}
+              reservedWidthForTrailing={FILTER_TOGGLE_TRAILING_RESERVE_PX}
             />
-            {filterToggleButton}
           </div>
         ) : (
           <div className="min-w-0 flex-1">{filterToggleButton}</div>
@@ -205,12 +240,21 @@ export function LookAheadCuratedFilters({
         ) : null}
       </div>
 
-      <TableFilterSummary
-        appliedFilterTypeLabels={appliedFilterTypeLabels}
-        filterDetailLines={[]}
-        onClearFilters={activeCount > 0 ? onResetCuratedFilters : undefined}
-        className={cn(activeCount === 0 && !expanded && 'min-h-0 opacity-0')}
-      />
-    </div>
+      {showSummaryRow ? (
+        <div className="flex min-h-6 min-w-0 items-center justify-between gap-3">
+          <TableFilterSummary
+            appliedSavedFilterName={appliedSavedFilterName}
+            appliedFilterTypeLabels={appliedFilterTypeLabels}
+            onClearFilters={activeCount > 0 ? onResetCuratedFilters : undefined}
+            className="min-w-0 flex-1"
+          />
+          {summaryTrailing ? (
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              {summaryTrailing}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </FilterSection>
   );
 }

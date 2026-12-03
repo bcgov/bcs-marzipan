@@ -162,7 +162,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain('data-report-template="LOOK_AHEAD"');
-    expect(html).toContain('corpcal-print-pill-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).toContain('Investment of $500M');
     expect(html).not.toContain('Minister announces housing investment');
@@ -172,7 +172,7 @@ describe('renderPrintReportFragmentHtml', () => {
     expect(html).not.toContain('Apr 27, 2026');
   });
 
-  it('renders the title and overview summary when executive summary is empty', () => {
+  it('renders lead org placeholder when executive summary is empty', () => {
     const activityWithoutExecutiveSummary = {
       ...BASE_ACTIVITY,
       executiveSummary: null,
@@ -192,14 +192,12 @@ describe('renderPrintReportFragmentHtml', () => {
       activityBaseUrl: 'https://corpcal.example.gov.bc.ca',
     });
 
-    expect(html).toContain(
-      '<strong>Minister announces housing investment</strong>'
-    );
-    expect(html).toContain('Overview summary for this activity.');
+    expect(html).toContain('Placeholder for Ministry of Housing.');
+    expect(html).not.toContain('Overview summary for this activity.');
     expect(html).not.toContain('Investment of $500M');
   });
 
-  it('renders the title and overview summary when executive summary is an empty rich-text document', () => {
+  it('renders lead org placeholder when executive summary is an empty rich-text document', () => {
     const activityWithoutExecutiveSummary = {
       ...BASE_ACTIVITY,
       executiveSummary: EMPTY_RICH_TEXT_DOC,
@@ -219,10 +217,8 @@ describe('renderPrintReportFragmentHtml', () => {
       activityBaseUrl: 'https://corpcal.example.gov.bc.ca',
     });
 
-    expect(html).toContain(
-      '<strong>Minister announces housing investment</strong>'
-    );
-    expect(html).toContain('Overview summary for this activity.');
+    expect(html).toContain('Placeholder for Ministry of Housing.');
+    expect(html).not.toContain('Overview summary for this activity.');
   });
 
   it('renders event lead below executive summary when an event planner lead exists', () => {
@@ -296,7 +292,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain('data-report-template="EXEC_LOOK_AHEAD"');
-    expect(html).toContain('corpcal-print-pill-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).toContain(
       '<strong>Minister announces housing investment</strong>'
@@ -349,7 +345,7 @@ describe('renderPrintReportFragmentHtml', () => {
     );
 
     expect(html).toContain('data-report-template="THIRTY_SIXTY_NINETY"');
-    expect(html).toContain('corpcal-print-pill-issue">Issue</span>');
+    expect(html).toContain('corpcal-activity-flag-chip-issue">Issue</span>');
     expect(html).not.toContain('corpcal-print-flag-narrative-inline');
     expect(html).not.toContain('>ISSUE</span>');
     expect(html).not.toContain('>CONFIDENTIAL</span>');
@@ -931,7 +927,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain(
-      'corpcal-print-pill-confidential">Confidential</span>'
+      'corpcal-activity-flag-chip-confidential">Confidential</span>'
     );
     expect(html).toContain('Hold for GCPE.');
     expect(html).not.toContain('Sensitive cabinet briefing details.');
@@ -961,7 +957,7 @@ describe('renderPrintReportFragmentHtml', () => {
     });
 
     expect(html).toContain(
-      'corpcal-print-pill-confidential">Confidential</span>'
+      'corpcal-activity-flag-chip-confidential">Confidential</span>'
     );
     expect(html).toContain('Full summary text for executive readers.');
     expect(html).not.toContain('Hold for GCPE.');
