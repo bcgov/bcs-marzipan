@@ -36,6 +36,7 @@ export class LegacyActivitiesController {
       endDate: query.endDate,
       limit: query.limit ?? 25,
       offset: query.offset ?? 0,
+      beforeId: query.beforeId,
     });
   }
 
