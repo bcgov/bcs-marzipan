@@ -19,7 +19,10 @@ import {
 } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useActivityListReportDialog } from '@/hooks/useActivityListReportDialog';
-import { useActivityTablePreferences } from '@/hooks/useActivityTablePreferences';
+import {
+  ActivityTablePreferencesProvider,
+  useActivityTablePreferences,
+} from '@/hooks/useActivityTablePreferences';
 import { useAuth } from '@/hooks/useAuth';
 import { useFavourites } from '@/hooks/useFavourites';
 import { useLeadTeamOptions } from '@/hooks/useLeadTeamOptions';
@@ -48,7 +51,13 @@ const ACTIVITY_LIST_REPORT_NAME_SET = new Set<string>(
  * the shared PageContainer (max-width, padding) so this page fits viewport width.
  * Tabs filter the list: All, ministry lead team, My activities, Shared with us, and scoped views.
  */
-export const ActivityListPage = () => {
+export const ActivityListPage = () => (
+  <ActivityTablePreferencesProvider>
+    <ActivityListPageContent />
+  </ActivityTablePreferencesProvider>
+);
+
+const ActivityListPageContent = () => {
   const location = useLocation();
   const { user, hasPermission } = useAuth();
   const canCreateActivity = hasPermission(PERMISSIONS.ACTIVITIES.CREATE);

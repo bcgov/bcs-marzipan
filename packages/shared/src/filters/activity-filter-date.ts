@@ -48,6 +48,42 @@ export function isDateRangeActive(range: DateRangeValue): boolean {
 }
 
 /**
+ * True when the activity list may apply a committed scheduled date range.
+ * Partial states (e.g. end only without `noStartDate`) are inactive.
+ */
+export function isCommitableActivityListDateRange(
+  range: DateRangeValue
+): boolean {
+  if (
+    range.startDate === '' &&
+    range.endDate === '' &&
+    !range.noStartDate &&
+    !range.noEndDate
+  ) {
+    return false;
+  }
+
+  if (
+    range.noStartDate === true &&
+    range.startDate === '' &&
+    range.endDate !== '' &&
+    !range.noEndDate
+  ) {
+    return true;
+  }
+
+  if (
+    range.noStartDate === false &&
+    range.startDate !== '' &&
+    (range.endDate !== '' || range.noEndDate === true)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * True when the activity scheduled span overlaps `range`.
  * Requires a non-empty activity start; treats a missing end as single-day.
  * Open filter bounds (`noStartDate` / `noEndDate`) omit that side of the window.

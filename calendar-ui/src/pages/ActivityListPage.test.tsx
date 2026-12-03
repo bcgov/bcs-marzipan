@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 
 import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 
@@ -35,18 +36,27 @@ vi.mock('@/hooks/useLookups', () => ({
   }),
 }));
 
-vi.mock('@/hooks/useActivityTablePreferences', () => ({
-  useActivityTablePreferences: () => ({
-    preferences: {
-      sortKey: 'startDate',
-      sortDirection: 'desc',
-      pageSize: 10,
-      searchKeyword: '',
-      filterState: DEFAULT_ACTIVITY_FILTER_STATE,
-    },
-    setPreferences: vi.fn(),
-  }),
-}));
+vi.mock('@/hooks/useActivityTablePreferences', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@/hooks/useActivityTablePreferences')
+    >();
+  return {
+    ...actual,
+    ActivityTablePreferencesProvider: ({ children }: { children: ReactNode }) =>
+      children,
+    useActivityTablePreferences: () => ({
+      preferences: {
+        sortKey: 'startDate',
+        sortDirection: 'desc',
+        pageSize: 10,
+        searchKeyword: '',
+        filterState: DEFAULT_ACTIVITY_FILTER_STATE,
+      },
+      setPreferences: vi.fn(),
+    }),
+  };
+});
 
 vi.mock('@/components/activity/ActivityTable', () => ({
   ActivityTable: () => <div data-testid="activity-table" />,
