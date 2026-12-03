@@ -54,13 +54,38 @@ function bounded(
 function calendarDate(value: string | undefined, field: string): string | null {
   const text = optional(value);
   if (!text) return null;
-  const match =
+  const isoMatch =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?)?$/.exec(
+      text
+    );
+  const slashMatch =
     /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AP]M))?)?$/i.exec(
       text
     );
-  if (!match) throw new Error(`${field} is not a valid month/day/year date`);
-  const [, monthText, dayText, yearText, hour, minute, second, meridiem] =
-    match;
+  const parts = isoMatch
+    ? {
+        yearText: isoMatch[1],
+        monthText: isoMatch[2],
+        dayText: isoMatch[3],
+        hour: isoMatch[4],
+        minute: isoMatch[5],
+        second: isoMatch[6],
+        meridiem: undefined,
+      }
+    : slashMatch
+      ? {
+          yearText: slashMatch[3],
+          monthText: slashMatch[1],
+          dayText: slashMatch[2],
+          hour: slashMatch[4],
+          minute: slashMatch[5],
+          second: slashMatch[6],
+          meridiem: slashMatch[7],
+        }
+      : null;
+  if (!parts) throw new Error(`${field} is not a valid supported date`);
+  const { yearText, monthText, dayText, hour, minute, second, meridiem } =
+    parts;
   const month = Number(monthText);
   const day = Number(dayText);
   const year = Number(yearText);
@@ -76,7 +101,7 @@ function calendarDate(value: string | undefined, field: string): string | null {
         Number(minute) > 59 ||
         (second !== undefined && Number(second) > 59)))
   ) {
-    throw new Error(`${field} is not a valid month/day/year date`);
+    throw new Error(`${field} is not a valid supported date`);
   }
   return `${yearText}-${monthText.padStart(2, '0')}-${dayText.padStart(2, '0')}`;
 }

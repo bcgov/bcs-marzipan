@@ -74,6 +74,30 @@ describe('legacy CSV import', () => {
     );
   });
 
+  it('imports ISO calendar dates and timestamps without timezone conversion', async () => {
+    const iso = first
+      .replace('2/29/2024 9:05 AM', '2024-02-29 23:59:59.123')
+      .replace('3/1/2024 10:00 AM', '2024-03-01T00:00:00.000');
+    const [row] = await load(`${headers}\n${iso}`);
+    expect(row.startDate).toBe('2024-02-29');
+    expect(row.endDate).toBe('2024-03-01');
+    expect(row.rawRecord).toHaveProperty(
+      'sourceColumns',
+      expect.arrayContaining([
+        { header: 'StartDateTime', value: '2024-02-29 23:59:59.123' },
+      ])
+    );
+    for (const invalid of [
+      '2025-02-29 12:00:00.000',
+      '2024-02-29 24:00:00.000',
+      '2024-02-29T12:00:00Z',
+    ]) {
+      await expect(
+        load(`${headers}\n${iso.replace('2024-02-29 23:59:59.123', invalid)}`)
+      ).rejects.toThrow('StartDateTime');
+    }
+  });
+
   it('escapes SQL values and guards atomic updates against collisions', async () => {
     const rows = await load(`${headers}\n${first}`);
     const sql = generateLegacySql(rows);

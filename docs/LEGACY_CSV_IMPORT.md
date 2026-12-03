@@ -27,12 +27,16 @@ running imports against shared environments.
 - `Id` becomes `LEGACY-<Id>` and the original ID is the external reference.
 - All rows, including `IsActive = 0`, receive the **Archived** status. Original
   status and activity flags are retained in the source payload.
-- Dates are interpreted as month/day/year calendar dates; time portions remain
-  in the source payload. No timezone conversion is performed.
+- Dates may be month/day/year or ISO-style `YYYY-MM-DD` dates with optional
+  timezone-free times; time portions remain in the source payload. No timezone
+  conversion is performed. Timestamps with an explicit timezone are rejected.
 - Title, details, ministry, lead organization and city populate the legacy list.
   Categories, confidentiality, issue, notes, executive summary, communications
   and event fields populate the existing legacy details. Multi-value CSV cells
   are displayed as a single string; they are not split on commas.
+- If an export includes `ContactMinistryId` but not `LeadMinistry`, the ministry
+  ID is preserved in the source payload; the ministry name remains blank because
+  the ID cannot be resolved from the export alone.
 - Every source cell, including unnamed columns and empty values, is stored in
   order in `raw_record.sourceColumns`. The separate canonical fields in that
   JSON support the existing legacy display.
