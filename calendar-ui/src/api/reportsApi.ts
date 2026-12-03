@@ -1,4 +1,5 @@
 import type {
+  LookAheadBundleReportDataResponse,
   ReportDataMeta,
   ReportDataResponse,
   ReportSectionData,
@@ -10,7 +11,12 @@ import {
 
 import api from './axios';
 
-export type { ReportDataMeta, ReportDataResponse, ReportSectionData };
+export type {
+  LookAheadBundleReportDataResponse,
+  ReportDataMeta,
+  ReportDataResponse,
+  ReportSectionData,
+};
 
 /** Query params for `/reports/data/:type` and CSV/XLSX/PDF export (strings as sent in the URL). */
 export type ReportDataRequestParams = Partial<ReportDataQueryParams>;
@@ -38,6 +44,18 @@ export async function fetchReportData(
       params: serializeReportDataQueryParams(params),
     }
   );
+  return response.data.data;
+}
+
+export async function fetchLookAheadBundleReportData(
+  params?: ReportDataRequestParams
+): Promise<LookAheadBundleReportDataResponse> {
+  const response = await api.get<{
+    success: true;
+    data: LookAheadBundleReportDataResponse;
+  }>(`/reports/data/look-ahead-bundle`, {
+    params: serializeReportDataQueryParams(params),
+  });
   return response.data.data;
 }
 

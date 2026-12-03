@@ -59,7 +59,8 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   --print-status-changed: var(--status-yellow);
 
   /* Body size for the whole subtree; descendant font sizes use em so they scale with this root (browser zoom still applies to the page). */
-  --print-body-font-size: 16px;
+  --print-body-font-size: 14px;
+  --print-heading-font-size: 16px;
   font-family: 'BCSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: var(--print-body-font-size);
   line-height: 1.4;
@@ -101,7 +102,7 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
 .corpcal-print-day-heading {
   margin: 0 0 4px;
   padding: 6px 0;
-  font-size: 1em;
+  font-size: var(--print-heading-font-size);
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--print-section-fg);
@@ -112,7 +113,7 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   align-items: center;
   gap: 8px;
   margin: 12px 0 4px;
-  font-size: 1.35em;
+  font-size: var(--print-heading-font-size);
   font-weight: 700;
   color: var(--print-section-fg);
 }
@@ -400,11 +401,11 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
 }
 
 .corpcal-print-flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: block;
   margin-bottom: 2px;
+  line-height: 1.35;
 }
+/* Flag chip visuals: corpcal-activity-flag-chip in corpcal-tokens.css (embedded above). */
 /* Shad-style badge: rounded-full, body em, font-semibold, border/padding */
 .corpcal-print-pill {
   display: inline-flex;
@@ -417,21 +418,6 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   border: 1px solid var(--print-border);
   background: var(--corpcal-surface);
   color: var(--print-ink-muted);
-}
-.corpcal-print-pill-confidential {
-  border: 1px solid transparent;
-  background: var(--corpcal-print-badge-confidential);
-  color: #0f172a;
-}
-.corpcal-print-pill-issue {
-  border: 1px solid transparent;
-  background: var(--corpcal-print-badge-issue);
-  color: #0f172a;
-}
-.corpcal-print-pill-fyi {
-  border: 1px solid transparent;
-  background: var(--corpcal-print-badge-fyi);
-  color: #0f172a;
 }
 .corpcal-print-pill-la-new {
   border: 1px solid transparent;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { ActivityFlagChips } from '@corpcal/shared';
 import { ActivityRichTextContent } from '@/components/ui/activity-rich-text-content';
 import { cn } from '@/lib/utils';
 
@@ -76,9 +77,6 @@ export function TitleSummaryCell({
     </button>
   );
 
-  const showConfidential = row.isConfidential;
-  const showIssue = row.isIssue;
-
   return (
     <div className="flex flex-col gap-1">
       <div
@@ -89,14 +87,10 @@ export function TitleSummaryCell({
         )}
         title={row.title}
       >
-        {showConfidential && (
-          <span className="text-corpcal-text-alert uppercase">
-            CONFIDENTIAL{' '}
-          </span>
-        )}
-        {showIssue && (
-          <span className="text-corpcal-text-alert uppercase">ISSUE </span>
-        )}
+        <ActivityFlagChips
+          isConfidential={row.isConfidential}
+          isIssue={row.isIssue}
+        />
         {row.title}
       </div>
 

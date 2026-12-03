@@ -8,13 +8,16 @@ import {
   type Visibility,
 } from '@corpcal/shared';
 import type {
-  ReportDataMeta,
+  LookAheadBundleReportDataResponse,
   ReportDataResponse,
   ReportResponse,
   ReportSectionData,
 } from '@corpcal/shared/api/types';
 import { DEFAULT_CUSTOM_REPORT_FIELD_CONFIG } from '@corpcal/shared/reports/customReportFieldConfig';
 import {
+  allowedLookAheadSectionKeysFromReports,
+  EXEC_LOOK_AHEAD_REPORT_NAME,
+  LOOK_AHEAD_REPORT_NAME,
   LOOK_AHEAD_SOURCE_REPORT_NAMES,
   resolveLookAheadSectionRows,
 } from '@corpcal/shared/reports/look-ahead';
@@ -24,11 +27,7 @@ import {
   renderLookAheadCoverOverlayHtml,
   type LookAheadCoverOverlayRow,
 } from '@corpcal/shared/reports/print/react';
-import {
-  resolveReportActivityDateWindow,
-  shouldWarnLargeReportRange,
-  type NormalizedReportDateRange,
-} from '@corpcal/shared/reports/reportDateRange';
+import { resolveReportActivityDateWindow } from '@corpcal/shared/reports/reportDateRange';
 import {
   buildReportExportTable,
   serializeReportTableToCsv,
@@ -42,7 +41,6 @@ import {
   REPORT_PRINT_LANDSCAPE_PDF_LAYOUT_TO_LETTER_SCALE,
   wrapReportHtmlDocument,
 } from '@corpcal/shared/reports/reportPrintHtml';
-import { getEffectiveReportFields } from '@corpcal/shared/reports/reportTypeConfig';
 import {
   buildCalendarMonthSections,
   groupActivitiesByMonthSection,
@@ -63,7 +61,18 @@ import { ApplicationSettingsService } from '../locks/application-settings.servic
 import { LookupsService } from '../lookups/lookups.service';
 import type { RequestContext as RequestContextType } from '../policy/dto/user-context.dto';
 import { assertReportTypeAccess } from './assert-report-type-access';
+import { finalizeLookAheadFamilyReportData } from './finalize-look-ahead-report-data';
 import { renderReportTableToExcelBuffer } from './formatters/report-excel.formatter';
+import {
+  buildLookAheadFamilyReportData,
+  canIncludeExecLookAheadSlice,
+  isLookAheadFamilyReportNameForDelegate,
+} from './look-ahead-family-report-data';
+import {
+  applyLookAheadReportInclusionFilters,
+  applyScheduledDateWindowToFilters,
+  hydrationFieldsForLookAheadFamilyReport,
+} from './look-ahead-report-query-filters';
 import { mergePinnedLookAheadSection } from './merge-pinned-look-ahead-section';
 import { mergePdfBuffersInOrder } from './merge-report-pdfs';
 import { PdfGeneratorService } from './pdf-generator.service';
@@ -72,6 +81,7 @@ import {
   buildPrintFontFaceCss,
 } from './print-assets';
 import { filterActivityResponsesBySearchKeyword } from './report-activity-search';
+import { withReportMeta } from './report-data-meta';
 
 /** Look Ahead family reports that use the shared letter-size cover in PDF export only. */
 const REPORT_TYPES_WITH_LOOK_AHEAD_COVER = new Set(['look-ahead', 'exec']);
@@ -106,34 +116,6 @@ function withoutActivityStartDateWindow(
   return rest;
 }
 
-function applyScheduledDateWindowToFilters(
-  filters: FilterActivitiesQueryParams,
-  start: string | undefined,
-  end: string | undefined
-): void {
-  if (start) {
-    filters.startDateFrom = start;
-  }
-  if (end) {
-    filters.startDateTo = end;
-  }
-  if (start ?? end) {
-    filters.scheduledDateRangeOverlaps = true;
-  }
-}
-
-/** User query filters ready to merge onto section-scoped activity queries. */
-function applyLookAheadReportInclusionFilters(
-  reportName: string,
-  filters: FilterActivitiesQueryParams
-): void {
-  if (
-    (LOOK_AHEAD_SOURCE_REPORT_NAMES as readonly string[]).includes(reportName)
-  ) {
-    filters.requireAssignedLookAheadSection = true;
-  }
-}
-
 function buildUserActivityFilterOverlay(
   filters: FilterActivitiesQueryParams,
   sectionPinsStartDateWindow: boolean
@@ -144,38 +126,6 @@ function buildUserActivityFilterOverlay(
     : picked;
   const { startDateFrom: _f, startDateTo: _t, ...withoutDates } = overlay;
   return withoutDates;
-}
-
-function buildReportDataMeta(
-  dateWindow: NormalizedReportDateRange,
-  sections: ReportSectionData[]
-): ReportDataMeta {
-  const activityCount = sections.reduce(
-    (total, section) => total + section.activities.length,
-    0
-  );
-  return {
-    resolvedDateRange: {
-      start: dateWindow.start,
-      end: dateWindow.end,
-    },
-    wasClamped: dateWindow.wasClamped,
-    inferredBound: dateWindow.inferredBound,
-    activityCount,
-    largeResultWarning: shouldWarnLargeReportRange({
-      spanDays: dateWindow.spanDays,
-    }),
-  };
-}
-
-function withReportMeta(
-  response: Omit<ReportDataResponse, 'meta'>,
-  dateWindow: NormalizedReportDateRange
-): ReportDataResponse {
-  return {
-    ...response,
-    meta: buildReportDataMeta(dateWindow, response.sections),
-  };
 }
 
 @Injectable()
@@ -303,7 +253,33 @@ export class ReportsService {
     );
   }
 
+  private async resolveAllowedLookAheadSectionKeysForFamily(
+    loadedReport: ReportResponse
+  ): Promise<string[]> {
+    const configsByName = new Map<string, ReportResponse>([
+      [loadedReport.name, loadedReport],
+    ]);
+    const missingNames = LOOK_AHEAD_SOURCE_REPORT_NAMES.filter(
+      (name) => !configsByName.has(name)
+    );
+    if (missingNames.length > 0) {
+      const extra = await Promise.all(
+        missingNames.map((name) => this.findReportByName(name))
+      );
+      for (const report of extra) {
+        if (report) {
+          configsByName.set(report.name, report);
+        }
+      }
+    }
+    const configs = LOOK_AHEAD_SOURCE_REPORT_NAMES.map((name) =>
+      configsByName.get(name)
+    ).filter((r): r is ReportResponse => r != null);
+    return allowedLookAheadSectionKeysFromReports(configs);
+  }
+
   private async findActivitiesForReport(
+    reportName: string,
     filters: FilterActivitiesQueryParams,
     ctx: RequestContextType,
     effectiveFields: readonly string[],
@@ -313,10 +289,80 @@ export class ReportsService {
       effectiveFields,
       query,
     });
+    const publicationScope = (
+      LOOK_AHEAD_SOURCE_REPORT_NAMES as readonly string[]
+    ).includes(reportName);
     return this.activitiesService.findAll(filters, ctx, {
       profile,
       outputShape: 'list',
+      publicationScope,
     });
+  }
+
+  private async withLookAheadFinalization(
+    reportName: string,
+    data: ReportDataResponse,
+    ctx: RequestContextType
+  ): Promise<ReportDataResponse> {
+    return finalizeLookAheadFamilyReportData(
+      this.activitiesService,
+      reportName,
+      data,
+      ctx
+    );
+  }
+
+  /**
+   * Curated Look Ahead page: one activity load, corporate + optional exec payloads.
+   */
+  async getLookAheadBundleReportData(
+    query: ReportDataQueryParams,
+    ctx: RequestContextType
+  ): Promise<LookAheadBundleReportDataResponse> {
+    assertReportTypeAccess(LOOK_AHEAD_REPORT_NAME, ctx.user?.permissions);
+    const includeExec = canIncludeExecLookAheadSlice(ctx.user?.permissions);
+    if (includeExec) {
+      assertReportTypeAccess(
+        EXEC_LOOK_AHEAD_REPORT_NAME,
+        ctx.user?.permissions
+      );
+    }
+    return buildLookAheadFamilyReportData(
+      {
+        findReportByName: (name) => this.findReportByName(name),
+        activitiesService: this.activitiesService,
+      },
+      query,
+      ctx,
+      { includeExec }
+    );
+  }
+
+  private async getLookAheadFamilySlice(
+    reportName: string,
+    query: ReportDataQueryParams,
+    ctx: RequestContextType
+  ): Promise<ReportDataResponse> {
+    const normalized = reportName.trim().toLowerCase();
+    const includeExec = normalized === EXEC_LOOK_AHEAD_REPORT_NAME;
+    const family = await buildLookAheadFamilyReportData(
+      {
+        findReportByName: (name) => this.findReportByName(name),
+        activitiesService: this.activitiesService,
+      },
+      query,
+      ctx,
+      { includeExec }
+    );
+    if (normalized === EXEC_LOOK_AHEAD_REPORT_NAME) {
+      if (!family.exec) {
+        throw new NotFoundException(
+          'Exec Look Ahead report data not available'
+        );
+      }
+      return family.exec;
+    }
+    return family.lookAhead;
   }
 
   /**
@@ -334,6 +380,10 @@ export class ReportsService {
     const { search } = query;
     const normalized = reportName.trim().toLowerCase();
 
+    if (isLookAheadFamilyReportNameForDelegate(normalized)) {
+      return this.getLookAheadFamilySlice(normalized, query, ctx);
+    }
+
     if (normalized === 'custom') {
       const dateWindow = resolveReportActivityDateWindow({
         reportName: 'custom',
@@ -347,6 +397,7 @@ export class ReportsService {
         dateWindow.end
       );
       let activities = await this.findActivitiesForReport(
+        normalized,
         filters,
         ctx,
         this.customReportEffectiveFieldKeys(),
@@ -364,6 +415,7 @@ export class ReportsService {
         description: null,
       };
       return withReportMeta(
+        report.name,
         {
           report,
           sections: [
@@ -390,6 +442,12 @@ export class ReportsService {
       );
     }
 
+    const lookAheadAllowedSectionKeys = (
+      LOOK_AHEAD_SOURCE_REPORT_NAMES as readonly string[]
+    ).includes(report.name)
+      ? await this.resolveAllowedLookAheadSectionKeysForFamily(report)
+      : undefined;
+
     const sections: ReportSectionData[] = [];
     const queryActivityFilters = reportDataQueryToActivityFindAllFilters(query);
     const reportLevelDateWindow = resolveReportActivityDateWindow({
@@ -408,10 +466,7 @@ export class ReportsService {
         endDate: queryWindow.sectionRange.end,
       });
 
-      const filters: FilterActivitiesQueryParams = {
-        page: 1,
-        limit: 100,
-      };
+      const filters = {} as FilterActivitiesQueryParams;
 
       applyScheduledDateWindowToFilters(
         filters,
@@ -423,7 +478,11 @@ export class ReportsService {
         filters,
         buildUserActivityFilterOverlay(queryActivityFilters, true)
       );
-      applyLookAheadReportInclusionFilters(report.name, filters);
+      applyLookAheadReportInclusionFilters(
+        filters,
+        lookAheadAllowedSectionKeys,
+        { reportName: report.name }
+      );
 
       if (report.config.globalFilter?.lookAheadSection) {
         mergePinnedLookAheadSection(
@@ -433,9 +492,10 @@ export class ReportsService {
       }
 
       let activities = await this.findActivitiesForReport(
+        report.name,
         filters,
         ctx,
-        getEffectiveReportFields(report),
+        hydrationFieldsForLookAheadFamilyReport(report),
         query
       );
       activities = filterActivityResponsesBySearchKeyword(activities, search);
@@ -453,7 +513,15 @@ export class ReportsService {
         });
       }
 
-      return withReportMeta({ report, sections }, reportLevelDateWindow);
+      return this.withLookAheadFinalization(
+        report.name,
+        withReportMeta(
+          report.name,
+          { report, sections },
+          reportLevelDateWindow
+        ),
+        ctx
+      );
     }
 
     const sectionResults = await Promise.all(
@@ -471,10 +539,7 @@ export class ReportsService {
           pinnedDateRange: sectionPinsDates ? pinnedDateRange : null,
         });
 
-        const filters: FilterActivitiesQueryParams = {
-          page: 1,
-          limit: 100,
-        };
+        const filters = {} as FilterActivitiesQueryParams;
 
         applyScheduledDateWindowToFilters(
           filters,
@@ -486,16 +551,21 @@ export class ReportsService {
           filters,
           buildUserActivityFilterOverlay(queryActivityFilters, sectionPinsDates)
         );
-        applyLookAheadReportInclusionFilters(report.name, filters);
+        applyLookAheadReportInclusionFilters(
+          filters,
+          lookAheadAllowedSectionKeys,
+          { reportName: report.name }
+        );
 
         if (mergedFilter?.lookAheadSection) {
           mergePinnedLookAheadSection(filters, mergedFilter.lookAheadSection);
         }
 
         let activities = await this.findActivitiesForReport(
+          report.name,
           filters,
           ctx,
-          getEffectiveReportFields(report),
+          hydrationFieldsForLookAheadFamilyReport(report),
           query
         );
         activities = filterActivityResponsesBySearchKeyword(activities, search);
@@ -515,7 +585,11 @@ export class ReportsService {
       });
     }
 
-    return withReportMeta({ report, sections }, reportLevelDateWindow);
+    return this.withLookAheadFinalization(
+      report.name,
+      withReportMeta(report.name, { report, sections }, reportLevelDateWindow),
+      ctx
+    );
   }
 
   /**

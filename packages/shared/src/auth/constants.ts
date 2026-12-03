@@ -144,6 +144,8 @@ export const PERMISSIONS = {
     CREATE_CUSTOM: 'reports.create_custom',
     /** Use the Look Ahead publisher date preset (e.g. Next 7 days starting tomorrow). */
     PUBLISHED_LOOK_AHEAD_RANGE: 'reports.published_look_ahead_range',
+    /** Export Look Ahead / Exec PDF from the curated Look Ahead page. */
+    LOOK_AHEAD_EXPORT: 'reports.look_ahead.export',
   },
   LOOK_AHEAD: {
     /** Curated Look Ahead page and look-ahead report data. */

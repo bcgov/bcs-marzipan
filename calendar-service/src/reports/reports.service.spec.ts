@@ -242,7 +242,10 @@ describe('ReportsService.getReportData (thirty-sixty-ninety)', () => {
 });
 
 describe('ReportsService.getReportData (look-ahead)', () => {
-  const activitiesService = { findAll: vi.fn() };
+  const activitiesService = {
+    findAll: vi.fn(),
+    resolveOpenableActivityIdsAmong: vi.fn().mockResolvedValue(null),
+  };
   const ctx: RequestContext = {
     dataScope: { bypass: true, teamIds: [] },
     user: {
@@ -260,6 +263,8 @@ describe('ReportsService.getReportData (look-ahead)', () => {
 
   beforeEach(() => {
     activitiesService.findAll.mockReset();
+    activitiesService.resolveOpenableActivityIdsAmong.mockReset();
+    activitiesService.resolveOpenableActivityIdsAmong.mockResolvedValue(null);
     service = new ReportsService(
       { db: {} } as never,
       activitiesService as never,

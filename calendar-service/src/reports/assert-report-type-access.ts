@@ -44,3 +44,21 @@ export function assertReportTypeAccess(
     });
   }
 }
+
+/** PDF export from the curated Look Ahead family requires `reports.look_ahead.export`. */
+export function assertLookAheadPdfExportAccess(
+  reportName: string,
+  permissions: string[] | undefined
+): void {
+  const normalized = reportName.trim().toLowerCase();
+  if (normalized !== 'look-ahead' && normalized !== 'exec') {
+    return;
+  }
+  const perms = permissions ?? [];
+  if (!perms.includes(PERMISSIONS.REPORTS.LOOK_AHEAD_EXPORT)) {
+    throw new ForbiddenException({
+      message: 'Permission denied',
+      required: [PERMISSIONS.REPORTS.LOOK_AHEAD_EXPORT],
+    });
+  }
+}

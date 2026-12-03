@@ -67,8 +67,19 @@ export interface DateTimeBlock {
 export interface ActivityIdBlock {
   /** User-facing id (e.g. `ECC-000123`) or internal numeric id fallback. */
   label: string;
-  /** Absolute URL to the activity page for the current environment. */
-  href: string;
+  /** Absolute URL to the activity page; omitted when not linkable in-app. */
+  href?: string;
+}
+
+export type PrintActivityLinkMode = 'permissionAware' | 'alwaysLinked';
+
+/** Plain-text executive summary placeholder when corporate LA copy is empty. */
+export function lookAheadExecutiveSummaryPlaceholder(
+  leadOrg: string | null,
+  ministryOrTeam: string | null
+): string {
+  const label = leadOrg?.trim() || ministryOrTeam?.trim() || '';
+  return label ? `Placeholder for ${label}.` : 'Placeholder only.';
 }
 
 /**
@@ -354,6 +365,23 @@ function shouldUseLookAheadDateTimeStatusRules(
   );
 }
 
+function buildActivityIdBlock(
+  activity: ActivityListItem,
+  options: {
+    activityBaseUrl: string;
+    linkMode?: PrintActivityLinkMode;
+  }
+): ActivityIdBlock {
+  const label = activity.displayId?.trim() || `ACT-${activity.id}`;
+  const permissionAware = options.linkMode === 'permissionAware';
+  const linkable = !permissionAware || activity.canOpenActivity !== false;
+  const block: ActivityIdBlock = { label };
+  if (linkable) {
+    block.href = joinActivityUrl(options.activityBaseUrl, activity.id);
+  }
+  return block;
+}
+
 /**
  * Shape an `ActivityListItem` into the pure row view-model consumed by the
  * print React row. All data massaging (date formatting, url assembly,
@@ -378,6 +406,8 @@ export function toPrintRowViewModel(
     variant?: PrintReportVariant;
     /** Maps `translationsRequired` shortcodes to lookup display names for Look Ahead print. */
     resolveTranslationLanguageLabel?: TranslationLanguageLabelResolver;
+    /** In-app preview may omit links when activity is not openable. */
+    linkMode?: PrintActivityLinkMode;
   }
 ): PrintRowViewModel {
   const useLookAheadDateFormat = options.dateCellStyle === 'shortNoYear';
@@ -421,10 +451,7 @@ export function toPrintRowViewModel(
       ministryOrTeam: pickLeadMinistryOrTeam(activity),
       org: resolveLeadOrgForPrint(activity),
     },
-    activityLink: {
-      label: activity.displayId?.trim() || `ACT-${activity.id}`,
-      href: joinActivityUrl(options.activityBaseUrl, activity.id),
-    },
+    activityLink: buildActivityIdBlock(activity, options),
     lastUpdated: formatLastUpdated(activity.publicLastUpdatedDateTime),
     flags: {
       isIssue: activity.isIssue === true,

@@ -16,7 +16,7 @@ import {
 } from '../preview/printPreviewVariantMeta';
 import { PrintGroupedSectionTable } from './PrintSectionTable';
 import { CORPCAL_PRINT_ROOT_CLASS } from './printStyles';
-import type { PrintReportVariant } from './rowViewModel';
+import type { PrintActivityLinkMode, PrintReportVariant } from './rowViewModel';
 import type { TranslationLanguageLabelResolver } from './translationLanguageDisplayLabels';
 
 /**
@@ -31,6 +31,7 @@ export function PrintReportDocument({
   highlightActivityIds,
   resolveTranslationLanguageLabel,
   sectionAnchorIds = false,
+  linkMode = 'alwaysLinked',
 }: {
   data: ReportDataResponse;
   variant: PrintReportVariant;
@@ -40,6 +41,7 @@ export function PrintReportDocument({
   resolveTranslationLanguageLabel?: TranslationLanguageLabelResolver;
   /** When true, each section block gets a stable `id` for in-app anchor navigation. */
   sectionAnchorIds?: boolean;
+  linkMode?: PrintActivityLinkMode;
 }) {
   const sections = collectPrintReportSections(data);
   const hasSections = sections.length > 0;
@@ -75,6 +77,7 @@ export function PrintReportDocument({
               resolvedDateRange={data.meta?.resolvedDateRange}
               resolveTranslationLanguageLabel={resolveTranslationLanguageLabel}
               sectionAnchorIds={sectionAnchorIds}
+              linkMode={linkMode}
             />
           ))
         )}
@@ -100,6 +103,7 @@ function SectionGroup({
   resolvedDateRange,
   resolveTranslationLanguageLabel,
   sectionAnchorIds,
+  linkMode,
 }: {
   section: PrintReportSortedSection;
   variant: PrintReportVariant;
@@ -109,6 +113,7 @@ function SectionGroup({
   resolvedDateRange?: ReportDateRange;
   resolveTranslationLanguageLabel?: TranslationLanguageLabelResolver;
   sectionAnchorIds?: boolean;
+  linkMode?: PrintActivityLinkMode;
 }) {
   const dayBlocks = buildPrintGroupedDayBlocks({
     activitiesByKey: section.activitiesByKey,
@@ -117,6 +122,7 @@ function SectionGroup({
     variant,
     activityBaseUrl,
     resolveTranslationLanguageLabel,
+    linkMode,
   });
 
   return (

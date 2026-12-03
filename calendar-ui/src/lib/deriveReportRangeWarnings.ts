@@ -14,17 +14,28 @@ export function deriveReportRangeWarnings(options: {
   resolvedReportDateRange: NormalizedReportDateRange | null;
   dataMeta: ReportDataMeta | undefined;
   isPlaceholderData: boolean;
+  /** e.g. {@link LOOK_AHEAD_LARGE_RANGE_WARNING_DAYS} for curated Look Ahead. */
+  largeRangeWarningDays?: number;
 }): ReportRangeWarnings {
-  const { resolvedReportDateRange, dataMeta, isPlaceholderData } = options;
+  const {
+    resolvedReportDateRange,
+    dataMeta,
+    isPlaceholderData,
+    largeRangeWarningDays,
+  } = options;
+  const warnInput = (spanDays: number) => ({
+    spanDays,
+    warningDays: largeRangeWarningDays,
+  });
   if (!resolvedReportDateRange) {
     return { showLargeRangeWarning: false, wasDateRangeClamped: false };
   }
 
   if (isPlaceholderData) {
     return {
-      showLargeRangeWarning: shouldWarnLargeReportRange({
-        spanDays: resolvedReportDateRange.spanDays,
-      }),
+      showLargeRangeWarning: shouldWarnLargeReportRange(
+        warnInput(resolvedReportDateRange.spanDays)
+      ),
       wasDateRangeClamped: resolvedReportDateRange.wasClamped ?? false,
     };
   }
@@ -32,9 +43,7 @@ export function deriveReportRangeWarnings(options: {
   return {
     showLargeRangeWarning:
       dataMeta?.largeResultWarning ??
-      shouldWarnLargeReportRange({
-        spanDays: resolvedReportDateRange.spanDays,
-      }),
+      shouldWarnLargeReportRange(warnInput(resolvedReportDateRange.spanDays)),
     wasDateRangeClamped:
       dataMeta?.wasClamped ?? resolvedReportDateRange.wasClamped ?? false,
   };

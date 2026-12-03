@@ -137,6 +137,8 @@ export type FilterActivitiesQueryParams = Pick<
   Partial<Omit<ParsedFilterActivitiesQueryParams, 'page' | 'limit'>> & {
     /** Internal (report generation): exclude activities with no Look Ahead section. */
     requireAssignedLookAheadSection?: boolean;
+    /** Internal: restrict to configured LA section bucket keys (policy report configs). */
+    allowedLookAheadSectionKeys?: string[];
   };
 
 /** Int-array query fields serialized as comma-separated strings in HTTP. */

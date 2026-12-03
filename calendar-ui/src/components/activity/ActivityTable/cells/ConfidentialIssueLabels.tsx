@@ -1,3 +1,4 @@
+import { ActivityFlagChips } from '@corpcal/shared';
 import { cn } from '@/lib/utils';
 
 export interface ConfidentialIssueLabelsProps {
@@ -9,8 +10,7 @@ export interface ConfidentialIssueLabelsProps {
 }
 
 /**
- * CONFIDENTIAL / ISSUE markers. Each label is rendered only when the flag is
- * set, so rows stay short for the majority of activities.
+ * Confidential / Issue pill chips (shared styles with Look Ahead report).
  */
 export function ConfidentialIssueLabels({
   isConfidential,
@@ -23,15 +23,14 @@ export function ConfidentialIssueLabels({
   return (
     <div
       className={cn(
-        'text-corpcal-text-alert flex text-xs font-bold uppercase',
+        'flex',
         orientation === 'stacked'
-          ? 'flex-col gap-0'
-          : 'flex-wrap items-center gap-x-2 gap-y-0',
+          ? 'flex-col gap-0.5'
+          : 'flex-wrap items-center gap-x-1 gap-y-0.5',
         className
       )}
     >
-      {isConfidential && <span>CONFIDENTIAL</span>}
-      {isIssue && <span>ISSUE</span>}
+      <ActivityFlagChips isConfidential={isConfidential} isIssue={isIssue} />
     </div>
   );
 }

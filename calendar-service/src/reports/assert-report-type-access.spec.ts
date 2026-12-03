@@ -1,11 +1,15 @@
 import { ForbiddenException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 
-import { assertReportTypeAccess } from './assert-report-type-access';
+import {
+  assertLookAheadPdfExportAccess,
+  assertReportTypeAccess,
+} from './assert-report-type-access';
 
 const LOOK_AHEAD_VIEW = 'look_ahead.view';
 const LOOK_AHEAD_EXEC_VIEW = 'look_ahead.exec.view';
 const REPORTS_VIEW = 'reports.view';
+const LOOK_AHEAD_EXPORT = 'reports.look_ahead.export';
 
 describe('assertReportTypeAccess', () => {
   it('allows look-ahead with look_ahead.view', () => {
@@ -51,6 +55,29 @@ describe('assertReportTypeAccess', () => {
   it('allows planning with reports.view', () => {
     expect(() =>
       assertReportTypeAccess('planning', [REPORTS_VIEW])
+    ).not.toThrow();
+  });
+});
+
+describe('assertLookAheadPdfExportAccess', () => {
+  it('requires look ahead export permission for look-ahead PDF', () => {
+    expect(() =>
+      assertLookAheadPdfExportAccess('look-ahead', [LOOK_AHEAD_VIEW])
+    ).toThrow(ForbiddenException);
+    expect(() =>
+      assertLookAheadPdfExportAccess('look-ahead', [LOOK_AHEAD_EXPORT])
+    ).not.toThrow();
+  });
+
+  it('requires look ahead export permission for exec PDF', () => {
+    expect(() =>
+      assertLookAheadPdfExportAccess('exec', [LOOK_AHEAD_EXEC_VIEW])
+    ).toThrow(ForbiddenException);
+  });
+
+  it('does not apply to planning PDF', () => {
+    expect(() =>
+      assertLookAheadPdfExportAccess('planning', [REPORTS_VIEW])
     ).not.toThrow();
   });
 });

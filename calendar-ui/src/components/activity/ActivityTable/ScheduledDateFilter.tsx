@@ -5,6 +5,8 @@ import type { ActivityFilterState } from '@corpcal/shared';
 import { FilterCheckboxItem } from './FilterCheckboxItem';
 import {
   isDateRangeActive,
+  SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS,
+  ScheduledDateRangeClearButton,
   ScheduledDateRangeFields,
   type DateRangeValue,
 } from './ScheduledDateRangeFields';
@@ -19,9 +21,6 @@ const EMPTY_DATE_RANGE: DateRangeValue = {
 };
 
 type ConfirmedFilterValue = ActivityFilterState['dateConfirmedFilter'];
-
-const SECTION_TITLE_CLASS =
-  'text-muted-foreground px-2 py-1.5 text-xs font-normal uppercase';
 
 export interface ScheduledDateFilterPanelProps {
   value: DateRangeValue;
@@ -119,16 +118,15 @@ export function ScheduledDateFilterPanel({
   return (
     <div className="p-3">
       <div className="mb-2 flex w-full items-center justify-between gap-2">
-        <span className={SECTION_TITLE_CLASS}>Date range</span>
+        <span className={SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS}>
+          Date range
+        </span>
         {dateRangeActive ? (
-          <button
-            type="button"
-            onClick={handleClearDatesClick}
-            className="text-primary focus-visible:ring-ring shrink-0 text-xs font-normal hover:underline focus-visible:ring-2 focus-visible:outline-none"
-            aria-label="Clear date range"
-          >
-            Clear dates
-          </button>
+          <ScheduledDateRangeClearButton
+            label="Clear dates"
+            className="text-primary hover:text-primary h-auto px-0 hover:bg-transparent"
+            onClick={(e) => void handleClearDatesClick(e)}
+          />
         ) : null}
       </div>
       <ScheduledDateRangeFields
@@ -138,7 +136,9 @@ export function ScheduledDateFilterPanel({
         onAfterClear={handleClearDates}
       />
       <div className="border-border my-4 border-t" role="separator" />
-      <div className={SECTION_TITLE_CLASS}>Date status</div>
+      <div className={SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS}>
+        Date status
+      </div>
       <FilterCheckboxItem
         checked={dateConfirmedFilter === 'confirmed'}
         onCheckedChange={handleDateConfirmedChange}
@@ -151,7 +151,9 @@ export function ScheduledDateFilterPanel({
       >
         TBD
       </FilterCheckboxItem>
-      <div className={SECTION_TITLE_CLASS}>Time status</div>
+      <div className={SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS}>
+        Time status
+      </div>
       <FilterCheckboxItem
         checked={timeConfirmedFilter === 'confirmed'}
         onCheckedChange={handleTimeConfirmedChange}

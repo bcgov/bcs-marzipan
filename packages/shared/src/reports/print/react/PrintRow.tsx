@@ -1,8 +1,10 @@
 import { ExternalLink, Languages, NotebookText } from 'lucide-react';
 
+import { ActivityFlagChips } from '../../../activities/ActivityFlagChips';
 import { PrintRichText } from './PrintRichText';
 import {
   isExecLikeRollupVariant,
+  lookAheadExecutiveSummaryPlaceholder,
   splitActivityDisplayIdForPrint,
   type ColumnFlags,
   type PrintReportVariant,
@@ -14,42 +16,29 @@ function isLookAheadRollupVariant(variant: PrintReportVariant): boolean {
   return variant === 'lookAhead' || variant === 'execLookAhead';
 }
 
-/** Corporate Look Ahead: executive summary (flags render as badges above). */
+/** Corporate Look Ahead: executive summary (flags inline at narrative start). */
 function narrativeIsExecutiveSummaryInline(
   variant: PrintReportVariant
 ): boolean {
   return variant === 'lookAhead';
 }
 
-/** Exec Look Ahead and 30/60/90: title + inline summary (flags render as badges above). */
+/** Exec Look Ahead and 30/60/90: title + inline summary (flags inline on Look Ahead family). */
 function narrativeIsExecTitleSummaryInline(
   variant: PrintReportVariant
 ): boolean {
   return isExecLikeRollupVariant(variant);
 }
 
-/** Confidential, Issue, and FYI badges on one line at the top of Activity details. */
+/** Non–Look Ahead report variants: flag chips above narrative (same chip styles). */
 function ActivityDetailBadges({ flags }: { flags: ColumnFlags }) {
-  if (!flags.isConfidential && !flags.isIssue && !flags.isFyi) {
-    return null;
-  }
-
   return (
-    <div className="corpcal-print-flags">
-      {flags.isConfidential ? (
-        <span className="corpcal-print-pill corpcal-print-pill-confidential">
-          Confidential
-        </span>
-      ) : null}
-      {flags.isIssue ? (
-        <span className="corpcal-print-pill corpcal-print-pill-issue">
-          Issue
-        </span>
-      ) : null}
-      {flags.isFyi ? (
-        <span className="corpcal-print-pill corpcal-print-pill-fyi">FYI</span>
-      ) : null}
-    </div>
+    <ActivityFlagChips
+      isConfidential={flags.isConfidential}
+      isIssue={flags.isIssue}
+      isFyi={flags.isFyi}
+      wrapperClassName="corpcal-print-flags"
+    />
   );
 }
 
@@ -239,15 +228,23 @@ function ActivityDetailsCell({
   const showLastUpdatedInDetails = isExecLikeRollupVariant(variant);
   const showSignificanceInDetails =
     isExecLikeRollupVariant(variant) && variant !== 'planning';
+  const flagsInlineWithNarrative = isLookAheadRollupVariant(variant);
 
   return (
     <div className="corpcal-print-stack-md">
-      <ActivityDetailBadges flags={row.flags} />
+      {!flagsInlineWithNarrative ? (
+        <ActivityDetailBadges flags={row.flags} />
+      ) : null}
 
       {narrativeIsExecutiveSummaryInline(variant) ? (
         <>
           {row.executiveSummaryStored ? (
             <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
+              <ActivityFlagChips
+                isConfidential={row.flags.isConfidential}
+                isIssue={row.flags.isIssue}
+                isFyi={row.flags.isFyi}
+              />
               <PrintRichText
                 value={row.executiveSummaryStored}
                 className="corpcal-print-rich corpcal-print-rich-inline"
@@ -255,10 +252,16 @@ function ActivityDetailsCell({
             </div>
           ) : (
             <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
-              {row.title ? <strong>{row.title}</strong> : null}
-              {row.title && row.summaryStored ? ' ' : null}
+              <ActivityFlagChips
+                isConfidential={row.flags.isConfidential}
+                isIssue={row.flags.isIssue}
+                isFyi={row.flags.isFyi}
+              />
               <PrintRichText
-                value={row.summaryStored}
+                value={lookAheadExecutiveSummaryPlaceholder(
+                  row.lead.org,
+                  row.lead.ministryOrTeam
+                )}
                 className="corpcal-print-rich corpcal-print-rich-inline"
               />
             </div>
@@ -272,6 +275,13 @@ function ActivityDetailsCell({
       ) : narrativeIsExecTitleSummaryInline(variant) ? (
         <>
           <div className="corpcal-print-exec-summary-inline corpcal-print-narrative-head">
+            {flagsInlineWithNarrative ? (
+              <ActivityFlagChips
+                isConfidential={row.flags.isConfidential}
+                isIssue={row.flags.isIssue}
+                isFyi={row.flags.isFyi}
+              />
+            ) : null}
             {row.title ? <strong>{row.title}</strong> : null}
             {row.title && row.summaryStored ? ' ' : null}
             <PrintRichText
@@ -438,13 +448,19 @@ function ActivityCell({
               </div>
             ) : null}
             <div>
-              <ActivityIdLink
-                href={activityLink.href}
-                label={splitId.idForLink}
-              />
+              {activityLink.href ? (
+                <ActivityIdLink
+                  href={activityLink.href}
+                  label={splitId.idForLink}
+                />
+              ) : (
+                <span className="corpcal-print-meta-strong">
+                  {splitId.idForLink}
+                </span>
+              )}
             </div>
           </div>
-        ) : (
+        ) : activityLink.href ? (
           <a
             className="corpcal-print-link"
             href={activityLink.href}
@@ -453,6 +469,10 @@ function ActivityCell({
           >
             {activityLink.label}
           </a>
+        ) : (
+          <span className="corpcal-print-meta-strong">
+            {activityLink.label}
+          </span>
         )}
       </div>
       {variant === 'thirtySixtyNinety' && commsContactLead ? (

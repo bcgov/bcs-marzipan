@@ -1,5 +1,12 @@
-import { ChevronDown } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   formatCalendarDateReleasePreview,
@@ -9,13 +16,15 @@ import {
   type DateRangeValue,
 } from '@corpcal/shared';
 import {
+  DEFAULT_LOOK_AHEAD_CURATED_PRESET,
   LOOK_AHEAD_CURATED_PRESET_META,
   lookAheadCuratedPresetFromRange,
   lookAheadCuratedPresetRange,
   pacificCalendarDateFromInstant,
   type LookAheadCuratedPresetId,
 } from '@corpcal/shared/reports/look-ahead';
-import { ScheduledDateRangeFields } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
+import { ScheduledDateRangePopoverPanel } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
+import { getReportRangeWarningMessage } from '@/components/reports/ReportLargeRangeWarning';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +36,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 
@@ -55,6 +70,8 @@ export interface LookAheadDateRangeControlProps {
     activePreset: LookAheadCuratedPresetId | null
   ) => void;
   onPresetApplied?: (preset: LookAheadCuratedPresetId | 'custom') => void;
+  showLargeRangeWarning?: boolean;
+  wasDateRangeClamped?: boolean;
   className?: string;
 }
 
@@ -63,8 +80,11 @@ export function LookAheadDateRangeControl({
   activePreset,
   onDateRangeChange,
   onPresetApplied,
+  showLargeRangeWarning = false,
+  wasDateRangeClamped = false,
   className,
 }: LookAheadDateRangeControlProps) {
+  const rangeWarningDescId = useId();
   const { hasPermission } = useAuth();
   const canUsePublishedRange = hasPermission(
     PERMISSIONS.REPORTS.PUBLISHED_LOOK_AHEAD_RANGE
@@ -152,6 +172,34 @@ export function LookAheadDateRangeControl({
     [canUsePublishedRange]
   );
 
+  const rangeWarningMessage = useMemo(
+    () =>
+      getReportRangeWarningMessage({
+        showLargeRangeWarning,
+        wasClamped: wasDateRangeClamped,
+      }),
+    [showLargeRangeWarning, wasDateRangeClamped]
+  );
+  const showRangeWarning = rangeWarningMessage != null;
+
+  const defaultResetDateRange = useMemo((): DateRangeValue => {
+    const preset = lookAheadCuratedPresetRange(
+      DEFAULT_LOOK_AHEAD_CURATED_PRESET,
+      anchor
+    );
+    return {
+      startDate: preset.start,
+      endDate: preset.end,
+      noStartDate: false,
+      noEndDate: false,
+    };
+  }, [anchor]);
+
+  const handleResetDates = useCallback(() => {
+    onDateRangeChange(defaultResetDateRange, DEFAULT_LOOK_AHEAD_CURATED_PRESET);
+    onPresetApplied?.(DEFAULT_LOOK_AHEAD_CURATED_PRESET);
+  }, [defaultResetDateRange, onDateRangeChange, onPresetApplied]);
+
   const presetMenuItems = useMemo(
     () =>
       presetOptions.map((meta) => {
@@ -175,10 +223,13 @@ export function LookAheadDateRangeControl({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="text-foreground hover:bg-accent/50 max-w-[min(100%,20rem)] min-w-0 truncate rounded-l-md px-3 py-1.5 text-left transition-colors"
+            className="text-foreground hover:bg-accent/50 flex max-w-[min(100%,20rem)] min-w-0 items-center rounded-l-md px-3 py-1.5 text-left transition-colors"
             aria-label={`Date range: ${displayLabel}. Open calendar`}
+            aria-describedby={showRangeWarning ? rangeWarningDescId : undefined}
           >
-            <span className="font-semibold">{displayLabel}</span>
+            <span className="min-w-0 truncate font-semibold">
+              {displayLabel}
+            </span>
             {matchedPreset ? (
               <span className="text-muted-foreground ml-2 text-xs font-normal">
                 {
@@ -188,10 +239,39 @@ export function LookAheadDateRangeControl({
                 }
               </span>
             ) : null}
+            {showRangeWarning ? (
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className="text-bc-gold-dark ml-2 inline-flex shrink-0 items-center"
+                      aria-hidden="true"
+                    >
+                      <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    variant="light"
+                    side="bottom"
+                    className="max-w-xs text-sm"
+                  >
+                    {rangeWarningMessage}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : null}
+            {showRangeWarning ? (
+              <span id={rangeWarningDescId} className="sr-only">
+                {rangeWarningMessage}
+              </span>
+            ) : null}
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-4" align="start">
-          <ScheduledDateRangeFields
+          <ScheduledDateRangePopoverPanel
+            headerAction="reset"
+            resetDateRange={defaultResetDateRange}
+            onReset={handleResetDates}
             value={dateRange}
             onChange={(next) => {
               const preset =
@@ -205,6 +285,30 @@ export function LookAheadDateRangeControl({
               onDateRangeChange(next, preset);
               onPresetApplied?.(preset ?? 'custom');
             }}
+            footerBelow={
+              showRangeWarning ? (
+                <div className="space-y-1" role="status">
+                  {showLargeRangeWarning ? (
+                    <p className="text-bc-gold-dark flex items-center gap-1 text-xs">
+                      <TriangleAlert
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden
+                      />
+                      <span>Large date range</span>
+                    </p>
+                  ) : null}
+                  {wasDateRangeClamped ? (
+                    <p className="text-bc-gold-dark flex items-center gap-1 text-xs">
+                      <TriangleAlert
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden
+                      />
+                      <span>Date range adjusted to 2-year maximum.</span>
+                    </p>
+                  ) : null}
+                </div>
+              ) : undefined
+            }
           />
         </PopoverContent>
       </Popover>
