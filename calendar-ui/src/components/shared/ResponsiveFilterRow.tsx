@@ -75,6 +75,11 @@ import {
 import type { ValidFilterLookups } from '@/lib/savedFilterSanitize';
 import { cn } from '@/lib/utils';
 
+type FilterPopoverContentHandlers = Pick<
+  ComponentPropsWithoutRef<typeof PopoverContent>,
+  'onInteractOutside' | 'onPointerDownOutside'
+>;
+
 /** Draft filter + keyword for save/update/edit dialogs (chip editing). */
 type SavedFilterDraft = {
   filterState: ActivityFilterState;
@@ -95,7 +100,8 @@ const RESIZE_DEBOUNCE_MS = 80;
 
 /** Renders one slot inline: Trigger + Popover + panel. */
 function InlineFilterSlot({ slot }: { slot: ResponsiveFilterSlot }) {
-  const { label, panel, triggerProps } = slot;
+  const { label, panel, triggerProps, popoverControl, popoverContentHandlers } =
+    slot;
   const trigger = (
     <FilterTrigger
       label={label}
@@ -106,8 +112,12 @@ function InlineFilterSlot({ slot }: { slot: ResponsiveFilterSlot }) {
       disabled={triggerProps.disabled}
     />
   );
+  const popoverProps =
+    popoverControl != null
+      ? { open: popoverControl.open, onOpenChange: popoverControl.onOpenChange }
+      : {};
   return (
-    <Popover>
+    <Popover {...popoverProps}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         className={cn(
@@ -115,6 +125,8 @@ function InlineFilterSlot({ slot }: { slot: ResponsiveFilterSlot }) {
           'max-h-[min(80vh,400px)] w-auto overflow-y-auto p-0'
         )}
         align="start"
+        onInteractOutside={popoverContentHandlers?.onInteractOutside}
+        onPointerDownOutside={popoverContentHandlers?.onPointerDownOutside}
       >
         {panel}
       </PopoverContent>
@@ -189,15 +201,21 @@ function OverflowFilterPopover({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { label, panel, triggerProps } = entry;
+  const { label, panel, triggerProps, popoverControl, popoverContentHandlers } =
+    entry;
   const labelWithCount =
     triggerProps.active && triggerProps.count > 0
       ? `${label} (${triggerProps.count})`
       : label;
-  const subPopoverHover = useSubPopoverHover(isOpen, onOpenChange);
+  const resolvedOpen = popoverControl?.open ?? isOpen;
+  const resolvedOnOpenChange = popoverControl?.onOpenChange ?? onOpenChange;
+  const subPopoverHover = useSubPopoverHover(
+    resolvedOpen,
+    resolvedOnOpenChange
+  );
 
   return (
-    <Popover open={isOpen} onOpenChange={subPopoverHover.onOpenChange}>
+    <Popover open={resolvedOpen} onOpenChange={subPopoverHover.onOpenChange}>
       <PopoverTrigger asChild>
         <OverflowFilterRow
           labelWithCount={labelWithCount}
@@ -214,6 +232,8 @@ function OverflowFilterPopover({
         )}
         sideOffset={2}
         {...subPopoverHover.contentPointerHandlers}
+        onInteractOutside={popoverContentHandlers?.onInteractOutside}
+        onPointerDownOutside={popoverContentHandlers?.onPointerDownOutside}
       >
         {panel}
       </PopoverContent>
@@ -343,6 +363,12 @@ export interface ResponsiveFilterSlot {
   panel: ReactNode;
   /** Used for both inline trigger and overflow SubTrigger row (label, count, Clear). */
   triggerProps: ResponsiveFilterSlotTriggerProps;
+  /** When set, the filter popover is controlled (e.g. commit-on-close). */
+  popoverControl?: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
+  popoverContentHandlers?: FilterPopoverContentHandlers;
 }
 
 export interface ResponsiveFilterRowProps {

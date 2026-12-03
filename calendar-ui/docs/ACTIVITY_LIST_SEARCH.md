@@ -135,6 +135,8 @@ For legacy rows, **keyword** coverage vs active activities:
 | Executive summary, event planners, representatives (detail / unmapped JSON only)                                              | No — not in shared keyword field set for current activities either.                       |
 | Significance, notes, news-release fields, venue city, premier status, arbitrary `legacy_fields`, etc.                         | No — out of scope unless added to the shared contract for all activities.                 |
 
+**Category and tag panel filters (not keyword):** Legacy import names appear on the row for **keyword search** only. Panel filters use live lookup **IDs** (`categoryIds`, `tagIds`); legacy rows keep empty `categoryIds` and synthetic tag IDs, so they are **excluded whenever those ID filters are active**, even if keyword would match legacy category/tag text. That is intentional — legacy taxonomy values were not carried into the current lookup tables.
+
 Users may still see **fewer** legacy matches than old server `searchable_text` when the term exists only in that import blob or in detail-only fields.
 
 #### Legacy-related key files
@@ -152,6 +154,19 @@ Users may still see **fewer** legacy matches than old server `searchable_text` w
 
 - Enrich the list projection for any field already in the **shared** keyword contract (e.g. executive summary) the same way as categories/tags — JSON paths on list + `mapLegacyActivityToTableRow`.
 - Do not rely on `searchable_text` for list keyword unless product explicitly wants import-blob parity outside the shared field set.
+
+### Scheduled date range (draft + auto-commit)
+
+On the activity list **Date** filter:
+
+- The **calendar range** is edited as a **draft** while the filter popover is open; archive/legacy fetch and client date filtering use the **committed** range only (still debounced 400ms after commit).
+- When the draft becomes **applicable** (valid start + end or **No end date**, **Clear dates**, or legacy open-start shapes), it **commits immediately** and the popover stays open so date/time status checkboxes remain usable.
+- A committed range requires a **start date** and either an **end date** or **No end date** (toggle in the end-date calendar header). The panel does **not** offer “No start date”; legacy `noStartDate` is still honored when loaded from a **saved filter** or URL (`noStart=true` + `dateTo`).
+- Picking an **end date** before a start date opens the **start** picker automatically (unless the range is already legacy open-start).
+- Closing the popover with an **incomplete** draft discards changes and shows a toast; no prefs update.
+- **Wide ranges** (open end, legacy open start, or more than ~2 years): an inline gold warning appears under the date triggers (no confirmation dialog).
+
+Date/time **status** checkboxes in the same panel still apply **immediately**.
 
 ### Behavior details
 
