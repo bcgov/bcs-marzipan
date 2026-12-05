@@ -4,7 +4,10 @@ import {
   type ActivityFilterState,
 } from '@corpcal/shared';
 import type { ReportDataRequestParams } from '@/api/reportsApi';
-import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
+import {
+  applyPreferencesToSearchParams,
+  type ActivityTablePreferences,
+} from '@/lib/activityTablePreferencesParams';
 import { buildDefaultFilterDateRangeForReport } from '@/lib/report-preferences-defaults';
 import { stableSerializeReportQueryParams } from '@/lib/report-query-params';
 
@@ -93,4 +96,14 @@ export function snapshotPreferencesForReportDialog(
     reportName
   );
   return snapshot;
+}
+
+/** Writes list preference params and removes the report dialog query param in one step. */
+export function applyActivityListPreferencesClosingReport(
+  prev: URLSearchParams,
+  prefs: ActivityTablePreferences
+): URLSearchParams {
+  const next = applyPreferencesToSearchParams(prev, prefs);
+  next.delete(URL_PARAM_ACTIVITY_LIST_REPORT);
+  return next;
 }

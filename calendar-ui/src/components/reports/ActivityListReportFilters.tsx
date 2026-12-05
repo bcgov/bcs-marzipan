@@ -1,10 +1,13 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import type { ActivityFilterState } from '@corpcal/shared';
 import { ActivityTableFilters } from '@/components/activity/ActivityTable/ActivityTableFilters';
 import { FilterSection } from '@/components/table/FilterSection';
-import { TableFilterSummary } from '@/components/table/TableSummaryBar';
+import {
+  TableContentSummary,
+  TableFilterSummary,
+} from '@/components/table/TableSummaryBar';
 import { Button } from '@/components/ui/button';
 import { useActivityTableFilterLookups } from '@/hooks/useActivityTableFilterLookups';
 import type { UseSavedFiltersReturn } from '@/hooks/useSavedFilters';
@@ -37,7 +40,7 @@ export interface ActivityListReportFiltersProps {
   activeSavedFilterId?: number | null;
   appliedSavedFilterName?: string | null;
   tabContextLines?: ActivityListScopeContextLine[];
-  summaryTrailing?: ReactNode;
+  activityCount?: number;
 }
 
 export function ActivityListReportFilters({
@@ -55,7 +58,7 @@ export function ActivityListReportFilters({
   activeSavedFilterId,
   appliedSavedFilterName,
   tabContextLines = [],
-  summaryTrailing,
+  activityCount,
 }: ActivityListReportFiltersProps) {
   const {
     filterSummaryContext,
@@ -81,6 +84,26 @@ export function ActivityListReportFilters({
     [filterState, searchKeyword, filterSummaryContext, statusArchiveIds]
   );
 
+  const viewTabContextLine = useMemo(
+    () => tabContextLines.find((line) => line.label === 'View'),
+    [tabContextLines]
+  );
+
+  const supplementalAppliedFilterTypeLabels = useMemo(
+    () => (viewTabContextLine ? ['View'] : []),
+    [viewTabContextLine]
+  );
+
+  const filterDetailLinesWithView = useMemo(() => {
+    if (!viewTabContextLine) {
+      return filterSummary.filterDetailLines;
+    }
+    if (filterSummary.filterDetailLines.some((line) => line.label === 'View')) {
+      return filterSummary.filterDetailLines;
+    }
+    return [viewTabContextLine, ...filterSummary.filterDetailLines];
+  }, [filterSummary.filterDetailLines, viewTabContextLine]);
+
   const badgeCount = activityListReportFilterBadgeCount(
     filterSummary.appliedFilterTypeLabels,
     searchKeyword
@@ -104,11 +127,12 @@ export function ActivityListReportFilters({
     reportName,
   ]);
 
-  const showSummaryRow =
-    summaryTrailing != null ||
+  const showFilterSummary =
     filterSummary.hasActiveCriteria ||
     (appliedSavedFilterName != null && appliedSavedFilterName.length > 0) ||
-    tabContextLines.length > 0;
+    supplementalAppliedFilterTypeLabels.length > 0;
+
+  const showSummaryRow = showFilterSummary || activityCount != null;
 
   const filterToggleLabel = filtersExpanded ? 'Hide filters' : 'Filter';
 
@@ -136,7 +160,7 @@ export function ActivityListReportFilters({
   );
 
   return (
-    <FilterSection className="mb-0 gap-1">
+    <FilterSection>
       <div className="flex min-w-0 items-center gap-2">
         {filtersExpanded ? (
           <div className="min-w-0 flex-1">
@@ -182,29 +206,29 @@ export function ActivityListReportFilters({
       </div>
 
       {showSummaryRow ? (
-        <div className="flex min-h-6 min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            {tabContextLines.map((line, index) => (
-              <p
-                key={`${line.label}-${index}`}
-                className="text-muted-foreground text-xs"
-              >
-                <span>{line.label}: </span>
-                <span className="text-foreground">{line.value}</span>
-              </p>
-            ))}
+        <div className="flex min-h-6 min-w-0 items-center justify-between gap-3">
+          {showFilterSummary ? (
             <TableFilterSummary
               appliedSavedFilterName={appliedSavedFilterName}
               appliedFilterTypeLabels={filterSummary.appliedFilterTypeLabels}
-              filterDetailLines={filterSummary.filterDetailLines}
+              supplementalAppliedFilterTypeLabels={
+                supplementalAppliedFilterTypeLabels
+              }
+              filterDetailLines={filterDetailLinesWithView}
               onClearFilters={hasClearableFilters ? handleResetAll : undefined}
-              className="min-w-0"
+              className="min-w-0 flex-1"
             />
-          </div>
-          {summaryTrailing ? (
-            <div className="flex shrink-0 items-center gap-3">
-              {summaryTrailing}
-            </div>
+          ) : (
+            <div className="min-w-0 flex-1" aria-hidden="true" />
+          )}
+          {activityCount != null ? (
+            <TableContentSummary
+              inline
+              omitShowingPrefix
+              count={activityCount}
+              singularLabel="activity"
+              pluralLabel="activities"
+            />
           ) : null}
         </div>
       ) : null}

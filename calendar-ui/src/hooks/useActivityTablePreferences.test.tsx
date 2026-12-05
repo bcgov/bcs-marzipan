@@ -362,6 +362,24 @@ describe('useActivityTablePreferences', () => {
       expect(mockSearchParams.get('sort')).toBe('lastUpdated');
     });
 
+    it('setPreferencesClosingReport writes filters and clears report in one URL update', () => {
+      mockSearchParams = new URLSearchParams('report=planning&sort=startDate');
+      const { result } = renderHook(() => useActivityTablePreferences(), {
+        wrapper: preferencesHookWrapper,
+      });
+
+      act(() => {
+        result.current.setPreferencesClosingReport({
+          filterState: result.current.preferences.filterState,
+          searchKeyword: 'from-report',
+        });
+      });
+
+      expect(mockSearchParams.get('report')).toBeNull();
+      expect(mockSearchParams.get('search')).toBe('from-report');
+      expect(mockSetSearchParams).toHaveBeenCalledTimes(1);
+    });
+
     it('syncs lead filter ids to URL when filter state changes', () => {
       const { result } = renderHook(() => useActivityTablePreferences(), {
         wrapper: preferencesHookWrapper,

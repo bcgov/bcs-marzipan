@@ -225,7 +225,9 @@ export function PrintGroupedSectionTable({
   const tableClassName = [
     printSectionTableClassName(omitReleaseColumn),
     'corpcal-print-section-rollup-table',
-    !showSectionHeading ? 'corpcal-print-section-rollup-table--no-section-heading' : '',
+    !showSectionHeading
+      ? 'corpcal-print-section-rollup-table--no-section-heading'
+      : '',
   ]
     .filter(Boolean)
     .join(' ');

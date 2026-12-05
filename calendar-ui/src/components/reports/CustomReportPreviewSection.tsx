@@ -106,7 +106,7 @@ export function CustomReportPreviewSection({
     <div
       className={
         dialogLayout
-          ? 'mx-4 flex min-h-0 flex-1 flex-col md:mx-6'
+          ? 'mx-6 flex min-h-0 flex-1 flex-col'
           : 'flex min-h-0 flex-col'
       }
     >

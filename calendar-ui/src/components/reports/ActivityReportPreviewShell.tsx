@@ -26,7 +26,7 @@ function ReportPreviewEmptyState({
         className="flex min-h-0 flex-1 flex-col overflow-auto"
         aria-label="Report preview"
       >
-        <div className="flex w-full flex-1 flex-col items-center justify-center px-4 py-12 md:px-6">
+        <div className="flex w-full flex-1 flex-col items-center justify-center px-6 py-12">
           <p className="text-muted-foreground">{message}</p>
         </div>
       </div>
@@ -77,7 +77,7 @@ export function ActivityReportPreviewShell({
         <div
           className={cn(
             'border-border flex h-9 shrink-0 items-center justify-end gap-4 border-b',
-            layout === 'dialog' ? 'px-4 md:px-6' : 'px-4'
+            layout === 'dialog' ? 'px-6' : 'px-4'
           )}
         >
           <ReportLargeRangeWarning
@@ -125,7 +125,7 @@ export function ActivityReportPreviewShell({
               aria-label="Report preview"
             >
               <div
-                className="report-print-preview-root min-w-0 px-4 pt-0 pb-6 md:px-6"
+                className="report-print-preview-root min-w-0 pt-0 pb-6"
                 style={preview.printPreviewRootStyle}
                 onClickCapture={preview.handleReportPreviewClickCapture}
               >
