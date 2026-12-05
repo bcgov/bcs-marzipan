@@ -8,6 +8,8 @@ export const TOAST_DURATION_MS = {
   success: 5_000,
   info: 5_000,
   error: 7_000,
+  /** Toasts with a primary action (e.g. Undo). */
+  actionable: 15_000,
 } as const;
 
 /** Default duration when a toast omits `duration` (matches Sonner `<Toaster />`). */

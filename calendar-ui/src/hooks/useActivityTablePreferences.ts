@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { applyActivityListPreferencesClosingReport } from '@/lib/activity-list-report-params';
 import {
   applyPreferencesToSearchParams,
   getInitialPreferences,
@@ -21,9 +22,30 @@ function preferencesSnapshot(prefs: ActivityTablePreferences): string {
  * URL is source of truth when params are present (shareable links); when the user
  * lands on the page with no params, state is restored from sessionStorage.
  */
+function mergeActivityTablePreferences(
+  prev: ActivityTablePreferences,
+  partial: Partial<ActivityTablePreferences>
+): ActivityTablePreferences {
+  return {
+    ...prev,
+    ...partial,
+    filterState:
+      partial.filterState !== undefined
+        ? partial.filterState
+        : prev.filterState,
+  };
+}
+
 export function useActivityTablePreferences(): {
   preferences: ActivityTablePreferences;
   setPreferences: (partial: Partial<ActivityTablePreferences>) => void;
+  /**
+   * Updates filter/search prefs and syncs the URL in one write that also clears
+   * the activity-list report dialog param (avoids the report reopening).
+   */
+  setPreferencesClosingReport: (
+    partial: Pick<ActivityTablePreferences, 'filterState' | 'searchKeyword'>
+  ) => void;
 } {
   const [searchParams, setSearchParams] = useSearchParams();
   const [preferences, setPreferencesState] = useState<ActivityTablePreferences>(
@@ -37,23 +59,42 @@ export function useActivityTablePreferences(): {
   );
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
+  const skipNextPreferenceUrlSyncRef = useRef(false);
 
   const setPreferences = useCallback(
     (partial: Partial<ActivityTablePreferences>) => {
       hasUserChangedRef.current = true;
-      setPreferencesState((prev) => {
-        const next: ActivityTablePreferences = {
-          ...prev,
-          ...partial,
-          filterState:
-            partial.filterState !== undefined
-              ? partial.filterState
-              : prev.filterState,
-        };
-        return next;
-      });
+      setPreferencesState((prev) =>
+        mergeActivityTablePreferences(prev, partial)
+      );
     },
     []
+  );
+
+  const setPreferencesClosingReport = useCallback(
+    (
+      partial: Pick<ActivityTablePreferences, 'filterState' | 'searchKeyword'>
+    ) => {
+      hasUserChangedRef.current = true;
+      const next = mergeActivityTablePreferences(
+        preferencesRef.current,
+        partial
+      );
+      if (searchSyncTimeoutRef.current != null) {
+        clearTimeout(searchSyncTimeoutRef.current);
+        searchSyncTimeoutRef.current = null;
+      }
+      skipNextPreferenceUrlSyncRef.current = true;
+      lastUrlSyncRef.current = next;
+      skipNextUrlParseRef.current = true;
+      setPreferencesState(next);
+      setSearchParams(
+        (prevParams) =>
+          applyActivityListPreferencesClosingReport(prevParams, next),
+        { replace: true }
+      );
+    },
+    [setSearchParams]
   );
 
   const syncToUrl = useCallback(
@@ -84,6 +125,18 @@ export function useActivityTablePreferences(): {
 
   useEffect(() => {
     if (!hasUserChangedRef.current) return;
+
+    if (skipNextPreferenceUrlSyncRef.current) {
+      skipNextPreferenceUrlSyncRef.current = false;
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
 
     if (typeof window !== 'undefined') {
       try {
@@ -127,5 +180,5 @@ export function useActivityTablePreferences(): {
     };
   }, [preferences, syncToUrl]);
 
-  return { preferences, setPreferences };
+  return { preferences, setPreferences, setPreferencesClosingReport };
 }

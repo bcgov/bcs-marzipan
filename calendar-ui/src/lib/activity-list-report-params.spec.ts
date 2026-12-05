@@ -4,9 +4,11 @@ import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 
 import {
+  applyActivityListPreferencesClosingReport,
   applyReportDefaultDateRangeIfUnbounded,
   isActivityListReportName,
   snapshotPreferencesForReportDialog,
+  URL_PARAM_ACTIVITY_LIST_REPORT,
 } from './activity-list-report-params';
 
 const baseListPrefs: ActivityTablePreferences = {
@@ -82,5 +84,19 @@ describe('snapshotPreferencesForReportDialog', () => {
       'planning'
     );
     expect(next.dateRange).toEqual(filterState.dateRange);
+  });
+});
+
+describe('applyActivityListPreferencesClosingReport', () => {
+  it('writes preference params and removes the report dialog param', () => {
+    const prev = new URLSearchParams(
+      `sort=startDate&dir=desc&${URL_PARAM_ACTIVITY_LIST_REPORT}=planning`
+    );
+    const next = applyActivityListPreferencesClosingReport(prev, {
+      ...baseListPrefs,
+      searchKeyword: 'updated',
+    });
+    expect(next.get(URL_PARAM_ACTIVITY_LIST_REPORT)).toBeNull();
+    expect(next.get('search')).toBe('updated');
   });
 });

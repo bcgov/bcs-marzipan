@@ -27,6 +27,13 @@ vi.mock('@/hooks/useLeadTeamOptions', () => ({
 vi.mock('@/hooks/useLookups', () => ({
   useMinistries: () => ({ data: [] }),
   useActivityStatuses: () => ({ data: [] }),
+  useCategories: () => ({ data: [] }),
+  useTags: () => ({ data: [] }),
+  useUsers: () => ({ data: [] }),
+  useEventPlanners: () => ({ data: [] }),
+  useTeams: () => ({ data: [] }),
+  useTranslationLanguages: () => ({ data: [], isLoading: false }),
+  useTranslationRequiredStatuses: () => ({ data: [] }),
   useReports: () => ({
     data: [
       { id: 1, name: 'planning', displayName: 'Planning Report' },

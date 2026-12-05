@@ -145,7 +145,8 @@ function FilterDetailPopover({
 function buildFilterSummaryText(
   appliedSavedFilterName: string | null,
   appliedFilterTypeLabels: string[],
-  maxVisibleFilterTypes: number
+  maxVisibleFilterTypes: number,
+  supplementalAppliedFilterTypeLabels: string[] = []
 ): {
   filterParenthetical: string;
   savedFilterParenthetical: string;
@@ -153,8 +154,12 @@ function buildFilterSummaryText(
   showSavedFilterSummary: boolean;
 } {
   const maxTypes = Math.max(1, maxVisibleFilterTypes);
-  const typeLabels =
+  const baseTypeLabels =
     appliedSavedFilterName != null ? [] : appliedFilterTypeLabels;
+  const typeLabels = [
+    ...baseTypeLabels,
+    ...supplementalAppliedFilterTypeLabels,
+  ];
   const visibleTypeCount = Math.min(typeLabels.length, maxTypes);
   const overflowTypeCount = typeLabels.length - visibleTypeCount;
   const filteringOnText =
@@ -167,7 +172,9 @@ function buildFilterSummaryText(
     typeLabels.length === 0 ? '' : `Filtering by: ${filteringOnText}`;
   const savedFilterParenthetical =
     appliedSavedFilterName != null
-      ? `Filtering by: ${appliedSavedFilterName}`
+      ? supplementalAppliedFilterTypeLabels.length > 0
+        ? `Filtering by: ${appliedSavedFilterName}, ${filteringOnText}`
+        : `Filtering by: ${appliedSavedFilterName}`
       : '';
 
   return {
@@ -279,6 +286,11 @@ export interface TableFilterSummaryProps {
    * per active dimension (values may be truncated per activity table rules).
    */
   filterDetailLines?: TableSummaryFilterDetailLine[];
+  /**
+   * Always included in the “Filtering by” label list (e.g. report dialog list-tab View).
+   * Omitted when a saved filter is active unless combined into {@link buildFilterSummaryText}.
+   */
+  supplementalAppliedFilterTypeLabels?: string[];
   className?: string;
 }
 
@@ -288,6 +300,7 @@ export function TableFilterSummary({
   maxVisibleFilterTypes = DEFAULT_MAX_VISIBLE_FILTER_TYPES,
   onClearFilters,
   filterDetailLines = [],
+  supplementalAppliedFilterTypeLabels = [],
   className,
 }: TableFilterSummaryProps) {
   const {
@@ -298,11 +311,18 @@ export function TableFilterSummary({
   } = buildFilterSummaryText(
     appliedSavedFilterName,
     appliedFilterTypeLabels,
-    maxVisibleFilterTypes
+    maxVisibleFilterTypes,
+    supplementalAppliedFilterTypeLabels
   );
   const effectiveDetailLines =
     filterDetailLines.length > 0
-      ? filterDetailLines
+      ? appliedSavedFilterName &&
+        !filterDetailLines.some((line) => line.label === 'Saved filter')
+        ? [
+            { label: 'Saved filter', value: appliedSavedFilterName },
+            ...filterDetailLines,
+          ]
+        : filterDetailLines
       : appliedSavedFilterName
         ? [{ label: 'Saved filter', value: appliedSavedFilterName }]
         : [];
@@ -385,6 +405,10 @@ export interface TableContentSummaryProps {
   countTrailing?: ReactNode;
   /** Right-aligned controls on the count row (e.g. Note button). */
   actions?: ReactNode;
+  /** When true, renders only the count label (e.g. trailing the filter summary row). */
+  inline?: boolean;
+  /** When true, uses “N items” instead of “Showing N items”. */
+  omitShowingPrefix?: boolean;
   className?: string;
 }
 
@@ -397,10 +421,16 @@ export function TableContentSummary({
   filters = [],
   countTrailing,
   actions,
+  inline = false,
+  omitShowingPrefix = false,
   className,
 }: TableContentSummaryProps) {
   const label =
     count === 1 ? singularLabel : (pluralLabel ?? singularLabel + 's');
+
+  const countLabel = omitShowingPrefix
+    ? `${count} ${label}`
+    : `Showing ${count} ${label}`;
 
   const showCountRow =
     showCount ||
@@ -411,6 +441,19 @@ export function TableContentSummary({
 
   if (!showCountRow) {
     return null;
+  }
+
+  if (inline) {
+    return (
+      <span
+        className={cn(
+          'text-foreground shrink-0 text-sm leading-normal font-medium',
+          className
+        )}
+      >
+        {leading ?? (showCount ? countLabel : null)}
+      </span>
+    );
   }
 
   return (
@@ -424,7 +467,7 @@ export function TableContentSummary({
         {leading ??
           (showCount ? (
             <span className="shrink-0 leading-normal font-medium">
-              Showing {count} {label}
+              {countLabel}
             </span>
           ) : null)}
         {countTrailing ? (
