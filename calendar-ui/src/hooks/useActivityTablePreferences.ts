@@ -12,6 +12,10 @@ import {
 export type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 export { getStoredActivityListSearch } from '@/lib/activityTablePreferencesParams';
 
+function preferencesSnapshot(prefs: ActivityTablePreferences): string {
+  return JSON.stringify(prefs);
+}
+
 /**
  * Persists activity table sort and filters using URL search params and sessionStorage.
  * URL is source of truth when params are present (shareable links); when the user
@@ -26,6 +30,7 @@ export function useActivityTablePreferences(): {
     () => getInitialPreferences(searchParams)
   );
   const hasUserChangedRef = useRef(false);
+  const skipNextUrlParseRef = useRef(false);
   const lastUrlSyncRef = useRef<ActivityTablePreferences | null>(null);
   const searchSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -54,12 +59,28 @@ export function useActivityTablePreferences(): {
   const syncToUrl = useCallback(
     (prefs: ActivityTablePreferences) => {
       lastUrlSyncRef.current = prefs;
+      skipNextUrlParseRef.current = true;
       setSearchParams((prev) => applyPreferencesToSearchParams(prev, prefs), {
         replace: true,
       });
     },
     [setSearchParams]
   );
+
+  /** Keep every hook instance aligned when another consumer updates the shared URL. */
+  useEffect(() => {
+    if (skipNextUrlParseRef.current) {
+      skipNextUrlParseRef.current = false;
+      return;
+    }
+    const fromUrl = getInitialPreferences(searchParams);
+    const current = preferencesRef.current;
+    if (preferencesSnapshot(fromUrl) === preferencesSnapshot(current)) {
+      return;
+    }
+    lastUrlSyncRef.current = fromUrl;
+    setPreferencesState(fromUrl);
+  }, [searchParams]);
 
   useEffect(() => {
     if (!hasUserChangedRef.current) return;

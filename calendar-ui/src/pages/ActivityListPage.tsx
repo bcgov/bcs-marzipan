@@ -58,7 +58,8 @@ export const ActivityListPage = () => {
 
   const canViewDeleted = hasPermission(PERMISSIONS.ACTIVITIES.VIEW_DELETED);
 
-  const { preferences: listPreferences } = useActivityTablePreferences();
+  const { preferences: listPreferences, setPreferences: setListPreferences } =
+    useActivityTablePreferences();
   const { data: reports = [] } = useReports();
   const activityListReports = useMemo(
     () => reports.filter((r) => ACTIVITY_LIST_REPORT_NAME_SET.has(r.name)),
@@ -404,10 +405,14 @@ export const ActivityListPage = () => {
             'report'
           )}
           listPreferences={listPreferences}
-          appliedSavedFilterName={activeSavedFilter?.name ?? null}
+          openActiveSavedFilter={activeSavedFilter}
           scopeInput={scopeInput}
           open={isReportDialogOpen}
           onOpenChange={onReportDialogOpenChange}
+          onCommit={(payload) => {
+            setActiveSavedFilter(payload.activeSavedFilter);
+            setListPreferences(payload.preferences);
+          }}
         />
       ) : null}
     </>

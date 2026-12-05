@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 
 import {
   hasActivityFilterCriteria,
@@ -109,6 +109,10 @@ export interface ActivityTableFiltersProps {
   onResetAll?: () => void;
   /** When true, overflow filter trigger shows a clear-all control wired to `onResetAll`. */
   hasClearableFilters?: boolean;
+  /** When false, omits the scheduled date filter slot (e.g. activity-list report modal). */
+  includeScheduledDateFilter?: boolean;
+  trailingContent?: ReactNode;
+  reservedWidthForTrailing?: number;
 }
 
 /**
@@ -138,6 +142,9 @@ export function ActivityTableFilters({
   activeSavedFilterId = null,
   onResetAll,
   hasClearableFilters = false,
+  includeScheduledDateFilter = true,
+  trailingContent,
+  reservedWidthForTrailing,
 }: ActivityTableFiltersProps) {
   const { rows: lookAheadSectionRows } = useLookAheadSectionRows();
   const getLookAheadSectionLabel = useCallback(
@@ -274,43 +281,48 @@ export function ActivityTableFilters({
   const categorySelectedIds = filterState.categoryIds;
   const statusSelectedValues = filterState.activityStatusIds.map(String);
 
+  const scheduledDateSlot = useMemo<ResponsiveFilterSlot>(
+    () => ({
+      key: 'scheduledDate',
+      label: 'Date',
+      panel: (
+        <ScheduledDateFilterPanel
+          value={filterState.dateRange}
+          onChange={handleDateRangeChange}
+          filterState={filterState}
+          onFilterStateChange={onFilterStateChange}
+        />
+      ),
+      triggerProps: {
+        active:
+          isDateRangeActive(filterState.dateRange) ||
+          filterState.dateConfirmedFilter !== 'any' ||
+          filterState.timeConfirmedFilter !== 'any',
+        count:
+          (isDateRangeActive(filterState.dateRange) ? 1 : 0) +
+          (filterState.dateConfirmedFilter !== 'any' ? 1 : 0) +
+          (filterState.timeConfirmedFilter !== 'any' ? 1 : 0),
+        onClear: () =>
+          onFilterStateChange({
+            ...filterState,
+            dateRange: {
+              startDate: '',
+              endDate: '',
+              noStartDate: false,
+              noEndDate: false,
+            },
+            dateConfirmedFilter: 'any',
+            timeConfirmedFilter: 'any',
+          }),
+        clearAriaLabel: 'Clear Datetime filter',
+      },
+    }),
+    [filterState, handleDateRangeChange, onFilterStateChange]
+  );
+
   const filterSlots = useMemo<ResponsiveFilterSlot[]>(
     () => [
-      {
-        key: 'scheduledDate',
-        label: 'Date',
-        panel: (
-          <ScheduledDateFilterPanel
-            value={filterState.dateRange}
-            onChange={handleDateRangeChange}
-            filterState={filterState}
-            onFilterStateChange={onFilterStateChange}
-          />
-        ),
-        triggerProps: {
-          active:
-            isDateRangeActive(filterState.dateRange) ||
-            filterState.dateConfirmedFilter !== 'any' ||
-            filterState.timeConfirmedFilter !== 'any',
-          count:
-            (isDateRangeActive(filterState.dateRange) ? 1 : 0) +
-            (filterState.dateConfirmedFilter !== 'any' ? 1 : 0) +
-            (filterState.timeConfirmedFilter !== 'any' ? 1 : 0),
-          onClear: () =>
-            onFilterStateChange({
-              ...filterState,
-              dateRange: {
-                startDate: '',
-                endDate: '',
-                noStartDate: false,
-                noEndDate: false,
-              },
-              dateConfirmedFilter: 'any',
-              timeConfirmedFilter: 'any',
-            }),
-          clearAriaLabel: 'Clear Datetime filter',
-        },
-      },
+      ...(includeScheduledDateFilter ? [scheduledDateSlot] : []),
       {
         key: 'category',
         label: 'Category',
@@ -464,7 +476,8 @@ export function ActivityTableFilters({
       categoryOptions,
       categorySelectedIds,
       handleCategoryChange,
-      handleDateRangeChange,
+      includeScheduledDateFilter,
+      scheduledDateSlot,
       handleStatusChange,
       handleTagIdsChange,
       handleTranslationRequiredStatusIdsChange,
@@ -520,6 +533,8 @@ export function ActivityTableFilters({
           filterSummaryContext={summaryContext}
           parseSavedFilterForDraft={parseSavedFilterForDraft}
           validFilterLookups={validFilterLookupsForPreview}
+          trailingContent={trailingContent}
+          reservedWidthForTrailing={reservedWidthForTrailing}
         />
       </div>
     </div>

@@ -25,6 +25,7 @@ interface CustomReportPreviewSectionProps {
   highlightedActivityIds?: ReadonlySet<number>;
   /** Scroll parent for pagination. */
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
+  layout?: 'default' | 'dialog';
 }
 
 /**
@@ -38,6 +39,7 @@ export function CustomReportPreviewSection({
   onPaginationChange,
   highlightedActivityIds,
   scrollContainerRef,
+  layout = 'default',
 }: CustomReportPreviewSectionProps) {
   const internalScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = scrollContainerRef ?? internalScrollRef;
@@ -98,14 +100,24 @@ export function CustomReportPreviewSection({
       />
     ) : null;
 
+  const dialogLayout = layout === 'dialog';
+
   return (
-    <div className="flex min-h-0 flex-col">
+    <div
+      className={
+        dialogLayout
+          ? 'mx-4 flex min-h-0 flex-1 flex-col md:mx-6'
+          : 'flex min-h-0 flex-col'
+      }
+    >
       <TableScrollContainer
         ref={tableScrollRef}
-        scrollHeight={REPORT_PRINT_PREVIEW_SCROLL_HEIGHT}
+        scrollHeight={
+          dialogLayout ? '100%' : REPORT_PRINT_PREVIEW_SCROLL_HEIGHT
+        }
         scrollAriaLabel="Report preview"
         scrollClassName="flex flex-col"
-        className="report-html-container border-border"
+        className="report-html-container border-border min-h-0 flex-1"
       >
         <div className="flex w-full flex-1 flex-col">{table}</div>
       </TableScrollContainer>
