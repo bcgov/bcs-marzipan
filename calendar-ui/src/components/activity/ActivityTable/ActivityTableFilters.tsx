@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 
 import {
   hasActivityFilterCriteria,
@@ -111,6 +111,10 @@ export interface ActivityTableFiltersProps {
   onResetAll?: () => void;
   /** When true, overflow filter trigger shows a clear-all control wired to `onResetAll`. */
   hasClearableFilters?: boolean;
+  /** When false, omits the scheduled date filter slot (e.g. activity-list report modal). */
+  includeScheduledDateFilter?: boolean;
+  trailingContent?: ReactNode;
+  reservedWidthForTrailing?: number;
 }
 
 /**
@@ -140,6 +144,9 @@ export function ActivityTableFilters({
   activeSavedFilterId = null,
   onResetAll,
   hasClearableFilters = false,
+  includeScheduledDateFilter = true,
+  trailingContent,
+  reservedWidthForTrailing,
 }: ActivityTableFiltersProps) {
   const { rows: lookAheadSectionRows } = useLookAheadSectionRows();
   const getLookAheadSectionLabel = useCallback(
@@ -289,50 +296,63 @@ export function ActivityTableFilters({
   const categorySelectedIds = filterState.categoryIds;
   const statusSelectedValues = filterState.activityStatusIds.map(String);
 
+  const scheduledDateSlot = useMemo<ResponsiveFilterSlot>(
+    () => ({
+      key: 'scheduledDate',
+      label: 'Date',
+      panel: (
+        <ScheduledDateFilterPanel
+          commitOnClose
+          committedDateRange={filterState.dateRange}
+          draftDateRange={scheduledDateRangeCommit.draftDateRange}
+          onDraftDateRangeChange={scheduledDateRangeCommit.setDraftDateRange}
+          filterState={filterState}
+          onFilterStateChange={onFilterStateChange}
+        />
+      ),
+      popoverControl: {
+        open: scheduledDateRangeCommit.popoverOpen,
+        onOpenChange: scheduledDateRangeCommit.onPopoverOpenChange,
+      },
+      popoverContentHandlers: scheduledDatePopoverHandlers,
+      triggerProps: {
+        active:
+          isCommitableActivityListDateRange(filterState.dateRange) ||
+          filterState.dateConfirmedFilter !== 'any' ||
+          filterState.timeConfirmedFilter !== 'any',
+        count:
+          (isCommitableActivityListDateRange(filterState.dateRange) ? 1 : 0) +
+          (filterState.dateConfirmedFilter !== 'any' ? 1 : 0) +
+          (filterState.timeConfirmedFilter !== 'any' ? 1 : 0),
+        onClear: () =>
+          onFilterStateChange({
+            ...filterState,
+            dateRange: {
+              startDate: '',
+              endDate: '',
+              noStartDate: false,
+              noEndDate: false,
+            },
+            dateConfirmedFilter: 'any',
+            timeConfirmedFilter: 'any',
+          }),
+        clearAriaLabel: 'Clear Datetime filter',
+      },
+    }),
+    [
+      filterState,
+      onFilterStateChange,
+      scheduledDateRangeCommit.draftDateRange,
+      scheduledDateRangeCommit.onPopoverOpenChange,
+      scheduledDateRangeCommit.popoverOpen,
+      scheduledDateRangeCommit.setDraftDateRange,
+      scheduledDatePopoverHandlers,
+    ]
+  );
+
   const filterSlots = useMemo<ResponsiveFilterSlot[]>(
     () => [
-      {
-        key: 'scheduledDate',
-        label: 'Date',
-        panel: (
-          <ScheduledDateFilterPanel
-            commitOnClose
-            committedDateRange={filterState.dateRange}
-            draftDateRange={scheduledDateRangeCommit.draftDateRange}
-            onDraftDateRangeChange={scheduledDateRangeCommit.setDraftDateRange}
-            filterState={filterState}
-            onFilterStateChange={onFilterStateChange}
-          />
-        ),
-        popoverControl: {
-          open: scheduledDateRangeCommit.popoverOpen,
-          onOpenChange: scheduledDateRangeCommit.onPopoverOpenChange,
-        },
-        popoverContentHandlers: scheduledDatePopoverHandlers,
-        triggerProps: {
-          active:
-            isCommitableActivityListDateRange(filterState.dateRange) ||
-            filterState.dateConfirmedFilter !== 'any' ||
-            filterState.timeConfirmedFilter !== 'any',
-          count:
-            (isCommitableActivityListDateRange(filterState.dateRange) ? 1 : 0) +
-            (filterState.dateConfirmedFilter !== 'any' ? 1 : 0) +
-            (filterState.timeConfirmedFilter !== 'any' ? 1 : 0),
-          onClear: () =>
-            onFilterStateChange({
-              ...filterState,
-              dateRange: {
-                startDate: '',
-                endDate: '',
-                noStartDate: false,
-                noEndDate: false,
-              },
-              dateConfirmedFilter: 'any',
-              timeConfirmedFilter: 'any',
-            }),
-          clearAriaLabel: 'Clear Datetime filter',
-        },
-      },
+      ...(includeScheduledDateFilter ? [scheduledDateSlot] : []),
       {
         key: 'category',
         label: 'Category',
@@ -485,13 +505,10 @@ export function ActivityTableFilters({
       onFilterStateChange,
       categoryOptions,
       categorySelectedIds,
-      scheduledDateRangeCommit.draftDateRange,
-      scheduledDateRangeCommit.onPopoverOpenChange,
-      scheduledDateRangeCommit.popoverOpen,
-      scheduledDateRangeCommit.setDraftDateRange,
       handleCategoryChange,
+      includeScheduledDateFilter,
+      scheduledDateSlot,
       handleStatusChange,
-      scheduledDatePopoverHandlers,
       handleTagIdsChange,
       handleTranslationRequiredStatusIdsChange,
       handleTranslationLanguageIdsChange,
@@ -546,6 +563,8 @@ export function ActivityTableFilters({
           filterSummaryContext={summaryContext}
           parseSavedFilterForDraft={parseSavedFilterForDraft}
           validFilterLookups={validFilterLookupsForPreview}
+          trailingContent={trailingContent}
+          reservedWidthForTrailing={reservedWidthForTrailing}
         />
       </div>
     </div>

@@ -84,6 +84,17 @@ export function isCommitableActivityListDateRange(
 }
 
 /**
+ * True when at least one calendar start/end bound is set.
+ * Open-ended flags alone do not count as a bounded scheduled date filter.
+ */
+export function hasBoundedScheduledDateFilter(range: DateRangeValue): boolean {
+  return (
+    (!range.noStartDate && range.startDate.trim() !== '') ||
+    (!range.noEndDate && range.endDate.trim() !== '')
+  );
+}
+
+/**
  * True when the activity scheduled span overlaps `range`.
  * Requires a non-empty activity start; treats a missing end as single-day.
  * Open filter bounds (`noStartDate` / `noEndDate`) omit that side of the window.

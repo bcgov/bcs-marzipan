@@ -220,34 +220,45 @@ export function PrintGroupedSectionTable({
   highlightActivityIds?: ReadonlySet<number>;
 }) {
   const columnSpan = printSectionColumnCount(omitReleaseColumn);
-  const tableClassName = `${printSectionTableClassName(omitReleaseColumn)} corpcal-print-section-rollup-table`;
   const hasRows = days.some((day) => day.rows.length > 0);
+  const showSectionHeading = variant !== 'planning';
+  const tableClassName = [
+    printSectionTableClassName(omitReleaseColumn),
+    'corpcal-print-section-rollup-table',
+    !showSectionHeading ? 'corpcal-print-section-rollup-table--no-section-heading' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="corpcal-print-table-wrap corpcal-print-table-wrap--section-rollup">
       <table className={tableClassName} role="grid">
         <PrintSectionColGroup omitReleaseColumn={omitReleaseColumn} />
-        <thead>
-          <tr>
-            <td
-              colSpan={columnSpan}
-              className="corpcal-print-section-heading-cell"
-            >
-              <PrintSectionHeading
-                sectionName={sectionPrintLabel}
+        {showSectionHeading || !showPerDayPrintChrome ? (
+          <thead>
+            {showSectionHeading ? (
+              <tr>
+                <td
+                  colSpan={columnSpan}
+                  className="corpcal-print-section-heading-cell"
+                >
+                  <PrintSectionHeading
+                    sectionName={sectionPrintLabel}
+                    sectionLegendColor={sectionLegendColor}
+                  />
+                </td>
+              </tr>
+            ) : null}
+            {!showPerDayPrintChrome ? (
+              <PrintSectionColumnHeaderRow
+                rowClassName="corpcal-print-rollup-thead-column-header-row"
                 sectionLegendColor={sectionLegendColor}
+                omitReleaseColumn={omitReleaseColumn}
+                variant={variant}
               />
-            </td>
-          </tr>
-          {!showPerDayPrintChrome ? (
-            <PrintSectionColumnHeaderRow
-              rowClassName="corpcal-print-rollup-thead-column-header-row"
-              sectionLegendColor={sectionLegendColor}
-              omitReleaseColumn={omitReleaseColumn}
-              variant={variant}
-            />
-          ) : null}
-        </thead>
+            ) : null}
+          </thead>
+        ) : null}
         {showPerDayPrintChrome ? (
           days.map((day) => (
             <tbody key={day.dayKey} className="corpcal-print-day-tbody">

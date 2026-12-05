@@ -1,6 +1,7 @@
 import {
   activityFilterStateToQueryParams,
-  isDateRangeActive,
+  hasBoundedScheduledDateFilter,
+  type ActivityFilterState,
 } from '@corpcal/shared';
 import type { ReportDataRequestParams } from '@/api/reportsApi';
 import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
@@ -60,17 +61,36 @@ export function activityListReportFetchParamsKey(
 }
 
 /**
+ * Ensures the report dialog always has a bounded scheduled window for fetch/export
+ * when the list (or saved filter) did not supply calendar start/end bounds.
+ */
+export function applyReportDefaultDateRangeIfUnbounded(
+  filterState: ActivityFilterState,
+  reportName: string
+): ActivityFilterState {
+  if (hasBoundedScheduledDateFilter(filterState.dateRange)) {
+    return filterState;
+  }
+  return {
+    ...filterState,
+    dateRange: buildDefaultFilterDateRangeForReport(reportName),
+    dateConfirmedFilter: 'any',
+    timeConfirmedFilter: 'any',
+  };
+}
+
+/**
  * Snapshot list preferences into ephemeral dialog state. Seeds report default
- * dates when the list has no active scheduled date range.
+ * dates when the list has no bounded scheduled date filter.
  */
 export function snapshotPreferencesForReportDialog(
   listPrefs: ActivityTablePreferences,
   reportName: string
 ): ActivityTablePreferences {
   const snapshot = structuredClone(listPrefs);
-  if (!isDateRangeActive(snapshot.filterState.dateRange)) {
-    snapshot.filterState.dateRange =
-      buildDefaultFilterDateRangeForReport(reportName);
-  }
+  snapshot.filterState = applyReportDefaultDateRangeIfUnbounded(
+    snapshot.filterState,
+    reportName
+  );
   return snapshot;
 }

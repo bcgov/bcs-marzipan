@@ -456,7 +456,7 @@ describe('renderPrintReportFragmentHtml', () => {
     expect(html).toContain('data-report-template="PLANNING"');
     expect(html).toContain('corpcal-print-pdf-first-page-title');
     expect(html).toContain('Planning Report');
-    expect(html).toContain('GCPE Corporate Calendar: Activities Schedule');
+    expect(html).not.toContain('GCPE Corporate Calendar: Activities Schedule');
     expect(html).toContain('Significance');
     expect(html).not.toContain('Release');
     expect(html).toContain('Minister announces housing investment');

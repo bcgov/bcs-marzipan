@@ -4,6 +4,7 @@ import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 
 import {
+  applyReportDefaultDateRangeIfUnbounded,
   isActivityListReportName,
   snapshotPreferencesForReportDialog,
 } from './activity-list-report-params';
@@ -44,5 +45,42 @@ describe('snapshotPreferencesForReportDialog', () => {
     );
     expect(snapshot.filterState.dateRange.startDate).not.toBe('');
     expect(snapshot.filterState.dateRange.endDate).not.toBe('');
+  });
+
+  it('seeds report default dates when only open-ended flags are set', () => {
+    const prefs: ActivityTablePreferences = {
+      ...baseListPrefs,
+      filterState: {
+        ...DEFAULT_ACTIVITY_FILTER_STATE,
+        dateRange: {
+          startDate: '',
+          endDate: '',
+          noStartDate: true,
+          noEndDate: true,
+        },
+      },
+    };
+    const snapshot = snapshotPreferencesForReportDialog(prefs, 'planning');
+    expect(snapshot.filterState.dateRange.startDate).not.toBe('');
+    expect(snapshot.filterState.dateRange.endDate).not.toBe('');
+    expect(snapshot.filterState.dateRange.noStartDate).toBe(false);
+    expect(snapshot.filterState.dateRange.noEndDate).toBe(false);
+  });
+
+  it('applyReportDefaultDateRangeIfUnbounded leaves bounded list dates', () => {
+    const filterState = {
+      ...DEFAULT_ACTIVITY_FILTER_STATE,
+      dateRange: {
+        startDate: '2026-01-01',
+        endDate: '2026-03-01',
+        noStartDate: false,
+        noEndDate: false,
+      },
+    };
+    const next = applyReportDefaultDateRangeIfUnbounded(
+      filterState,
+      'planning'
+    );
+    expect(next.dateRange).toEqual(filterState.dateRange);
   });
 });

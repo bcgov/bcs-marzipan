@@ -290,6 +290,28 @@ describe('useActivityTablePreferences', () => {
     });
   });
 
+  describe('URL sync across hook instances', () => {
+    it('updates state when search params change without setPreferences', () => {
+      const { result, rerender } = renderHook(() =>
+        useActivityTablePreferences(),
+        { wrapper: preferencesHookWrapper }
+      );
+
+      expect(result.current.preferences.searchKeyword).toBe('');
+
+      mockSearchParams = new URLSearchParams(
+        'sort=startDate&search=Minister&category=2&status=3'
+      );
+      rerender();
+
+      expect(result.current.preferences.searchKeyword).toBe('Minister');
+      expect(result.current.preferences.filterState.categoryIds).toEqual([2]);
+      expect(result.current.preferences.filterState.activityStatusIds).toEqual([
+        3,
+      ]);
+    });
+  });
+
   describe('setPreferences', () => {
     it('updates preferences and writes to sessionStorage', () => {
       const { result } = renderHook(() => useActivityTablePreferences(), {

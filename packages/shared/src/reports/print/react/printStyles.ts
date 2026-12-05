@@ -706,6 +706,9 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   --corpcal-print-sticky-section-band: 46px;
   --corpcal-print-sticky-day-band: 42px;
 }
+.corpcal-print-preview-shell .corpcal-print-section-rollup-table--no-section-heading {
+  --corpcal-print-sticky-section-band: 0px;
+}
 .corpcal-print-preview-shell .corpcal-print-section-rollup-table .corpcal-print-section-heading-cell {
   position: sticky;
   top: 0;
