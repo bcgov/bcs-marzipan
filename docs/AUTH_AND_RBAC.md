@@ -480,6 +480,14 @@ Activity list and single-activity view use **visibility** and **shared-with** to
 
 So for team-visibility activities, "comms lead in user's team" and "lead ministry maps to user's team" do **not** grant visibility; only lead team and shared-with (plus bypass) apply. When the user has no teams (`teamIds.length === 0`), they see only global-visibility activities.
 
+#### Curated Look Ahead publication scope
+
+The curated **Look Ahead** and **Exec** report data routes (`look-ahead`, `exec`) use **publication scope**: activities included in the report are not filtered by team visibility, provided they are assigned to a configured Look Ahead section (`lookAheadSection` not null/empty and within policy-allowed section keys). This supports inter-team awareness on the publication surface.
+
+- **In-app preview**: Each activity row includes `canOpenActivity`. When false, the Activity ID column shows plain text (no link). Narrative fields still follow report-type rules (`look-ahead` serves executive summary only; `exec` requires `look_ahead.exec.view`).
+- **PDF export** (`reports.look_ahead.export`, Admin / System Admin): Links in exported PDFs are always active; recipients are unknown at export time.
+- **Activity detail**: Opening `/activity/:id` still uses normal list/view visibility; users may see a row on Look Ahead without permission to open the record.
+
 #### Activity edit restriction (shared-with view-only)
 
 Users who can see an activity only because it is **shared with** one of their teams must not be able to edit it. The backend enforces this as follows:

@@ -8,13 +8,15 @@ import {
   type DateRangeValue,
 } from '@corpcal/shared';
 import {
+  DEFAULT_THIRTY_SIXTY_NINETY_TAB_DAY_COUNT,
+  defaultThirtySixtyNinetyTabDateRange,
   pacificCalendarDateFromInstant,
   THIRTY_SIXTY_NINETY_TAB_DAY_COUNTS,
   thirtySixtyNinetyTabDateRangeFromPacificDate,
   type CalendarDateString as PacificCalendarDateString,
   type ThirtySixtyNinetyTabDayCount,
 } from '@corpcal/shared/reports/thirty-sixty-ninety';
-import { ScheduledDateRangeFields } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
+import { ScheduledDateRangePopoverPanel } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -165,6 +167,24 @@ export function ActivityListReportDateRangeControl({
     );
   }, [activePreset, pacificToday, rangeEndDate, rangeStartDate]);
 
+  const defaultResetDateRange = useMemo((): DateRangeValue => {
+    const preset = defaultThirtySixtyNinetyTabDateRange(
+      DEFAULT_THIRTY_SIXTY_NINETY_TAB_DAY_COUNT,
+      anchor
+    );
+    return {
+      startDate: preset.start,
+      endDate: preset.end,
+      noStartDate: false,
+      noEndDate: false,
+    };
+  }, [anchor]);
+
+  const handleResetDates = useCallback(() => {
+    onDateRangeChange(defaultResetDateRange);
+    setActivePreset(DEFAULT_THIRTY_SIXTY_NINETY_TAB_DAY_COUNT);
+  }, [defaultResetDateRange, onDateRangeChange]);
+
   const presetMenuItems = useMemo(() => {
     if (!pacificToday) return [];
     return THIRTY_SIXTY_NINETY_TAB_DAY_COUNTS.map((tabDayCount) => {
@@ -203,7 +223,10 @@ export function ActivityListReportDateRangeControl({
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-4" align="start">
-          <ScheduledDateRangeFields
+          <ScheduledDateRangePopoverPanel
+            headerAction="reset"
+            resetDateRange={defaultResetDateRange}
+            onReset={handleResetDates}
             value={dateRange}
             onChange={(next) => {
               const preset =

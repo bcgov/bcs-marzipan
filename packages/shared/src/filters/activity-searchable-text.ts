@@ -91,6 +91,22 @@ export function activityMatchesSearchKeyword(
 /** Activity list/report row or full response — fields needed for keyword search. */
 export type ActivitySearchableSource = ActivityListItem | ActivityResponse;
 
+/**
+ * Searchable projection for corporate Look Ahead when the caller lacks exec view.
+ * Omits fields redacted from the corporate report payload (title, summary, venue).
+ */
+export function activityResponseToLookAheadCorporateSearchableInput(
+  activity: ActivitySearchableSource
+): ActivitySearchableInput {
+  const base = activityResponseToSearchableInput(activity);
+  return {
+    ...base,
+    title: '',
+    summaryPlainText: '',
+    venueText: '',
+  };
+}
+
 /** Maps an activity list/report row or full response to the shared searchable input. */
 export function activityResponseToSearchableInput(
   activity: ActivitySearchableSource

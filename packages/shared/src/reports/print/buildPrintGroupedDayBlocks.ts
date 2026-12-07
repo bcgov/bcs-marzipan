@@ -13,6 +13,7 @@ import {
 import type { PrintGroupedSectionDayBlock } from './react/PrintSectionTable';
 import {
   toPrintRowViewModel,
+  type PrintActivityLinkMode,
   type PrintReportVariant,
   type PrintRowViewModel,
 } from './react/rowViewModel';
@@ -26,6 +27,7 @@ export interface BuildPrintGroupedDayBlocksOptions {
   variant: PrintReportVariant;
   activityBaseUrl: string;
   resolveTranslationLanguageLabel?: TranslationLanguageLabelResolver;
+  linkMode?: PrintActivityLinkMode;
 }
 
 function activityDayKeys(
@@ -38,7 +40,10 @@ function toRowViewModels(
   activities: ReportActivityRow[],
   options: Pick<
     BuildPrintGroupedDayBlocksOptions,
-    'activityBaseUrl' | 'variant' | 'resolveTranslationLanguageLabel'
+    | 'activityBaseUrl'
+    | 'variant'
+    | 'resolveTranslationLanguageLabel'
+    | 'linkMode'
   >
 ): PrintRowViewModel[] {
   return activities.map((activity) =>
@@ -47,6 +52,7 @@ function toRowViewModels(
       dateCellStyle: 'shortNoYear',
       variant: options.variant,
       resolveTranslationLanguageLabel: options.resolveTranslationLanguageLabel,
+      linkMode: options.linkMode,
     })
   );
 }

@@ -24,7 +24,7 @@ import {
 } from '@/api/lookupsApi';
 import {
   isDateRangeActive,
-  ScheduledDateRangeFields,
+  ScheduledDateRangePopoverPanel,
   type DateRangeValue,
 } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
 import {
@@ -41,6 +41,7 @@ import {
   historySummaryHasActiveFilters,
   historySummaryHasClearableFilters,
   HistoryTableLoading,
+  isDefaultGlobalHistoryDateRange,
   isGlobalHistoryDateRangeActive,
   resolveHistoryEmptyVariant,
   toGlobalActivityHistoryViewModel,
@@ -160,6 +161,7 @@ function DateFilter({
   onChange: (value: DateRangeValue) => void;
 }) {
   const active = isDateRangeActive(value);
+  const defaultDateRange = createDefaultGlobalHistoryDateRange();
 
   return (
     <Popover>
@@ -168,21 +170,25 @@ function DateFilter({
           label="Date"
           active={active}
           count={active ? 1 : 0}
-          onClear={() => onChange(createDefaultGlobalHistoryDateRange())}
-          clearAriaLabel="Clear date filter"
+          onClear={() => onChange(defaultDateRange)}
+          clearAriaLabel="Reset date filter"
         />
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <div className="p-3">
-          <div className="mb-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
-            Date
-          </div>
-          <ScheduledDateRangeFields
+          <ScheduledDateRangePopoverPanel
+            title="Date"
+            headerAction="reset"
+            resetDateRange={defaultDateRange}
+            onReset={() => onChange(defaultDateRange)}
+            showHeaderAction={
+              isDateRangeActive(value) &&
+              !isDefaultGlobalHistoryDateRange(value)
+            }
             value={value}
             onChange={onChange}
             startNoDateLabel="No start date"
             endNoDateLabel="No end date"
-            showClearButton={false}
           />
         </div>
       </PopoverContent>

@@ -3,6 +3,7 @@
  */
 export type {
   LookAheadDataResponse,
+  LookAheadBundleReportDataResponse,
   ReportDataMeta,
   ReportDataResponse,
   ReportSectionData,

@@ -3,7 +3,10 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 
 import { PERMISSIONS } from '@corpcal/shared';
-import type { ReportDataResponse } from '@corpcal/shared/api/types';
+import type {
+  LookAheadBundleReportDataResponse,
+  ReportDataResponse,
+} from '@corpcal/shared/api/types';
 import {
   reportDataQuerySchema,
   type ReportDataQueryParams,
@@ -18,12 +21,36 @@ import {
   RequirePermission,
 } from '../policy/decorators/require-permission.decorator';
 import type { RequestContext as RequestContextType } from '../policy/dto/user-context.dto';
+import { assertLookAheadPdfExportAccess } from './assert-report-type-access';
 import { ReportsService } from './reports.service';
 
 @ApiTags('reports')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
+
+  @Get('data/look-ahead-bundle')
+  @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
+  @ApiOperation({
+    summary:
+      'Curated Look Ahead bundle (corporate and optional exec) in one request',
+  })
+  @ApiZodQueries(reportDataQuerySchema)
+  @ApiResponse({
+    status: 200,
+    description: 'Look Ahead bundle report payloads',
+  })
+  async getLookAheadBundleReportData(
+    @Query(new ZodValidationPipe(reportDataQuerySchema))
+    query: ReportDataQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{ success: true; data: LookAheadBundleReportDataResponse }> {
+    const data = await this.reportsService.getLookAheadBundleReportData(
+      query,
+      ctx
+    );
+    return { success: true, data };
+  }
 
   @Get('data/:type')
   @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
@@ -105,7 +132,7 @@ export class ReportsController {
   }
 
   @Get('export/:type/pdf')
-  @RequirePermission(PERMISSIONS.REPORTS.VIEW)
+  @RequireAnyPermission(PERMISSIONS.REPORTS.VIEW, PERMISSIONS.LOOK_AHEAD.VIEW)
   @ApiOperation({ summary: 'Export report as PDF' })
   @ApiZodQueries(reportDataQuerySchema)
   @ApiResponse({
@@ -119,6 +146,7 @@ export class ReportsController {
     query: ReportDataQueryParams,
     @RequestContext() ctx: RequestContextType
   ): Promise<void> {
+    assertLookAheadPdfExportAccess(type, ctx.user?.permissions);
     const data = await this.reportsService.getReportData(type, query, ctx);
     const buffer = await this.reportsService.generateReportPdfBuffer(
       type,

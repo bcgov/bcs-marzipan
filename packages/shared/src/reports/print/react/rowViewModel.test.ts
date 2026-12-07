@@ -9,6 +9,7 @@ import {
   buildTranslationsLine,
   compareActivitiesForPrint,
   createCompareActivitiesForPrint,
+  lookAheadExecutiveSummaryPlaceholder,
   resolveLeadOrgForPrint,
   splitActivityDisplayIdForPrint,
   toPrintRowViewModel,
@@ -606,6 +607,53 @@ describe('compareActivitiesForPrint', () => {
     };
     const sorted = [a, b, c].sort(compareActivitiesForPrint);
     expect(sorted.map((s) => s.id)).toEqual([2, 3, 1]);
+  });
+});
+
+describe('lookAheadExecutiveSummaryPlaceholder', () => {
+  it('uses lead org when set', () => {
+    expect(lookAheadExecutiveSummaryPlaceholder('Ministry X', 'TEAM')).toBe(
+      'Placeholder for Ministry X.'
+    );
+  });
+
+  it('falls back to ministry/team acronym', () => {
+    expect(lookAheadExecutiveSummaryPlaceholder(null, 'MOH')).toBe(
+      'Placeholder for MOH.'
+    );
+  });
+
+  it('uses generic copy when no label', () => {
+    expect(lookAheadExecutiveSummaryPlaceholder(null, null)).toBe(
+      'Placeholder only.'
+    );
+  });
+});
+
+describe('toPrintRowViewModel permissionAware links', () => {
+  it('omits href when canOpenActivity is false', () => {
+    const row = toPrintRowViewModel(
+      { ...BASE_ACTIVITY, canOpenActivity: false },
+      {
+        activityBaseUrl: 'https://example.test',
+        variant: 'lookAhead',
+        linkMode: 'permissionAware',
+      }
+    );
+    expect(row.activityLink.label).toBe('ACT-42');
+    expect(row.activityLink.href).toBeUndefined();
+  });
+
+  it('includes href when linkMode is alwaysLinked', () => {
+    const row = toPrintRowViewModel(
+      { ...BASE_ACTIVITY, canOpenActivity: false },
+      {
+        activityBaseUrl: 'https://example.test',
+        variant: 'lookAhead',
+        linkMode: 'alwaysLinked',
+      }
+    );
+    expect(row.activityLink.href).toBe('https://example.test/activity/42');
   });
 });
 
