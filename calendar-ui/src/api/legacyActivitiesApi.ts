@@ -40,9 +40,16 @@ export type LegacyActivityDetails = LegacyActivity & {
   };
   lookAhead?: {
     executiveSummary: string | null;
+    section: string | null;
+  };
+  schedule: {
+    schedulingNotes: string | null;
+    startTime: string | null;
+    endTime: string | null;
   };
   comms: {
     materials: string[];
+    newsReleaseDateTime: { date: string; time: string } | null;
     newsReleaseOrigin: string | null;
     newsReleaseDistribution: string | null;
     translations: string[];
@@ -52,6 +59,9 @@ export type LegacyActivityDetails = LegacyActivity & {
     governmentRepresentatives: string[];
     eventPlanners: string[];
     venueCity: string | null;
+  };
+  sharing: {
+    sharedWith: string[];
   };
 };
 

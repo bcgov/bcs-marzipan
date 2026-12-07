@@ -107,7 +107,12 @@ describe('LegacyActivitiesService', () => {
             significance: 'Important',
             notes: 'Restricted notes',
             executiveSummary: 'Historical executive summary',
+            lookAheadSection: 'Events',
+            schedulingNotes: 'Scheduling is subject to approval.',
+            StartDateTime: '2022-01-03 15:50:00.000',
+            EndDateTime: '2022-01-03 17:30:00.000',
             commsMaterials: ['News release', 'Social media'],
+            NewsReleaseDateTime: '2022-01-03 15:50:00.000',
             newsReleaseOrigin: 'Ministry',
             newsReleaseDistribution: 'Province-wide',
             translations: ['French', 'Punjabi'],
@@ -116,6 +121,7 @@ describe('LegacyActivitiesService', () => {
             governmentRepresentatives: ['Minister One', 'Minister Two'],
             eventPlanners: ['Planner One'],
             venueCity: 'Community Hall, Prince Rupert',
+            'Shared With': 'Team One, Team Two',
             unrelatedSecret: 'Do not expose',
           },
         },
@@ -141,8 +147,14 @@ describe('LegacyActivitiesService', () => {
         tags: ['Health', 'Community'],
         significance: 'Important',
       },
+      schedule: {
+        schedulingNotes: 'Scheduling is subject to approval.',
+        startTime: '15:50',
+        endTime: '17:30',
+      },
       comms: {
         materials: ['News release', 'Social media'],
+        newsReleaseDateTime: { date: '2022-01-03', time: '15:50' },
         newsReleaseOrigin: 'Ministry',
         newsReleaseDistribution: 'Province-wide',
         translations: ['French', 'Punjabi'],
@@ -153,6 +165,7 @@ describe('LegacyActivitiesService', () => {
         eventPlanners: ['Planner One'],
         venueCity: 'Community Hall, Prince Rupert',
       },
+      sharing: { sharedWith: ['Team One, Team Two'] },
     });
     expect(await service.getById(1, true)).toEqual({
       ...restricted,
@@ -161,7 +174,10 @@ describe('LegacyActivitiesService', () => {
     expect(await service.getById(1, false, true)).toEqual({
       ...restricted,
       lookAheadStatus: 'changed',
-      lookAhead: { executiveSummary: 'Historical executive summary' },
+      lookAhead: {
+        executiveSummary: 'Historical executive summary',
+        section: 'Events',
+      },
     });
   });
 
@@ -182,7 +198,12 @@ describe('LegacyActivitiesService', () => {
             significance: { text: 'Not a text value' },
             notes: null,
             executive_summary: { text: 'Not a text value' },
+            HqSection: 3,
+            scheduling_notes: { text: 'Not a text value' },
+            StartDateTime: '2022-01-03',
+            EndDateTime: '2022-01-03T17:30:00Z',
             commsMaterials: 'News release',
+            NewsReleaseDateTime: '2022-01-03T17:30:00Z',
             newsReleaseOrigin: 123,
             newsReleaseDistribution: null,
             translations: ['French', null, 2],
@@ -190,6 +211,7 @@ describe('LegacyActivitiesService', () => {
             governmentRepresentatives: ['Minister', null, 2],
             eventPlanners: 'Planner',
             venueCity: null,
+            sharedWith: ['Team One', null, 2, 'Team Two'],
           },
         },
       ]),
@@ -214,8 +236,10 @@ describe('LegacyActivitiesService', () => {
         significance: null,
         notes: null,
       },
+      schedule: { schedulingNotes: null, startTime: null, endTime: null },
       comms: {
         materials: ['News release'],
+        newsReleaseDateTime: null,
         newsReleaseOrigin: null,
         newsReleaseDistribution: null,
         translations: ['French'],
@@ -226,11 +250,47 @@ describe('LegacyActivitiesService', () => {
         eventPlanners: ['Planner'],
         venueCity: 'Burnaby',
       },
+      sharing: { sharedWith: ['Team One', 'Team Two'] },
     });
     expect(await service.getById(2, false, true)).toMatchObject({
-      lookAhead: { executiveSummary: null },
+      lookAhead: { executiveSummary: null, section: '3' },
     });
   });
+
+  it.each([
+    ['2022-01-03 15:50:00.000', '15:50'],
+    ['2022-07-03 15:50:00.000', '15:50'],
+    ['2022-01-03 00:00:00.000', '00:00'],
+    ['2022-01-03', null],
+    ['2022-02-30 15:50:00.000', null],
+    ['2022-01-03 25:00:00.000', null],
+    ['2022-01-03 15:50:60.000', null],
+    ['2022-01-03T15:50:00Z', null],
+    [null, null],
+  ])(
+    'reads recorded local time from %s without shifting it',
+    async (value, expected) => {
+      const chain = {
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        limit: vi
+          .fn()
+          .mockResolvedValue([
+            { rawRecord: { StartDateTime: value, EndDateTime: value } },
+          ]),
+      };
+      const service = new LegacyActivitiesService({
+        db: { select: vi.fn().mockReturnValue(chain) },
+      } as unknown as DatabaseService);
+
+      expect((await service.getById(1))?.schedule).toEqual({
+        schedulingNotes: null,
+        startTime: expected,
+        endTime: expected,
+      });
+    }
+  );
 
   it('passes notes access from the authenticated user to the details service', async () => {
     const service = { getById: vi.fn().mockResolvedValue({ id: 1 }) };

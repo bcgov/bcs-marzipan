@@ -3,6 +3,7 @@ import { FormSectionDivider } from '@/components/ui/form-section-divider';
 import {
   CORP_PACIFIC_TIME_ZONE,
   formatExactDate,
+  formatTime12h,
   parseDateOnlyString,
 } from '@/lib/datetime-utils';
 
@@ -103,6 +104,10 @@ function toLegacySections(
                 label: 'Look Ahead Status',
                 value: toDisplayValue(activity.lookAheadStatus),
               },
+              {
+                label: 'Look Ahead Section',
+                value: toDisplayValue(activity.lookAhead.section),
+              },
             ],
           },
         ]
@@ -111,7 +116,23 @@ function toLegacySections(
       title: 'Schedule',
       fields: [
         { label: 'Start Date', value: formatDate(activity.startDate) },
+        {
+          label: 'Start Time',
+          value: activity.schedule.startTime
+            ? formatTime12h(activity.schedule.startTime)
+            : '-',
+        },
         { label: 'End Date', value: formatDate(activity.endDate) },
+        {
+          label: 'End Time',
+          value: activity.schedule.endTime
+            ? formatTime12h(activity.schedule.endTime)
+            : '-',
+        },
+        {
+          label: 'Scheduling and approval notes',
+          value: toDisplayValue(activity.schedule.schedulingNotes),
+        },
       ],
     },
     {
@@ -120,6 +141,12 @@ function toLegacySections(
         {
           label: 'Comms Materials',
           value: toDisplayValue(activity.comms.materials.join(', ')),
+        },
+        {
+          label: 'News Release Date and Time',
+          value: activity.comms.newsReleaseDateTime
+            ? `${formatDate(activity.comms.newsReleaseDateTime.date)} at ${formatTime12h(activity.comms.newsReleaseDateTime.time)}`
+            : '-',
         },
         {
           label: 'News Release Origin',
@@ -168,8 +195,12 @@ function toLegacySections(
       title: 'Sharing',
       fields: [
         {
+          label: 'Comms Contact',
+          value: toDisplayValue(activity.commsContactName),
+        },
+        {
           label: 'Shared With',
-          value: 'No legacy sharing metadata available.',
+          value: toDisplayValue(activity.sharing.sharedWith.join(', ')),
         },
       ],
     },

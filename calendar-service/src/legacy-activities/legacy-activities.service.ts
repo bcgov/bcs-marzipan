@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
+import { isCalendarDateString, isCivilTimeString } from '@corpcal/shared';
 
 import { DatabaseService } from '../database/database.service';
 
@@ -47,9 +48,16 @@ export type LegacyActivityDetails = LegacyActivityListRow & {
   };
   lookAhead?: {
     executiveSummary: string | null;
+    section: string | null;
+  };
+  schedule: {
+    schedulingNotes: string | null;
+    startTime: string | null;
+    endTime: string | null;
   };
   comms: {
     materials: string[];
+    newsReleaseDateTime: { date: string; time: string } | null;
     newsReleaseOrigin: string | null;
     newsReleaseDistribution: string | null;
     translations: string[];
@@ -60,6 +68,9 @@ export type LegacyActivityDetails = LegacyActivityListRow & {
     eventPlanners: string[];
     venueCity: string | null;
   };
+  sharing: {
+    sharedWith: string[];
+  };
 };
 
 function readLegacyText(value: unknown): string | null {
@@ -68,6 +79,31 @@ function readLegacyText(value: unknown): string | null {
 
 function readLegacyBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
+}
+
+function readLegacySection(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return String(value);
+  }
+  return readLegacyText(value);
+}
+
+function readLegacyDateTime(
+  value: unknown
+): { date: string; time: string } | null {
+  if (typeof value !== 'string') return null;
+  const match =
+    /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}):([0-5]\d)(?:\.\d{1,3})?$/.exec(
+      value.trim()
+    );
+  if (
+    !match ||
+    !isCalendarDateString(match[1]) ||
+    !isCivilTimeString(match[2])
+  ) {
+    return null;
+  }
+  return { date: match[1], time: match[2] };
 }
 
 function readLegacyTextList(value: unknown): string[] {
@@ -229,8 +265,23 @@ export class LegacyActivitiesService {
         significance: readLegacyText(raw.significance),
         ...(canViewNotes ? { notes: readLegacyText(raw.notes) } : {}),
       },
+      schedule: {
+        schedulingNotes: readLegacyText(
+          raw.schedulingNotes ?? raw.scheduling_notes
+        ),
+        startTime:
+          readLegacyDateTime(raw.StartDateTime ?? raw.startDateTime)?.time ??
+          null,
+        endTime:
+          readLegacyDateTime(raw.EndDateTime ?? raw.endDateTime)?.time ?? null,
+      },
       comms: {
         materials: readLegacyTextList(raw.commsMaterials),
+        newsReleaseDateTime: readLegacyDateTime(
+          raw.NewsReleaseDateTime ??
+            raw.newsReleaseDateTime ??
+            raw.news_release_date_time
+        ),
         newsReleaseOrigin: readLegacyText(raw.newsReleaseOrigin),
         newsReleaseDistribution: readLegacyText(raw.newsReleaseDistribution),
         translations: readLegacyTextList(raw.translations),
@@ -243,11 +294,23 @@ export class LegacyActivitiesService {
         eventPlanners: readLegacyTextList(raw.eventPlanners),
         venueCity: readLegacyText(raw.venueCity) ?? activity.locationName,
       },
+      sharing: {
+        sharedWith: readLegacyTextList(
+          raw.SharedWith ?? raw.sharedWith ?? raw['Shared With']
+        ),
+      },
       ...(canViewLookAhead
         ? {
             lookAhead: {
               executiveSummary: readLegacyText(
                 raw.executiveSummary ?? raw.executive_summary ?? raw.hqComments
+              ),
+              section: readLegacySection(
+                raw.lookAheadSection ??
+                  raw.LookAheadSection ??
+                  raw.look_ahead_section ??
+                  raw.HqSection ??
+                  raw.hqSection
               ),
             },
           }

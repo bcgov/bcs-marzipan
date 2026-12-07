@@ -30,8 +30,10 @@ const activity: LegacyActivityDetailsData = {
     tags: [],
     significance: null,
   },
+  schedule: { schedulingNotes: null, startTime: null, endTime: null },
   comms: {
     materials: [],
+    newsReleaseDateTime: null,
     newsReleaseOrigin: null,
     newsReleaseDistribution: null,
     translations: [],
@@ -42,9 +44,104 @@ const activity: LegacyActivityDetailsData = {
     eventPlanners: [],
     venueCity: null,
   },
+  sharing: { sharedWith: [] },
 };
 
 describe('LegacyActivityDetails', () => {
+  it('shows Comms Contact followed by Shared With as read-only text', () => {
+    render(
+      <LegacyActivityDetails
+        activity={{
+          ...activity,
+          commsContactName: 'Jordan Lee',
+          sharing: { sharedWith: ['Team One', 'Team Two'] },
+        }}
+      />
+    );
+
+    const section = screen.getByRole('heading', {
+      name: 'Sharing',
+    }).parentElement;
+    expect(section).not.toBeNull();
+    expect(
+      Array.from(section!.querySelectorAll('dt'), (label) => label.textContent)
+    ).toEqual(['Comms Contact', 'Shared With']);
+    expect(
+      within(section!).getByText('Comms Contact').nextElementSibling
+    ).toHaveTextContent('Jordan Lee');
+    expect(
+      within(section!).getByText('Shared With').nextElementSibling
+    ).toHaveTextContent('Team One, Team Two');
+    expect(within(section!).queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('shows placeholders for missing sharing information', () => {
+    render(<LegacyActivityDetails activity={activity} />);
+
+    expect(
+      screen.getByText('Comms Contact').nextElementSibling
+    ).toHaveTextContent('-');
+    expect(
+      screen.getByText('Shared With').nextElementSibling
+    ).toHaveTextContent('-');
+  });
+
+  it('shows scheduling and approval notes after the dates as read-only text', () => {
+    render(
+      <LegacyActivityDetails
+        activity={{
+          ...activity,
+          startDate: '2025-01-14',
+          endDate: '2025-01-15',
+          schedule: {
+            schedulingNotes: 'Scheduling is subject to approval.',
+            startTime: '15:50',
+            endTime: '17:30',
+          },
+        }}
+      />
+    );
+
+    const section = screen.getByRole('heading', {
+      name: 'Schedule',
+    }).parentElement;
+    expect(section).not.toBeNull();
+    expect(
+      Array.from(section!.querySelectorAll('dt'), (label) => label.textContent)
+    ).toEqual([
+      'Start Date',
+      'Start Time',
+      'End Date',
+      'End Time',
+      'Scheduling and approval notes',
+    ]);
+    expect(
+      within(section!).getByText('Start Time').nextElementSibling
+    ).toHaveTextContent('3:50 pm');
+    expect(
+      within(section!).getByText('End Time').nextElementSibling
+    ).toHaveTextContent('5:30 pm');
+    expect(
+      within(section!).getByText('Scheduling and approval notes')
+        .nextElementSibling
+    ).toHaveTextContent('Scheduling is subject to approval.');
+    expect(within(section!).queryAllByRole('textbox')).toHaveLength(0);
+  });
+
+  it('shows a placeholder for missing scheduling and approval notes', () => {
+    render(<LegacyActivityDetails activity={activity} />);
+
+    expect(screen.getByText('Start Time').nextElementSibling).toHaveTextContent(
+      '-'
+    );
+    expect(screen.getByText('End Time').nextElementSibling).toHaveTextContent(
+      '-'
+    );
+    expect(
+      screen.getByText('Scheduling and approval notes').nextElementSibling
+    ).toHaveTextContent('-');
+  });
+
   it('shows Comms information as read-only text without organization fields', () => {
     render(
       <LegacyActivityDetails
@@ -54,6 +151,7 @@ describe('LegacyActivityDetails', () => {
           ministryName: 'Ministry name',
           comms: {
             materials: ['News release', 'Social media'],
+            newsReleaseDateTime: { date: '2022-01-03', time: '15:50' },
             newsReleaseOrigin: 'Ministry',
             newsReleaseDistribution: 'Province-wide',
             translations: ['French', 'Punjabi'],
@@ -67,6 +165,7 @@ describe('LegacyActivityDetails', () => {
     const section = within(comms!);
     for (const [label, value] of [
       ['Comms Materials', 'News release, Social media'],
+      ['News Release Date and Time', 'Jan 3, 2022 at 3:50 pm'],
       ['News Release Origin', 'Ministry'],
       ['News Release Distribution', 'Province-wide'],
       ['Translations', 'French, Punjabi'],
@@ -75,6 +174,15 @@ describe('LegacyActivityDetails', () => {
         value
       );
     }
+    expect(
+      Array.from(comms!.querySelectorAll('dt'), (label) => label.textContent)
+    ).toEqual([
+      'Comms Materials',
+      'News Release Date and Time',
+      'News Release Origin',
+      'News Release Distribution',
+      'Translations',
+    ]);
     expect(section.queryByText('Lead Organization')).not.toBeInTheDocument();
     expect(section.queryByText('Ministry name')).not.toBeInTheDocument();
     expect(section.queryAllByRole('textbox')).toHaveLength(0);
@@ -88,6 +196,7 @@ describe('LegacyActivityDetails', () => {
     const section = within(comms!);
     for (const label of [
       'Comms Materials',
+      'News Release Date and Time',
       'News Release Origin',
       'News Release Distribution',
       'Translations',
@@ -104,7 +213,10 @@ describe('LegacyActivityDetails', () => {
         activity={{
           ...activity,
           lookAheadStatus: 'changed',
-          lookAhead: { executiveSummary: 'Historical executive summary' },
+          lookAhead: {
+            executiveSummary: 'Historical executive summary',
+            section: 'Events',
+          },
         }}
       />
     );
@@ -119,18 +231,30 @@ describe('LegacyActivityDetails', () => {
     expect(
       within(section!).getByText('Look Ahead Status').nextElementSibling
     ).toHaveTextContent('changed');
+    expect(
+      within(section!).getByText('Look Ahead Section').nextElementSibling
+    ).toHaveTextContent('Events');
+    expect(
+      Array.from(section!.querySelectorAll('dt'), (label) => label.textContent)
+    ).toEqual(['Executive Summary', 'Look Ahead Status', 'Look Ahead Section']);
     expect(within(section!).queryAllByRole('textbox')).toHaveLength(0);
   });
 
   it('shows a placeholder for a missing executive summary when Look Ahead is visible', () => {
     render(
       <LegacyActivityDetails
-        activity={{ ...activity, lookAhead: { executiveSummary: null } }}
+        activity={{
+          ...activity,
+          lookAhead: { executiveSummary: null, section: null },
+        }}
       />
     );
 
     expect(
       screen.getByText('Executive Summary').nextElementSibling
+    ).toHaveTextContent('-');
+    expect(
+      screen.getByText('Look Ahead Section').nextElementSibling
     ).toHaveTextContent('-');
   });
 
