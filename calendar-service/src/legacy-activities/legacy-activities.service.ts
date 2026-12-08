@@ -2,7 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
-import { isCalendarDateString, isCivilTimeString } from '@corpcal/shared';
+import {
+  CORP_PACIFIC_TIME_ZONE,
+  isCalendarDateString,
+  isCivilTimeString,
+  pacificCalendarDateFromInstant,
+} from '@corpcal/shared';
+import type {
+  LegacyActivity,
+  LegacyActivityDetails as LegacyActivityDetailsContract,
+} from '@corpcal/shared/api/types';
 
 import { DatabaseService } from '../database/database.service';
 
@@ -17,61 +26,21 @@ export type LegacyActivityListQuery = {
   offset?: number | string;
 };
 
-export type LegacyActivityListRow = {
-  id: number;
-  displayId: string;
-  title: string | null;
-  summary: string | null;
-  startDate: string | null;
-  endDate: string | null;
-  activityStatusId: number;
-  activityStatus: string;
-  lookAheadStatus: string | null;
-  leadOrgName: string | null;
-  ministryName: string | null;
-  locationName: string | null;
-  commsMaterials: string[];
-  translations: string[];
-  commsContactName: string | null;
+type LegacyActivityTimestamps = {
   createdDateTime: Date | string | null;
   importedAt: Date | string | null;
 };
 
-export type LegacyActivityDetails = LegacyActivityListRow & {
-  overview: {
-    category: string[];
-    confidential: boolean | null;
-    issue: boolean | null;
-    tags: string[];
-    significance: string | null;
-    notes?: string | null;
-  };
-  lookAhead?: {
-    executiveSummary: string | null;
-    section: string | null;
-  };
-  schedule: {
-    schedulingNotes: string | null;
-    startTime: string | null;
-    endTime: string | null;
-  };
-  comms: {
-    materials: string[];
-    newsReleaseDateTime: { date: string; time: string } | null;
-    newsReleaseOrigin: string | null;
-    newsReleaseDistribution: string | null;
-    translations: string[];
-  };
-  event: {
-    premierStatus: string | null;
-    governmentRepresentatives: string[];
-    eventPlanners: string[];
-    venueCity: string | null;
-  };
-  sharing: {
-    sharedWith: string[];
-  };
-};
+export type LegacyActivityListRow = Omit<
+  LegacyActivity,
+  keyof LegacyActivityTimestamps
+> &
+  LegacyActivityTimestamps;
+export type LegacyActivityDetails = Omit<
+  LegacyActivityDetailsContract,
+  keyof LegacyActivityTimestamps
+> &
+  LegacyActivityTimestamps;
 
 function readLegacyText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -93,7 +62,7 @@ function readLegacyDateTime(
 ): { date: string; time: string } | null {
   if (typeof value !== 'string') return null;
   const match =
-    /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}):([0-5]\d)(?:\.\d{1,3})?$/.exec(
+    /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::([0-5]\d)(?:\.\d{1,9})?)?(Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/.exec(
       value.trim()
     );
   if (
@@ -103,7 +72,17 @@ function readLegacyDateTime(
   ) {
     return null;
   }
-  return { date: match[1], time: match[2] };
+  if (!match[4]) return { date: match[1], time: match[2] };
+  const instant = new Date(value.trim().replace(' ', 'T'));
+  const date = pacificCalendarDateFromInstant(instant);
+  if (!date) return null;
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: CORP_PACIFIC_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(instant);
+  return isCivilTimeString(time) ? { date, time } : null;
 }
 
 function readLegacyTextList(value: unknown): string[] {
@@ -248,9 +227,15 @@ export class LegacyActivitiesService {
       rawRecord && typeof rawRecord === 'object' && !Array.isArray(rawRecord)
         ? (rawRecord as Record<string, unknown>)
         : {};
+    const startDateTime = readLegacyDateTime(
+      raw.StartDateTime ?? raw.startDateTime
+    );
+    const endDateTime = readLegacyDateTime(raw.EndDateTime ?? raw.endDateTime);
 
     return {
       ...activity,
+      startDate: startDateTime?.date ?? activity.startDate,
+      endDate: endDateTime?.date ?? activity.endDate,
       commsMaterials: readLegacyTextList(raw.commsMaterials),
       translations: readLegacyTextList(raw.translations),
       commsContactName: readLegacyText(raw.commsContactName),
@@ -269,11 +254,8 @@ export class LegacyActivitiesService {
         schedulingNotes: readLegacyText(
           raw.schedulingNotes ?? raw.scheduling_notes
         ),
-        startTime:
-          readLegacyDateTime(raw.StartDateTime ?? raw.startDateTime)?.time ??
-          null,
-        endTime:
-          readLegacyDateTime(raw.EndDateTime ?? raw.endDateTime)?.time ?? null,
+        startTime: startDateTime?.time ?? null,
+        endTime: endDateTime?.time ?? null,
       },
       comms: {
         materials: readLegacyTextList(raw.commsMaterials),
@@ -295,6 +277,9 @@ export class LegacyActivitiesService {
         venueCity: readLegacyText(raw.venueCity) ?? activity.locationName,
       },
       sharing: {
+        leadTeam: readLegacyText(
+          raw['Lead Team'] ?? raw.LeadTeam ?? raw.leadTeam ?? raw.lead_team
+        ),
         sharedWith: readLegacyTextList(
           raw.SharedWith ?? raw.sharedWith ?? raw['Shared With']
         ),

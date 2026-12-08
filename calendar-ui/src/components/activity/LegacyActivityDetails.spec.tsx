@@ -44,17 +44,20 @@ const activity: LegacyActivityDetailsData = {
     eventPlanners: [],
     venueCity: null,
   },
-  sharing: { sharedWith: [] },
+  sharing: { leadTeam: null, sharedWith: [] },
 };
 
 describe('LegacyActivityDetails', () => {
-  it('shows Comms Contact followed by Shared With as read-only text', () => {
+  it('shows Lead Team, Comms Contact, and Shared With as read-only text', () => {
     render(
       <LegacyActivityDetails
         activity={{
           ...activity,
           commsContactName: 'Jordan Lee',
-          sharing: { sharedWith: ['Team One', 'Team Two'] },
+          sharing: {
+            leadTeam: 'Regional Operations',
+            sharedWith: ['Team One', 'Team Two'],
+          },
         }}
       />
     );
@@ -65,7 +68,10 @@ describe('LegacyActivityDetails', () => {
     expect(section).not.toBeNull();
     expect(
       Array.from(section!.querySelectorAll('dt'), (label) => label.textContent)
-    ).toEqual(['Comms Contact', 'Shared With']);
+    ).toEqual(['Lead Team', 'Comms Contact', 'Shared With']);
+    expect(
+      within(section!).getByText('Lead Team').nextElementSibling
+    ).toHaveTextContent('Regional Operations');
     expect(
       within(section!).getByText('Comms Contact').nextElementSibling
     ).toHaveTextContent('Jordan Lee');
@@ -78,6 +84,9 @@ describe('LegacyActivityDetails', () => {
   it('shows placeholders for missing sharing information', () => {
     render(<LegacyActivityDetails activity={activity} />);
 
+    expect(screen.getByText('Lead Team').nextElementSibling).toHaveTextContent(
+      '-'
+    );
     expect(
       screen.getByText('Comms Contact').nextElementSibling
     ).toHaveTextContent('-');
@@ -86,7 +95,7 @@ describe('LegacyActivityDetails', () => {
     ).toHaveTextContent('-');
   });
 
-  it('shows scheduling and approval notes after the dates as read-only text', () => {
+  it('groups schedule dates and times before the notes as read-only text', () => {
     render(
       <LegacyActivityDetails
         activity={{
@@ -110,8 +119,8 @@ describe('LegacyActivityDetails', () => {
       Array.from(section!.querySelectorAll('dt'), (label) => label.textContent)
     ).toEqual([
       'Start Date',
-      'Start Time',
       'End Date',
+      'Start Time',
       'End Time',
       'Scheduling and approval notes',
     ]);
@@ -307,6 +316,22 @@ describe('LegacyActivityDetails', () => {
         value
       );
     }
+    expect(
+      Array.from(overview!.querySelectorAll('dt'), (label) =>
+        label.textContent?.trim()
+      )
+    ).toEqual([
+      'Category',
+      'Title',
+      'Confidential',
+      'Issue',
+      'Summary',
+      'Significance',
+      'Lead Organization',
+      'Ministry',
+      'Tags',
+      'Notes',
+    ]);
     expect(section.queryAllByRole('textbox')).toHaveLength(0);
   });
 
@@ -364,6 +389,8 @@ describe('LegacyActivityDetails', () => {
     expect(
       event.getByText('Event Planners').nextElementSibling
     ).toHaveTextContent('Planner One');
+    expect(event.queryByText('Created At')).not.toBeInTheDocument();
+    expect(event.queryByText('Imported At')).not.toBeInTheDocument();
     expect(
       event.getByText('Venue and City').nextElementSibling
     ).toHaveTextContent('Community Hall, Prince Rupert');
@@ -382,27 +409,5 @@ describe('LegacyActivityDetails', () => {
     ]) {
       expect(screen.getByText(label).nextElementSibling).toHaveTextContent('-');
     }
-  });
-
-  it('shows the creation timestamp instead of the import timestamp', () => {
-    render(<LegacyActivityDetails activity={activity} />);
-
-    expect(screen.getByText('Created At').nextElementSibling).toHaveTextContent(
-      'Jan 15, 2025 at 1:00 pm PCT'
-    );
-    expect(screen.queryByText('Imported At')).not.toBeInTheDocument();
-  });
-
-  it('shows a placeholder when the original creation timestamp is unknown', () => {
-    render(
-      <LegacyActivityDetails
-        activity={{ ...activity, createdDateTime: null }}
-      />
-    );
-
-    expect(screen.getByText('Created At').nextElementSibling).toHaveTextContent(
-      '-'
-    );
-    expect(screen.queryByText('Imported At')).not.toBeInTheDocument();
   });
 });

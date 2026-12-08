@@ -16,6 +16,10 @@ export type {
   ReportActivityRow,
 } from '../schemas/activity-list-item.schema';
 export type {
+  LegacyActivity,
+  LegacyActivityDetails,
+} from '../schemas/legacy-activity.schema';
+export type {
   ActivityFlagResponse,
   UpsertActivityFlagsRequest,
 } from '../schemas/activity-flag.schema';

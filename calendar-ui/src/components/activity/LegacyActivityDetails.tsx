@@ -1,7 +1,6 @@
 import type { LegacyActivityDetails as LegacyActivityDetailsData } from '@/api/legacyActivitiesApi';
 import { FormSectionDivider } from '@/components/ui/form-section-divider';
 import {
-  CORP_PACIFIC_TIME_ZONE,
   formatExactDate,
   formatTime12h,
   parseDateOnlyString,
@@ -28,18 +27,6 @@ function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime())
     ? value
     : formatExactDate(date, { includeYear: true });
-}
-
-function formatCreatedAt(value: string | null): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return formatExactDate(date, {
-    includeYear: true,
-    includeTime: true,
-    appendPacificTimeAbbrev: true,
-    timeZone: CORP_PACIFIC_TIME_ZONE,
-  });
 }
 
 function toDisplayValue(value: string | null | undefined): string {
@@ -74,6 +61,10 @@ function toLegacySections(
         },
         { label: 'Summary', value: toDisplayValue(activity.summary) },
         {
+          label: 'Significance',
+          value: toDisplayValue(activity.overview.significance),
+        },
+        {
           label: 'Lead Organization',
           value: toDisplayValue(activity.leadOrgName),
         },
@@ -81,10 +72,6 @@ function toLegacySections(
         {
           label: 'Tags',
           value: toDisplayValue(activity.overview.tags.join(', ')),
-        },
-        {
-          label: 'Significance',
-          value: toDisplayValue(activity.overview.significance),
         },
         ...('notes' in activity.overview
           ? [{ label: 'Notes', value: toDisplayValue(activity.overview.notes) }]
@@ -116,13 +103,13 @@ function toLegacySections(
       title: 'Schedule',
       fields: [
         { label: 'Start Date', value: formatDate(activity.startDate) },
+        { label: 'End Date', value: formatDate(activity.endDate) },
         {
           label: 'Start Time',
           value: activity.schedule.startTime
             ? formatTime12h(activity.schedule.startTime)
             : '-',
         },
-        { label: 'End Date', value: formatDate(activity.endDate) },
         {
           label: 'End Time',
           value: activity.schedule.endTime
@@ -179,10 +166,6 @@ function toLegacySections(
           label: 'Event Planners',
           value: toDisplayValue(activity.event.eventPlanners.join(', ')),
         },
-        {
-          label: 'Created At',
-          value: formatCreatedAt(activity.createdDateTime),
-        },
       ],
       locationFields: [
         {
@@ -194,6 +177,10 @@ function toLegacySections(
     {
       title: 'Sharing',
       fields: [
+        {
+          label: 'Lead Team',
+          value: toDisplayValue(activity.sharing.leadTeam),
+        },
         {
           label: 'Comms Contact',
           value: toDisplayValue(activity.commsContactName),
