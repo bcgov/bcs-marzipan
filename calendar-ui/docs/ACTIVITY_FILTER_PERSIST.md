@@ -123,6 +123,10 @@ The breadcrumb “Activities list” link uses `getStoredActivityListSearch()` t
 | [calendar-ui/src/components/ActivityTable/ActivityTable.tsx](src/components/activity/ActivityTable/ActivityTable.tsx) | `useActivityTableCore` consumes the same provider as the report dialog.                                                                                                      |
 | [calendar-ui/src/components/ActivityBreadcrumb.tsx](src/components/shared/ActivityBreadcrumb.tsx)                     | “Activities list” link uses `getStoredActivityListSearch()` so View/Edit/Create breadcrumbs return to the list with stored sort/filters in the URL.                          |
 
+## Scheduled date URL params
+
+List date prefs use `dateFrom`, `dateTo`, `noStart`, and `noEnd` (see [activityTablePreferencesParams.ts](src/lib/activityTablePreferencesParams.ts)). On load, **partial** ranges that are not [committable](packages/shared/src/filters/activity-filter-date.ts) for the activity list (e.g. `dateTo` only without `noStart=true`) are **cleared**. Valid shapes—including **legacy open start** (`noStart=true` with `dateTo`)—are kept. Saved filters follow the same normalization in `sanitizeSavedFilterPayload`.
+
 ## Edge cases
 
 - **Invalid or missing stored data**: Parsers fall back to defaults; the table always renders.

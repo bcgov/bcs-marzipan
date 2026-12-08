@@ -1,6 +1,8 @@
 import {
   activityMatchesFilterState,
   activityMatchesSearchKeyword,
+  DEFAULT_ACTIVITY_FILTER_STATE,
+  isCommitableActivityListDateRange,
   type ActivityFilterMatchInput,
   type ActivityFilterState,
   type ActivitySearchableInput,
@@ -118,6 +120,19 @@ export function canResolveTranslationLanguageFilter(
   );
   if (!labelById) return false;
   return filterState.translationLanguageIds.every((id) => labelById.has(id));
+}
+
+/** Skips non-committable scheduled date ranges for activity list client filtering. */
+export function activityListFilterStateForClientMatch(
+  filterState: ActivityFilterState
+): ActivityFilterState {
+  if (isCommitableActivityListDateRange(filterState.dateRange)) {
+    return filterState;
+  }
+  return {
+    ...filterState,
+    dateRange: DEFAULT_ACTIVITY_FILTER_STATE.dateRange,
+  };
 }
 
 /**

@@ -70,15 +70,30 @@ describe('sanitizeSavedFilterPayload', () => {
 
   it('should handle missing fields gracefully by using defaults', () => {
     const result = sanitizeSavedFilterPayload({
-      filterState: { dateRange: { startDate: '2025-01-01' } },
+      filterState: {},
       searchKeyword: '',
     });
 
     expect(result.hadInvalidValues).toBe(false);
     expect(result.filterState.categoryIds).toEqual([]);
     expect(result.filterState.activityStatusIds).toEqual([]);
-    expect(result.filterState.dateRange.startDate).toBe('2025-01-01');
-    expect(result.filterState.dateRange.endDate).toBe('');
+    expect(result.filterState.dateRange).toEqual(
+      DEFAULT_ACTIVITY_FILTER_STATE.dateRange
+    );
+  });
+
+  it('marks partial non-committable date range invalid and normalizes to defaults', () => {
+    const result = sanitizeSavedFilterPayload({
+      filterState: { dateRange: { startDate: '2025-01-01' } },
+      searchKeyword: '',
+    });
+
+    expect(result.hadInvalidValues).toBe(true);
+    expect(result.filterState.categoryIds).toEqual([]);
+    expect(result.filterState.activityStatusIds).toEqual([]);
+    expect(result.filterState.dateRange).toEqual(
+      DEFAULT_ACTIVITY_FILTER_STATE.dateRange
+    );
   });
 
   it('should default invalid confirmed filter values to "any"', () => {

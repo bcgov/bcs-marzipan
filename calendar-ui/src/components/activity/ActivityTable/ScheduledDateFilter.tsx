@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, type MouseEvent } from 'react';
 
-import type { ActivityFilterState } from '@corpcal/shared';
+import {
+  isCommitableActivityListDateRange,
+  type ActivityFilterState,
+} from '@corpcal/shared';
 
 import { FilterCheckboxItem } from './FilterCheckboxItem';
 import {
-  isDateRangeActive,
   SCHEDULED_DATE_RANGE_SECTION_TITLE_CLASS,
   ScheduledDateRangeClearButton,
   ScheduledDateRangeFields,
@@ -23,8 +25,14 @@ const EMPTY_DATE_RANGE: DateRangeValue = {
 type ConfirmedFilterValue = ActivityFilterState['dateConfirmedFilter'];
 
 export interface ScheduledDateFilterPanelProps {
-  value: DateRangeValue;
-  onChange: (value: DateRangeValue) => void;
+  /** Committed range (toolbar / clear state). */
+  committedDateRange: DateRangeValue;
+  commitOnClose?: boolean;
+  draftDateRange?: DateRangeValue;
+  onDraftDateRangeChange?: (value: DateRangeValue) => void;
+  /** Immediate apply when `commitOnClose` is false. */
+  value?: DateRangeValue;
+  onChange?: (value: DateRangeValue) => void;
   filterState: ActivityFilterState;
   onFilterStateChange: (state: ActivityFilterState) => void;
 }
@@ -35,32 +43,41 @@ export interface ScheduledDateFilterPanelProps {
  * Combines date range and date/time confirmation filters (Datetime filter).
  */
 export function ScheduledDateFilterPanel({
+  committedDateRange,
+  commitOnClose = false,
+  draftDateRange,
+  onDraftDateRangeChange,
   value,
   onChange,
   filterState,
   onFilterStateChange,
 }: ScheduledDateFilterPanelProps) {
-  const [draft, setDraft] = useState<DateRangeValue>(() => value);
   const { dateConfirmedFilter, timeConfirmedFilter } = filterState;
 
-  useEffect(() => {
-    setDraft(value);
-  }, [value]);
+  const fieldsValue = commitOnClose
+    ? (draftDateRange ?? committedDateRange)
+    : (value ?? committedDateRange);
 
-  const handleDraftChange = useCallback(
+  const handleFieldsChange = useCallback(
     (next: DateRangeValue) => {
-      setDraft(next);
-      onChange(next);
+      if (commitOnClose) {
+        onDraftDateRangeChange?.(next);
+      } else {
+        onChange?.(next);
+      }
     },
-    [onChange]
+    [commitOnClose, onChange, onDraftDateRangeChange]
   );
 
   const handleClearDates = useCallback(() => {
-    onChange(EMPTY_DATE_RANGE);
-    setDraft(EMPTY_DATE_RANGE);
-  }, [onChange]);
+    if (commitOnClose) {
+      onDraftDateRangeChange?.(EMPTY_DATE_RANGE);
+    } else {
+      onChange?.(EMPTY_DATE_RANGE);
+    }
+  }, [commitOnClose, onChange, onDraftDateRangeChange]);
 
-  const dateRangeActive = isDateRangeActive(value);
+  const dateRangeActive = isCommitableActivityListDateRange(committedDateRange);
 
   const handleClearDatesClick = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
@@ -130,8 +147,9 @@ export function ScheduledDateFilterPanel({
         ) : null}
       </div>
       <ScheduledDateRangeFields
-        value={draft}
-        onChange={handleDraftChange}
+        variant="activityList"
+        value={fieldsValue}
+        onChange={handleFieldsChange}
         showClearButton={false}
         onAfterClear={handleClearDates}
       />

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_ACTIVITY_FILTER_STATE,
   formatLanguageTagForDisplay,
+  isCommitableActivityListDateRange,
   PERMISSIONS,
   resolveActivityArchiveQueryFlags,
   shouldShowCompletedHiddenByStatusHint,
@@ -51,6 +52,7 @@ import { useSavedFilters } from '@/hooks/useSavedFilters';
 import { buildValidFilterLookupsFromOptions } from '@/lib/activity-filter-lookups';
 import { COMPLETED_HIDDEN_BY_STATUS_FILTER_NOTE } from '@/lib/activity-list-filter-messages';
 import {
+  activityListFilterStateForClientMatch,
   canResolveTranslationLanguageFilter,
   filterActivityRowsByFilters,
   filterActivityRowsByKeyword,
@@ -358,9 +360,17 @@ export function useActivityTableCore({
     savedFilterDefaultLookupsReady,
   ]);
 
+  const committableDebouncedDateRange = useMemo(
+    () =>
+      isCommitableActivityListDateRange(debouncedDateRange)
+        ? debouncedDateRange
+        : DEFAULT_ACTIVITY_FILTER_STATE.dateRange,
+    [debouncedDateRange]
+  );
+
   const filterStateForArchiveFetch = useMemo(
-    () => ({ ...filterState, dateRange: debouncedDateRange }),
-    [filterState, debouncedDateRange]
+    () => ({ ...filterState, dateRange: committableDebouncedDateRange }),
+    [filterState, committableDebouncedDateRange]
   );
 
   const { includeCompleted, includeDeleted } = useMemo(
@@ -504,18 +514,22 @@ export function useActivityTableCore({
     return map;
   }, [usersQuery.data]);
 
-  const legacyActive =
-    includeLegacy && dateRangeReachesPast(filterState.dateRange);
+  const legacyDateRange = isCommitableActivityListDateRange(
+    filterState.dateRange
+  )
+    ? filterState.dateRange
+    : DEFAULT_ACTIVITY_FILTER_STATE.dateRange;
+  const legacyActive = includeLegacy && dateRangeReachesPast(legacyDateRange);
   const legacyListQuery = useMemo(
     () => ({
-      startDate: debouncedDateRange.noStartDate
+      startDate: committableDebouncedDateRange.noStartDate
         ? undefined
-        : debouncedDateRange.startDate || undefined,
-      endDate: debouncedDateRange.noEndDate
+        : committableDebouncedDateRange.startDate || undefined,
+      endDate: committableDebouncedDateRange.noEndDate
         ? undefined
-        : debouncedDateRange.endDate || undefined,
+        : committableDebouncedDateRange.endDate || undefined,
     }),
-    [debouncedDateRange]
+    [committableDebouncedDateRange]
   );
   const legacyQuery = useLegacyActivities(legacyActive, legacyListQuery);
   const data = useMemo(() => {
@@ -587,7 +601,7 @@ export function useActivityTableCore({
     const afterKeyword = filterActivityRowsByKeyword(data, searchKeyword);
     const afterFilters = filterActivityRowsByFilters(
       afterKeyword,
-      filterState,
+      activityListFilterStateForClientMatch(filterState),
       filterContext
     );
     if (favouriteActivityIds !== undefined) {
