@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 
 import {
   hasActivityFilterCriteria,
+  isCommitableActivityListDateRange,
   type ActivityFilterState,
 } from '@corpcal/shared';
 import type { SavedFilterResponse } from '@corpcal/shared/schemas';
@@ -12,6 +13,7 @@ import {
 } from '@/components/shared/ResponsiveFilterRow';
 import { Input } from '@/components/ui/input';
 import { FilterCheckboxDropdownPanel } from '@/components/users/FilterCheckboxDropdown';
+import { useActivityListCommittedDateRange } from '@/hooks/useActivityListCommittedDateRange';
 import {
   getLookAheadSectionLabelFromRows,
   useLookAheadSectionRows,
@@ -39,7 +41,7 @@ import {
 } from './LeadTeamFilterPanel';
 import { LookAheadFilterPanel } from './LookAheadFilter';
 import { ScheduledDateFilterPanel } from './ScheduledDateFilter';
-import { isDateRangeActive } from './ScheduledDateRangeFields';
+import { scheduledDateFilterPopoverInteractOutside } from './scheduledDatePopoverOutside';
 import { TagsFilterPanel, type TagFilterOption } from './TagsFilter';
 import {
   TranslationsFilterPanel,
@@ -209,7 +211,7 @@ export function ActivityTableFilters({
     [validFilterLookupsForPreview]
   );
 
-  const handleDateRangeChange = useCallback(
+  const onCommitDateRange = useCallback(
     (dateRange: ActivityFilterState['dateRange']) => {
       onFilterStateChange({
         ...filterState,
@@ -217,6 +219,19 @@ export function ActivityTableFilters({
       });
     },
     [filterState, onFilterStateChange]
+  );
+
+  const scheduledDateRangeCommit = useActivityListCommittedDateRange(
+    filterState.dateRange,
+    onCommitDateRange
+  );
+
+  const scheduledDatePopoverHandlers = useMemo(
+    () => ({
+      onInteractOutside: scheduledDateFilterPopoverInteractOutside,
+      onPointerDownOutside: scheduledDateFilterPopoverInteractOutside,
+    }),
+    []
   );
 
   const handleCategoryChange = useCallback(
@@ -281,19 +296,26 @@ export function ActivityTableFilters({
         label: 'Date',
         panel: (
           <ScheduledDateFilterPanel
-            value={filterState.dateRange}
-            onChange={handleDateRangeChange}
+            commitOnClose
+            committedDateRange={filterState.dateRange}
+            draftDateRange={scheduledDateRangeCommit.draftDateRange}
+            onDraftDateRangeChange={scheduledDateRangeCommit.setDraftDateRange}
             filterState={filterState}
             onFilterStateChange={onFilterStateChange}
           />
         ),
+        popoverControl: {
+          open: scheduledDateRangeCommit.popoverOpen,
+          onOpenChange: scheduledDateRangeCommit.onPopoverOpenChange,
+        },
+        popoverContentHandlers: scheduledDatePopoverHandlers,
         triggerProps: {
           active:
-            isDateRangeActive(filterState.dateRange) ||
+            isCommitableActivityListDateRange(filterState.dateRange) ||
             filterState.dateConfirmedFilter !== 'any' ||
             filterState.timeConfirmedFilter !== 'any',
           count:
-            (isDateRangeActive(filterState.dateRange) ? 1 : 0) +
+            (isCommitableActivityListDateRange(filterState.dateRange) ? 1 : 0) +
             (filterState.dateConfirmedFilter !== 'any' ? 1 : 0) +
             (filterState.timeConfirmedFilter !== 'any' ? 1 : 0),
           onClear: () =>
@@ -463,9 +485,13 @@ export function ActivityTableFilters({
       onFilterStateChange,
       categoryOptions,
       categorySelectedIds,
+      scheduledDateRangeCommit.draftDateRange,
+      scheduledDateRangeCommit.onPopoverOpenChange,
+      scheduledDateRangeCommit.popoverOpen,
+      scheduledDateRangeCommit.setDraftDateRange,
       handleCategoryChange,
-      handleDateRangeChange,
       handleStatusChange,
+      scheduledDatePopoverHandlers,
       handleTagIdsChange,
       handleTranslationRequiredStatusIdsChange,
       handleTranslationLanguageIdsChange,

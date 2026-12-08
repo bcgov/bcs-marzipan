@@ -42,6 +42,7 @@ Keyword search is implemented as **client-side filtering** over the cached activ
 
 - The list is already fetched for the current filter set (tab, include completed, include deleted) via TanStack Query. The query key does **not** include the search term, date, status, or category.
 - When the user types a search term, the client filters the in-memory `ActivityTableRow[]` before sorting and pagination. No new network request is made for search.
+- **Legacy rows** (All tab, scheduled date reaches the past): fetched by **date bounds only** via `/legacy-activities`; keyword uses the same client `filterActivityRowsByKeyword` pass on the merged rows.
 - When the cache is invalidated or refetched (e.g. refetch interval or after a mutation), the same search term is reapplied to the new data.
 
 ### Persistence (URL and sessionStorage, debounced for search)
@@ -65,8 +66,107 @@ The keyword field set is defined once in `packages/shared/src/filters/activity-s
 - `commsLeadName`, `eventPlanners` (joined)
 - `activityStatus`
 - `activityRepresentatives` (joined)
+- `commsMaterials` (joined), `translationsRequired` / translation language names (joined)
 
 The list filter is implemented in [calendar-ui/src/lib/activity-query-utils.ts](src/lib/activity-query-utils.ts) as `filterActivityRowsByKeyword`, which maps each row to the shared searchable input and delegates to `activityMatchesSearchKeyword`. Reports preview uses [calendar-ui/src/lib/report-search-filter.ts](src/lib/report-search-filter.ts) over the cached `/reports/data` payload (same shared matcher). Export still passes `search` to the server (`calendar-service/.../report-activity-search.ts`) so PDF/CSV/XLSX match the preview. `executiveSummary` is searched on the list as well (it requires the field on `ActivityTableRow`).
+
+### Legacy rows: fetch, merge, and keyword coverage
+
+Legacy activities are **historical flat-table rows** (`legacy_activities`), merged into the All-tab table when the scheduled date filter reaches the past. They use the **same client keyword pipeline** as current activities (`filterActivityRowsByKeyword`). The list does **not** pass a keyword to the legacy HTTP API.
+
+#### When legacy rows are loaded
+
+| Gate                        | Location                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **All** tab only            | `ActivityListPage` sets `includeLegacy={activeTab === 'all'}`.                                                       |
+| Scheduled date reaches past | `dateRangeReachesPast(filterState.dateRange)` in `useActivityTableCore` (`calendar-ui/src/lib/legacy-date-gate.ts`). |
+| Fetch enabled               | `legacyActive = includeLegacy && dateRangeReachesPast(...)`.                                                         |
+
+Archive completion/deleted visibility for legacy rows is applied **after fetch** in the client (same status IDs as current rows), not via legacy API params.
+
+#### How the legacy fetch works
+
+1. **`useLegacyActivities`** (`src/hooks/useLegacyActivities.ts`) — TanStack Query with `queryKey: ['legacy-activities', query]`. The query object includes **only** optional `startDate` and `endDate` (from the **debounced** scheduled date range, aligned with archive fetch). It does **not** include `search`.
+2. **`fetchAllLegacyActivities`** (`src/api/legacyActivitiesApi.ts`) — Pages `GET /legacy-activities` using keyset pagination (`beforeId`, `limit: 500`) until a short page is returned, forwarding TanStack Query's `AbortSignal`, so the client holds the full in-range legacy set for merging without hitting an offset cap.
+3. **`LegacyActivitiesService.list`** (`calendar-service/src/legacy-activities/legacy-activities.service.ts`) — Always applies **date predicates** when `startDate` / `endDate` are present. Optional `search` still exists on the API but the activity list **does not send it**. List order is **`id DESC`** (required for `beforeId` keyset paging). When `beforeId` is present, `offset` is ignored; invalid `beforeId` values return **400**.
+4. **Merge** — `useActivityTableCore` maps current activities with `mapActivityToTableRow` and legacy with `mapLegacyActivityToTableRow`, then concatenates when `legacyActive`.
+5. **Keyword** — The merged `ActivityTableRow[]` runs through `filterActivityRowsByKeyword` with the table `searchKeyword` (every keystroke; no extra network call). Changing only the keyword does not change the legacy query key; changing debounced dates refetches legacy and uses `placeholderData: (prev) => prev` to reduce flicker.
+
+```
+User keyword ──► filterActivityRowsByKeyword(merged rows)
+                        ▲
+Current activities ◄───┤
+                       │
+Legacy API ◄── startDate/endDate only ── fetchAllLegacyActivities ── mapLegacyActivityToTableRow
+```
+
+#### Data the list no longer queries for legacy keyword search
+
+Previously, when the UI passed `search` to `/legacy-activities`, the server filtered with:
+
+- `lower(legacy_activities.searchable_text) LIKE %term%`
+- `lower(legacy_activities.display_id) LIKE %term%`
+
+That **`searchable_text`** column is a denormalized import blob (see `packages/database/seeds/0007_20261113_legacy_activities_seed.sql`). It aggregates tokens from the flat columns and from `raw_record` so legacy-specific server search could match text that never appears on the list payload.
+
+**Today:**
+
+| Source                                      | Used for legacy list keyword?                                       |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| `searchable_text` (DB)                      | **No** — not sent to the client; SQL `search` not used by the list. |
+| `GET /legacy-activities?search=`            | **No** — list omits the param.                                      |
+| Shared client matcher on `ActivityTableRow` | **Yes** — same as current activities.                               |
+
+`displayId` is still searchable via the client matcher (`row.displayId`); only the redundant server `display_id LIKE` path is unused.
+
+#### Legacy list payload vs client searchable fields
+
+List rows come from flat columns plus selected `raw_record` JSON paths (`commsMaterials`, `translations`, `commsContactName`, `category` / `categories`, `tags`). `mapLegacyActivityToTableRow` (`src/components/activity/ActivityTable/activityTableRow.ts`) projects them into `ActivityTableRow`; **`activityTableRowToSearchableInput`** maps the shared `ActivitySearchableInput` shape — the same fields documented under [Fields searched](#fields-searched).
+
+The activity list does **not** use `searchable_text` for keyword search. That column remains on `legacy_activities` for import and optional `GET /legacy-activities?search=` (unused by the list UI).
+
+For legacy rows, **keyword** coverage vs active activities:
+
+| Present on legacy list row / import                                                                                           | Included in client keyword search?                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| title, summary, displayId, activityStatus, lookAheadStatus, leadOrg, leadMinistry, venue (`locationName`), comms contact name | Yes (via mapped fields).                                                                  |
+| `commsMaterials`, `translations`                                                                                              | Yes (via `commsMaterialTexts` / `translationLanguageTexts` on `ActivitySearchableInput`). |
+| **Categories, tags** (from `raw_record` on list API)                                                                          | **Yes** — same matcher as current activities.                                             |
+| Executive summary, event planners, representatives (detail / unmapped JSON only)                                              | No — not in shared keyword field set for current activities either.                       |
+| Significance, notes, news-release fields, venue city, premier status, arbitrary `legacy_fields`, etc.                         | No — out of scope unless added to the shared contract for all activities.                 |
+
+**Category and tag panel filters (not keyword):** Legacy import names appear on the row for **keyword search** only. Panel filters use live lookup **IDs** (`categoryIds`, `tagIds`); legacy rows keep empty `categoryIds` and synthetic tag IDs, so they are **excluded whenever those ID filters are active**, even if keyword would match legacy category/tag text. That is intentional — legacy taxonomy values were not carried into the current lookup tables.
+
+Users may still see **fewer** legacy matches than old server `searchable_text` when the term exists only in that import blob or in detail-only fields.
+
+#### Legacy-related key files
+
+| File                                                                                                      | Purpose                                                                                       |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [useActivityTableCore.ts](src/hooks/useActivityTableCore.ts)                                              | `legacyActive`, debounced date query, merge, `filterActivityRowsByKeyword`.                   |
+| [useLegacyActivities.ts](src/hooks/useLegacyActivities.ts)                                                | TanStack Query wrapper for paged legacy fetch.                                                |
+| [legacyActivitiesApi.ts](src/api/legacyActivitiesApi.ts)                                                  | `fetchAllLegacyActivities`, `LegacyActivityListQuery` (`search` optional but unused by list). |
+| [legacy-activities.service.ts](../../calendar-service/src/legacy-activities/legacy-activities.service.ts) | Server list: date filters; optional `search` on `searchable_text` + `display_id`.             |
+| [activityTableRow.ts](src/components/activity/ActivityTable/activityTableRow.ts)                          | `mapLegacyActivityToTableRow`.                                                                |
+| [legacyActivities.ts](../../packages/database/src/schema/legacyActivities.ts)                             | `searchable_text` column + trigram index (for API search, not list client search).            |
+
+#### Further legacy keyword coverage (if needed later)
+
+- Enrich the list projection for any field already in the **shared** keyword contract (e.g. executive summary) the same way as categories/tags — JSON paths on list + `mapLegacyActivityToTableRow`.
+- Do not rely on `searchable_text` for list keyword unless product explicitly wants import-blob parity outside the shared field set.
+
+### Scheduled date range (draft + auto-commit)
+
+On the activity list **Date** filter:
+
+- The **calendar range** is edited as a **draft** while the filter popover is open; archive/legacy fetch and client date filtering use the **committed** range only (still debounced 400ms after commit).
+- When the draft becomes **applicable** (valid start + end or **No end date**, **Clear dates**, or legacy open-start shapes), it **commits immediately** and the popover stays open so date/time status checkboxes remain usable.
+- A committed range requires a **start date** and either an **end date** or **No end date** (toggle in the end-date calendar header). The panel does **not** offer “No start date”; legacy `noStartDate` is still honored when loaded from a **saved filter** or URL (`noStart=true` + `dateTo`).
+- Picking an **end date** before a start date opens the **start** picker automatically (unless the range is already legacy open-start).
+- Closing the popover with an **incomplete** draft discards changes and shows a toast; no prefs update.
+- **Wide ranges** (open end, legacy open start, or more than ~2 years): an inline gold warning appears under the date triggers (no confirmation dialog).
+
+Date/time **status** checkboxes in the same panel still apply **immediately**.
 
 ### Behavior details
 
@@ -78,7 +178,7 @@ The list filter is implemented in [calendar-ui/src/lib/activity-query-utils.ts](
 
 | File                                                                                     | Purpose                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [useActivityTablePreferences.ts](src/hooks/useActivityTablePreferences.ts)               | Adds `searchKeyword` to preferences; debounces URL sync (400ms) when only search changes so the field keeps focus; sessionStorage written on every change. |
+| [useActivityTablePreferences.tsx](src/hooks/useActivityTablePreferences.tsx)             | Adds `searchKeyword` to preferences; debounces URL sync (400ms) when only search changes so the field keeps focus; sessionStorage written on every change. |
 | [activity-query-utils.ts](src/lib/activity-query-utils.ts)                               | `filterActivityRowsByKeyword(rows, keyword)` used to filter table rows.                                                                                    |
 | [ActivityTable.tsx](src/components/activity/ActivityTable/ActivityTable.tsx)             | Applies filter to `data` -> `filteredData`, then sort -> `sortedData`; passes search props to layout; empty-search state.                                  |
 | [ActivityTableLayout.tsx](src/components/activity/ActivityTable/ActivityTableLayout.tsx) | Optional search input in toolbar when `searchKeyword` and `onSearchKeywordChange` are provided.                                                            |

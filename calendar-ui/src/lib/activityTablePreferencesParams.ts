@@ -3,6 +3,7 @@ import {
   type ActivityFilterState,
 } from '@corpcal/shared';
 import { parseIdListFromQueryParam } from '@corpcal/shared/schemas';
+import { normalizeActivityListDateRange } from '@/lib/activity-list-date-range';
 
 export const STORAGE_KEY = 'activityTablePreferences';
 
@@ -170,12 +171,12 @@ function parseFromSearchParams(
   );
 
   const filterState: ActivityFilterState = {
-    dateRange: {
+    dateRange: normalizeActivityListDateRange({
       startDate: dateFrom,
       endDate: dateTo,
       noStartDate: noStart === true,
       noEndDate: noEnd === true,
-    },
+    }),
     categoryIds,
     activityStatusIds,
     lookAheadStatusValues,
@@ -297,12 +298,12 @@ function parseFromStorage(): ActivityTablePreferences | null {
             )
           : [];
         filterState = {
-          dateRange: {
+          dateRange: normalizeActivityListDateRange({
             startDate: typeof dr.startDate === 'string' ? dr.startDate : '',
             endDate: typeof dr.endDate === 'string' ? dr.endDate : '',
             noStartDate: dr.noStartDate === true,
             noEndDate: dr.noEndDate === true,
-          },
+          }),
           categoryIds: Array.isArray(rawFilter.categoryIds)
             ? (rawFilter.categoryIds as number[]).filter(
                 (n): n is number => typeof n === 'number' && Number.isFinite(n)

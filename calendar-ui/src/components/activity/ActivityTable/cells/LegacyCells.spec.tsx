@@ -27,6 +27,8 @@ const row = mapLegacyActivityToTableRow({
   commsMaterials: ['News release'],
   translations: ['French'],
   commsContactName: 'Jane Smith',
+  categories: [],
+  tags: [],
   createdDateTime: '2025-01-15T20:00:00.000Z',
   importedAt: '2026-03-20T20:00:00.000Z',
 });
