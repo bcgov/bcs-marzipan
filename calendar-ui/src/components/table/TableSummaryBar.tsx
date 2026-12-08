@@ -27,6 +27,15 @@ export interface BooleanFilter {
 
 const DEFAULT_MAX_VISIBLE_FILTER_TYPES = 3;
 
+const SUMMARY_ROW_ACTION_BUTTON_CLASS =
+  'text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-normal transition-colors outline-none focus-visible:ring-[3px]';
+
+export interface TableFilterSummaryExpandedToggle {
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  badgeCount?: number;
+}
+
 /** Lines shown in the optional “filtering by” detail popover (label + value per row). */
 export interface TableSummaryFilterDetailLine {
   label: string;
@@ -145,7 +154,8 @@ function FilterDetailPopover({
 function buildFilterSummaryText(
   appliedSavedFilterName: string | null,
   appliedFilterTypeLabels: string[],
-  maxVisibleFilterTypes: number
+  maxVisibleFilterTypes: number,
+  supplementalAppliedFilterTypeLabels: string[] = []
 ): {
   filterParenthetical: string;
   savedFilterParenthetical: string;
@@ -153,8 +163,12 @@ function buildFilterSummaryText(
   showSavedFilterSummary: boolean;
 } {
   const maxTypes = Math.max(1, maxVisibleFilterTypes);
-  const typeLabels =
+  const baseTypeLabels =
     appliedSavedFilterName != null ? [] : appliedFilterTypeLabels;
+  const typeLabels = [
+    ...baseTypeLabels,
+    ...supplementalAppliedFilterTypeLabels,
+  ];
   const visibleTypeCount = Math.min(typeLabels.length, maxTypes);
   const overflowTypeCount = typeLabels.length - visibleTypeCount;
   const filteringOnText =
@@ -167,7 +181,9 @@ function buildFilterSummaryText(
     typeLabels.length === 0 ? '' : `Filtering by: ${filteringOnText}`;
   const savedFilterParenthetical =
     appliedSavedFilterName != null
-      ? `Filtering by: ${appliedSavedFilterName}`
+      ? supplementalAppliedFilterTypeLabels.length > 0
+        ? `Filtering by: ${appliedSavedFilterName}, ${filteringOnText}`
+        : `Filtering by: ${appliedSavedFilterName}`
       : '';
 
   return {
@@ -214,6 +230,7 @@ function FilterSummaryContent({
   filterPopoverScrollClassName,
   appliedSavedFilterName,
   onClearFilters,
+  filterExpandedToggle,
 }: {
   filterParenthetical: string;
   savedFilterParenthetical: string;
@@ -223,9 +240,13 @@ function FilterSummaryContent({
   filterPopoverScrollClassName: string;
   appliedSavedFilterName: string | null;
   onClearFilters?: () => void;
+  filterExpandedToggle?: TableFilterSummaryExpandedToggle;
 }) {
   const showFilterRow =
-    showSavedFilterSummary || showAdHocFilterSummary || onClearFilters != null;
+    showSavedFilterSummary ||
+    showAdHocFilterSummary ||
+    onClearFilters != null ||
+    filterExpandedToggle != null;
   const showSummaryText = showSavedFilterSummary || showAdHocFilterSummary;
 
   if (!showFilterRow) {
@@ -250,11 +271,33 @@ function FilterSummaryContent({
           }
         />
       ) : null}
+      {filterExpandedToggle ? (
+        <button
+          type="button"
+          onClick={() =>
+            filterExpandedToggle.onExpandedChange(
+              !filterExpandedToggle.expanded
+            )
+          }
+          className={SUMMARY_ROW_ACTION_BUTTON_CLASS}
+          aria-expanded={filterExpandedToggle.expanded}
+          aria-label={
+            filterExpandedToggle.expanded ? 'Hide filters' : 'Show filters'
+          }
+        >
+          {filterExpandedToggle.expanded ? 'Hide filters' : 'Show filters'}
+          {(filterExpandedToggle.badgeCount ?? 0) > 0 ? (
+            <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
+              {filterExpandedToggle.badgeCount}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
       {onClearFilters ? (
         <button
           type="button"
           onClick={onClearFilters}
-          className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-normal transition-colors outline-none focus-visible:ring-[3px]"
+          className={SUMMARY_ROW_ACTION_BUTTON_CLASS}
           aria-label="Reset all"
         >
           <X className="size-3 shrink-0" aria-hidden />
@@ -279,6 +322,13 @@ export interface TableFilterSummaryProps {
    * per active dimension (values may be truncated per activity table rules).
    */
   filterDetailLines?: TableSummaryFilterDetailLine[];
+  /**
+   * Always included in the “Filtering by” label list (e.g. report dialog list-tab View).
+   * Omitted when a saved filter is active unless combined into {@link buildFilterSummaryText}.
+   */
+  supplementalAppliedFilterTypeLabels?: string[];
+  /** Report dialogs: show/hide filter controls in the summary row (before Reset all). */
+  filterExpandedToggle?: TableFilterSummaryExpandedToggle;
   className?: string;
 }
 
@@ -288,6 +338,8 @@ export function TableFilterSummary({
   maxVisibleFilterTypes = DEFAULT_MAX_VISIBLE_FILTER_TYPES,
   onClearFilters,
   filterDetailLines = [],
+  supplementalAppliedFilterTypeLabels = [],
+  filterExpandedToggle,
   className,
 }: TableFilterSummaryProps) {
   const {
@@ -298,11 +350,18 @@ export function TableFilterSummary({
   } = buildFilterSummaryText(
     appliedSavedFilterName,
     appliedFilterTypeLabels,
-    maxVisibleFilterTypes
+    maxVisibleFilterTypes,
+    supplementalAppliedFilterTypeLabels
   );
   const effectiveDetailLines =
     filterDetailLines.length > 0
-      ? filterDetailLines
+      ? appliedSavedFilterName &&
+        !filterDetailLines.some((line) => line.label === 'Saved filter')
+        ? [
+            { label: 'Saved filter', value: appliedSavedFilterName },
+            ...filterDetailLines,
+          ]
+        : filterDetailLines
       : appliedSavedFilterName
         ? [{ label: 'Saved filter', value: appliedSavedFilterName }]
         : [];
@@ -318,6 +377,7 @@ export function TableFilterSummary({
         filterPopoverScrollClassName={FILTER_POPOVER_SCROLL_CLASSNAME}
         appliedSavedFilterName={appliedSavedFilterName}
         onClearFilters={onClearFilters}
+        filterExpandedToggle={filterExpandedToggle}
       />
     </div>
   );
@@ -385,6 +445,10 @@ export interface TableContentSummaryProps {
   countTrailing?: ReactNode;
   /** Right-aligned controls on the count row (e.g. Note button). */
   actions?: ReactNode;
+  /** When true, renders only the count label (e.g. trailing the filter summary row). */
+  inline?: boolean;
+  /** When true, uses “N items” instead of “Showing N items”. */
+  omitShowingPrefix?: boolean;
   className?: string;
 }
 
@@ -397,10 +461,16 @@ export function TableContentSummary({
   filters = [],
   countTrailing,
   actions,
+  inline = false,
+  omitShowingPrefix = false,
   className,
 }: TableContentSummaryProps) {
   const label =
     count === 1 ? singularLabel : (pluralLabel ?? singularLabel + 's');
+
+  const countLabel = omitShowingPrefix
+    ? `${count} ${label}`
+    : `Showing ${count} ${label}`;
 
   const showCountRow =
     showCount ||
@@ -411,6 +481,19 @@ export function TableContentSummary({
 
   if (!showCountRow) {
     return null;
+  }
+
+  if (inline) {
+    return (
+      <span
+        className={cn(
+          'text-foreground shrink-0 text-sm leading-normal font-medium',
+          className
+        )}
+      >
+        {leading ?? (showCount ? countLabel : null)}
+      </span>
+    );
   }
 
   return (
@@ -424,7 +507,7 @@ export function TableContentSummary({
         {leading ??
           (showCount ? (
             <span className="shrink-0 leading-normal font-medium">
-              Showing {count} {label}
+              {countLabel}
             </span>
           ) : null)}
         {countTrailing ? (

@@ -7,6 +7,7 @@ import {
   activityReportDisplayDayKey,
   activityReportDisplayMonthKey,
   activityScheduledRangeOverlaps,
+  isCommitableActivityListDateRange,
 } from './activity-filter-date';
 
 function range(overrides: Partial<DateRangeValue> = {}): DateRangeValue {
@@ -159,5 +160,89 @@ describe('activityReportDisplayMonthKey', () => {
         end: toCalendarDateString('2025-06-30'),
       })
     ).toBe('2025-06');
+  });
+});
+
+describe('isCommitableActivityListDateRange', () => {
+  it('is false when fully empty', () => {
+    expect(
+      isCommitableActivityListDateRange({
+        startDate: '',
+        endDate: '',
+        noStartDate: false,
+        noEndDate: false,
+      })
+    ).toBe(false);
+  });
+
+  it('accepts start and end', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({ startDate: '2025-01-01', endDate: '2025-01-31' })
+      )
+    ).toBe(true);
+  });
+
+  it('accepts start and noEndDate', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({
+          startDate: '2025-01-01',
+          endDate: '',
+          noEndDate: true,
+        })
+      )
+    ).toBe(true);
+  });
+
+  it('accepts legacy noStartDate with end', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({
+          startDate: '',
+          endDate: '2025-12-31',
+          noStartDate: true,
+          noEndDate: false,
+        })
+      )
+    ).toBe(true);
+  });
+
+  it('rejects end only without noStartDate', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({
+          startDate: '',
+          endDate: '2025-12-31',
+          noStartDate: false,
+          noEndDate: false,
+        })
+      )
+    ).toBe(false);
+  });
+
+  it('rejects start only without end or noEndDate', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({
+          startDate: '2025-01-01',
+          endDate: '',
+          noEndDate: false,
+        })
+      )
+    ).toBe(false);
+  });
+
+  it('rejects noStartDate without endDate', () => {
+    expect(
+      isCommitableActivityListDateRange(
+        range({
+          startDate: '',
+          endDate: '',
+          noStartDate: true,
+          noEndDate: false,
+        })
+      )
+    ).toBe(false);
   });
 });

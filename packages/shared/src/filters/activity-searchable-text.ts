@@ -27,6 +27,10 @@ export interface ActivitySearchableInput {
   eventPlanners: string[];
   activityStatus: string;
   representatives: string[];
+  /** Comms material display names (e.g. news release, backgrounder). */
+  commsMaterialTexts: string[];
+  /** Translation language display names or shortcodes. */
+  translationLanguageTexts: string[];
 }
 
 /**
@@ -70,6 +74,8 @@ export function getActivitySearchableTexts(
     input.eventPlanners.join(' '),
     input.activityStatus,
     input.representatives.join(' '),
+    input.commsMaterialTexts.join(' '),
+    input.translationLanguageTexts.join(' '),
   ];
 }
 
@@ -131,5 +137,7 @@ export function activityResponseToSearchableInput(
     eventPlanners: activity.eventPlanners ?? [],
     activityStatus: activity.activityStatus,
     representatives: activity.representativesAttending,
+    commsMaterialTexts: activity.commsMaterials ?? [],
+    translationLanguageTexts: activity.translationsRequired ?? [],
   };
 }

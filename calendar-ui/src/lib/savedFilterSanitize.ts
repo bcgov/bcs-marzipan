@@ -2,8 +2,11 @@ import {
   coerceActivityFilterStateFromRecord,
   DEFAULT_ACTIVITY_FILTER_STATE,
   hasDisallowedActivityFilterStateKeys,
+  isCommitableActivityListDateRange,
+  isDateRangeActive,
   type ActivityFilterState,
 } from '@corpcal/shared';
+import { normalizeActivityListDateRange } from '@/lib/activity-list-date-range';
 
 export interface SavedFilterPayload {
   filterState: Record<string, unknown>;
@@ -145,9 +148,18 @@ export function sanitizeSavedFilterPayload(
   );
   if (translationLangResult.removed) hadInvalid = true;
 
+  const dateRange = normalizeActivityListDateRange(base.dateRange);
+  if (
+    !isCommitableActivityListDateRange(base.dateRange) &&
+    isDateRangeActive(base.dateRange)
+  ) {
+    hadInvalid = true;
+  }
+
   return {
     filterState: {
       ...base,
+      dateRange,
       activityStatusIds: statusResult.ids,
       categoryIds: categoryResult.ids,
       tagIds: tagResult.ids,

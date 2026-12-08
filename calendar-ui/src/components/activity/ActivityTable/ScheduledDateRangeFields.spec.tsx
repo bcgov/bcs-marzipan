@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   dateRangeValuesEqual,
+  ScheduledDateRangeFields,
   ScheduledDateRangePopoverPanel,
 } from './ScheduledDateRangeFields';
 
@@ -19,6 +20,68 @@ describe('dateRangeValuesEqual', () => {
     expect(dateRangeValuesEqual(a, { ...a, endDate: '2026-01-03' })).toBe(
       false
     );
+  });
+});
+
+describe('ScheduledDateRangeFields activityList variant', () => {
+  it('does not show start header no-date control', () => {
+    render(
+      <ScheduledDateRangeFields
+        variant="activityList"
+        value={{
+          startDate: '',
+          endDate: '',
+          noStartDate: false,
+          noEndDate: false,
+        }}
+        onChange={vi.fn()}
+        showClearButton={false}
+      />
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Clear' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows select placeholders when dates are unset', () => {
+    render(
+      <ScheduledDateRangeFields
+        variant="activityList"
+        value={{
+          startDate: '',
+          endDate: '',
+          noStartDate: false,
+          noEndDate: false,
+        }}
+        onChange={vi.fn()}
+        showClearButton={false}
+      />
+    );
+    expect(
+      screen.getByRole('button', { name: 'Select start date' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Select end date' })
+    ).toBeInTheDocument();
+  });
+
+  it('shows no end date label when open end is selected', () => {
+    render(
+      <ScheduledDateRangeFields
+        variant="activityList"
+        value={{
+          startDate: '2026-03-01',
+          endDate: '',
+          noStartDate: false,
+          noEndDate: true,
+        }}
+        onChange={vi.fn()}
+        showClearButton={false}
+      />
+    );
+    expect(
+      screen.getByRole('button', { name: 'No end date' })
+    ).toBeInTheDocument();
   });
 });
 

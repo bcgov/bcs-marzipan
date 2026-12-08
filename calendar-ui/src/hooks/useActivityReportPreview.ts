@@ -324,6 +324,7 @@ export function useActivityReportPreview({
     isExporting,
     isPreviewLoading,
     isFresh,
+    isFetching,
     error,
     exportConfig,
     runExport,

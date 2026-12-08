@@ -2,6 +2,7 @@ import {
   ACTIVITY_FILTER_ARRAY_STATE_KEYS,
   type ActivityFilterState,
 } from '../activity-filter-state';
+import { isCommitableActivityListDateRange } from './activity-filter-date';
 
 /**
  * True when `filterState` contains any filter criteria.
@@ -12,9 +13,9 @@ import {
 export function hasActivityFilterCriteria(
   filterState: ActivityFilterState
 ): boolean {
-  const dr = filterState.dateRange;
-  const dateRangeActive =
-    dr.startDate !== '' || dr.endDate !== '' || dr.noStartDate || dr.noEndDate;
+  const dateRangeActive = isCommitableActivityListDateRange(
+    filterState.dateRange
+  );
 
   return (
     dateRangeActive ||
