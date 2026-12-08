@@ -68,7 +68,7 @@ describe('LegacyActivityDetails', () => {
     for (const [label, value] of [
       ['Comms Materials', 'News release, Social media'],
       ['News Release Origin', 'Ministry'],
-      ['News Release Distribution', 'Province-wide'],
+      ['Distribution', 'Province-wide'],
       ['Translations', 'French, Punjabi'],
     ]) {
       expect(section.getByText(label).nextElementSibling).toHaveTextContent(
@@ -89,7 +89,7 @@ describe('LegacyActivityDetails', () => {
     for (const label of [
       'Comms Materials',
       'News Release Origin',
-      'News Release Distribution',
+      'Distribution',
       'Translations',
     ]) {
       expect(section.getByText(label).nextElementSibling).toHaveTextContent(

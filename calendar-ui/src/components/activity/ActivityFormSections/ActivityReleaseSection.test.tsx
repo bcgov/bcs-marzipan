@@ -338,7 +338,7 @@ describe('ActivityCommsSection conditional comms groups', () => {
       await screen.findByRole('combobox', { name: /News release origin/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('combobox', { name: /News release distribution/i })
+      screen.getByRole('combobox', { name: /^Distribution/i })
     ).toBeInTheDocument();
   });
 
