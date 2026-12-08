@@ -291,9 +291,28 @@ describe('useActivityTablePreferences', () => {
   });
 
   describe('URL sync across hook instances', () => {
+    it('does not rehydrate when only non-preference params such as report change', () => {
+      vi.useFakeTimers();
+      mockSearchParams = new URLSearchParams('sort=startDate');
+      const { result, rerender } = renderHook(
+        () => useActivityTablePreferences(),
+        { wrapper: preferencesHookWrapper }
+      );
+
+      act(() => {
+        result.current.setPreferences({ searchKeyword: 'debounced' });
+      });
+      expect(result.current.preferences.searchKeyword).toBe('debounced');
+
+      mockSearchParams = new URLSearchParams('sort=startDate&report=planning');
+      rerender();
+
+      expect(result.current.preferences.searchKeyword).toBe('debounced');
+    });
+
     it('updates state when search params change without setPreferences', () => {
-      const { result, rerender } = renderHook(() =>
-        useActivityTablePreferences(),
+      const { result, rerender } = renderHook(
+        () => useActivityTablePreferences(),
         { wrapper: preferencesHookWrapper }
       );
 
@@ -360,6 +379,41 @@ describe('useActivityTablePreferences', () => {
 
       expect(mockSearchParams.get('report')).toBe('planning');
       expect(mockSearchParams.get('sort')).toBe('lastUpdated');
+    });
+
+    it('setPreferencesClosingReport cancels pending debounced search sync from other hook instances', () => {
+      vi.useFakeTimers();
+      mockSearchParams = new URLSearchParams('sort=startDate');
+      const { result: tableHook } = renderHook(
+        () => useActivityTablePreferences(),
+        { wrapper: preferencesHookWrapper }
+      );
+      const { result: pageHook } = renderHook(
+        () => useActivityTablePreferences(),
+        { wrapper: preferencesHookWrapper }
+      );
+
+      act(() => {
+        tableHook.current.setPreferences({ sortKey: 'lastUpdated' });
+      });
+      act(() => {
+        tableHook.current.setPreferences({ searchKeyword: 'stale-table' });
+      });
+      mockSetSearchParams.mockClear();
+
+      act(() => {
+        pageHook.current.setPreferencesClosingReport({
+          filterState: pageHook.current.preferences.filterState,
+          searchKeyword: 'from-report',
+        });
+      });
+      expect(mockSearchParams.get('search')).toBe('from-report');
+
+      mockSetSearchParams.mockClear();
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(mockSetSearchParams).not.toHaveBeenCalled();
     });
 
     it('setPreferencesClosingReport writes filters and clears report in one URL update', () => {

@@ -9,6 +9,7 @@ import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesPar
 import { buildDefaultPreferencesForReport } from '@/lib/report-preferences-defaults';
 
 import {
+  activityListReportFilterBadgeCount,
   buildActivityListReportFilterSummary,
   buildReportDialogCommitPayload,
   isReportDialogDirty,
@@ -32,6 +33,13 @@ const baseListPrefs: ActivityTablePreferences = {
   searchKeyword: '',
   filterState: DEFAULT_ACTIVITY_FILTER_STATE,
 };
+
+describe('activityListReportFilterBadgeCount', () => {
+  it('counts search once via applied filter type labels', () => {
+    expect(activityListReportFilterBadgeCount(['Search'])).toBe(1);
+    expect(activityListReportFilterBadgeCount(['Search', 'Category'])).toBe(2);
+  });
+});
 
 describe('buildActivityListReportFilterSummary', () => {
   it('omits scheduled date dimensions from labels', () => {

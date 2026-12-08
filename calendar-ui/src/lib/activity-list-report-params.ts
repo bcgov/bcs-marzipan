@@ -77,8 +77,6 @@ export function applyReportDefaultDateRangeIfUnbounded(
   return {
     ...filterState,
     dateRange: buildDefaultFilterDateRangeForReport(reportName),
-    dateConfirmedFilter: 'any',
-    timeConfirmedFilter: 'any',
   };
 }
 

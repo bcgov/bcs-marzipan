@@ -40,6 +40,21 @@ describe('snapshotPreferencesForReportDialog', () => {
     expect(snapshot.searchKeyword).toBe('pitch');
   });
 
+  it('preserves date and time confirmation when seeding default dates', () => {
+    const prefs: ActivityTablePreferences = {
+      ...baseListPrefs,
+      filterState: {
+        ...DEFAULT_ACTIVITY_FILTER_STATE,
+        dateConfirmedFilter: 'confirmed',
+        timeConfirmedFilter: 'tbd',
+      },
+    };
+    const snapshot = snapshotPreferencesForReportDialog(prefs, 'planning');
+    expect(snapshot.filterState.dateConfirmedFilter).toBe('confirmed');
+    expect(snapshot.filterState.timeConfirmedFilter).toBe('tbd');
+    expect(snapshot.filterState.dateRange.startDate).not.toBe('');
+  });
+
   it('seeds report default dates when list has no date range', () => {
     const snapshot = snapshotPreferencesForReportDialog(
       baseListPrefs,

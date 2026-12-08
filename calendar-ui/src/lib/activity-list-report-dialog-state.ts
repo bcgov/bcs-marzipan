@@ -21,10 +21,9 @@ export function buildActivityListReportFilterSummary(options: {
 }
 
 export function activityListReportFilterBadgeCount(
-  appliedFilterTypeLabels: string[],
-  searchKeyword: string
+  appliedFilterTypeLabels: string[]
 ): number {
-  return appliedFilterTypeLabels.length + (searchKeyword.trim() !== '' ? 1 : 0);
+  return appliedFilterTypeLabels.length;
 }
 
 export type ReportDialogCommitPayload = {

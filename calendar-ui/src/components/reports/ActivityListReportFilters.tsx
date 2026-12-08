@@ -100,8 +100,7 @@ export function ActivityListReportFilters({
   }, [filterSummary.filterDetailLines, viewTabContextLine]);
 
   const badgeCount = activityListReportFilterBadgeCount(
-    filterSummary.appliedFilterTypeLabels,
-    searchKeyword
+    filterSummary.appliedFilterTypeLabels
   );
 
   const hasClearableFilters = hasReportClearableFiltersActive(
