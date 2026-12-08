@@ -27,6 +27,15 @@ export interface BooleanFilter {
 
 const DEFAULT_MAX_VISIBLE_FILTER_TYPES = 3;
 
+const SUMMARY_ROW_ACTION_BUTTON_CLASS =
+  'text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-normal transition-colors outline-none focus-visible:ring-[3px]';
+
+export interface TableFilterSummaryExpandedToggle {
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  badgeCount?: number;
+}
+
 /** Lines shown in the optional “filtering by” detail popover (label + value per row). */
 export interface TableSummaryFilterDetailLine {
   label: string;
@@ -221,6 +230,7 @@ function FilterSummaryContent({
   filterPopoverScrollClassName,
   appliedSavedFilterName,
   onClearFilters,
+  filterExpandedToggle,
 }: {
   filterParenthetical: string;
   savedFilterParenthetical: string;
@@ -230,9 +240,13 @@ function FilterSummaryContent({
   filterPopoverScrollClassName: string;
   appliedSavedFilterName: string | null;
   onClearFilters?: () => void;
+  filterExpandedToggle?: TableFilterSummaryExpandedToggle;
 }) {
   const showFilterRow =
-    showSavedFilterSummary || showAdHocFilterSummary || onClearFilters != null;
+    showSavedFilterSummary ||
+    showAdHocFilterSummary ||
+    onClearFilters != null ||
+    filterExpandedToggle != null;
   const showSummaryText = showSavedFilterSummary || showAdHocFilterSummary;
 
   if (!showFilterRow) {
@@ -257,11 +271,33 @@ function FilterSummaryContent({
           }
         />
       ) : null}
+      {filterExpandedToggle ? (
+        <button
+          type="button"
+          onClick={() =>
+            filterExpandedToggle.onExpandedChange(
+              !filterExpandedToggle.expanded
+            )
+          }
+          className={SUMMARY_ROW_ACTION_BUTTON_CLASS}
+          aria-expanded={filterExpandedToggle.expanded}
+          aria-label={
+            filterExpandedToggle.expanded ? 'Hide filters' : 'Show filters'
+          }
+        >
+          {filterExpandedToggle.expanded ? 'Hide filters' : 'Show filters'}
+          {(filterExpandedToggle.badgeCount ?? 0) > 0 ? (
+            <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
+              {filterExpandedToggle.badgeCount}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
       {onClearFilters ? (
         <button
           type="button"
           onClick={onClearFilters}
-          className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-normal transition-colors outline-none focus-visible:ring-[3px]"
+          className={SUMMARY_ROW_ACTION_BUTTON_CLASS}
           aria-label="Reset all"
         >
           <X className="size-3 shrink-0" aria-hidden />
@@ -291,6 +327,8 @@ export interface TableFilterSummaryProps {
    * Omitted when a saved filter is active unless combined into {@link buildFilterSummaryText}.
    */
   supplementalAppliedFilterTypeLabels?: string[];
+  /** Report dialogs: show/hide filter controls in the summary row (before Reset all). */
+  filterExpandedToggle?: TableFilterSummaryExpandedToggle;
   className?: string;
 }
 
@@ -301,6 +339,7 @@ export function TableFilterSummary({
   onClearFilters,
   filterDetailLines = [],
   supplementalAppliedFilterTypeLabels = [],
+  filterExpandedToggle,
   className,
 }: TableFilterSummaryProps) {
   const {
@@ -338,6 +377,7 @@ export function TableFilterSummary({
         filterPopoverScrollClassName={FILTER_POPOVER_SCROLL_CLASSNAME}
         appliedSavedFilterName={appliedSavedFilterName}
         onClearFilters={onClearFilters}
+        filterExpandedToggle={filterExpandedToggle}
       />
     </div>
   );
