@@ -171,6 +171,9 @@ function PrintSectionColumnHeaderRow({
               backgroundColor: bgHex,
               color: foreground,
               borderBottomColor: lines.bottom,
+              boxShadow:
+                '0 calc(-1 * var(--corpcal-print-sticky-band-overpaint, 0px)) 0 0 ' +
+                bgHex,
               ...(i > 0 ? { borderLeftColor: lines.innerDivider } : {}),
             }}
           >
