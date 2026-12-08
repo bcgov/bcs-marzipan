@@ -11,10 +11,12 @@ import {
   type ReactNode,
 } from 'react';
 
+import { applyActivityListPreferencesClosingReport } from '@/lib/activity-list-report-params';
 import {
   applyPreferencesToSearchParams,
   getInitialPreferences,
   SEARCH_SYNC_DEBOUNCE_MS,
+  snapshotActivityTablePreferenceParams,
   STORAGE_KEY,
   type ActivityTablePreferences,
 } from '@/lib/activityTablePreferencesParams';
@@ -22,9 +24,62 @@ import {
 export type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 export { getStoredActivityListSearch } from '@/lib/activityTablePreferencesParams';
 
+function preferencesSnapshot(prefs: ActivityTablePreferences): string {
+  return JSON.stringify(prefs);
+}
+
+type PendingSearchUrlSync = {
+  timeoutId: ReturnType<typeof setTimeout>;
+  getPreferences: () => ActivityTablePreferences;
+  sync: (prefs: ActivityTablePreferences) => void;
+};
+
+let pendingSearchUrlSync: PendingSearchUrlSync | null = null;
+
+/** Cancels debounced search→URL writes from any hook instance (e.g. before report close commit). */
+export function cancelPendingActivityTableSearchUrlSync(): void {
+  if (pendingSearchUrlSync != null) {
+    clearTimeout(pendingSearchUrlSync.timeoutId);
+    pendingSearchUrlSync = null;
+  }
+}
+
+function scheduleDebouncedSearchUrlSync(
+  getPreferences: () => ActivityTablePreferences,
+  sync: (prefs: ActivityTablePreferences) => void
+): void {
+  cancelPendingActivityTableSearchUrlSync();
+  const timeoutId = setTimeout(() => {
+    const pending = pendingSearchUrlSync;
+    pendingSearchUrlSync = null;
+    if (pending) {
+      pending.sync(pending.getPreferences());
+    }
+  }, SEARCH_SYNC_DEBOUNCE_MS);
+  pendingSearchUrlSync = { timeoutId, getPreferences, sync };
+}
+
+function mergeActivityTablePreferences(
+  prev: ActivityTablePreferences,
+  partial: Partial<ActivityTablePreferences>
+): ActivityTablePreferences {
+  return {
+    ...prev,
+    ...partial,
+    filterState:
+      partial.filterState !== undefined
+        ? partial.filterState
+        : prev.filterState,
+  };
+}
+
 export type ActivityTablePreferencesContextValue = {
   preferences: ActivityTablePreferences;
   setPreferences: (partial: Partial<ActivityTablePreferences>) => void;
+  /** Clears the report URL param while applying filter/search preferences. */
+  setPreferencesClosingReport: (
+    partial: Pick<ActivityTablePreferences, 'filterState' | 'searchKeyword'>
+  ) => void;
 };
 
 const ActivityTablePreferencesContext =
@@ -36,34 +91,52 @@ function useActivityTablePreferencesState(): ActivityTablePreferencesContextValu
     () => getInitialPreferences(searchParams)
   );
   const hasUserChangedRef = useRef(false);
+  const skipNextUrlParseRef = useRef(false);
   const lastUrlSyncRef = useRef<ActivityTablePreferences | null>(null);
-  const searchSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
+  const preferenceParamsSnapshotRef = useRef(
+    snapshotActivityTablePreferenceParams(searchParams)
   );
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
+  const skipNextPreferenceUrlSyncRef = useRef(false);
 
   const setPreferences = useCallback(
     (partial: Partial<ActivityTablePreferences>) => {
       hasUserChangedRef.current = true;
-      setPreferencesState((prev) => {
-        const next: ActivityTablePreferences = {
-          ...prev,
-          ...partial,
-          filterState:
-            partial.filterState !== undefined
-              ? partial.filterState
-              : prev.filterState,
-        };
-        return next;
-      });
+      setPreferencesState((prev) =>
+        mergeActivityTablePreferences(prev, partial)
+      );
     },
     []
+  );
+
+  const setPreferencesClosingReport = useCallback(
+    (
+      partial: Pick<ActivityTablePreferences, 'filterState' | 'searchKeyword'>
+    ) => {
+      hasUserChangedRef.current = true;
+      const next = mergeActivityTablePreferences(
+        preferencesRef.current,
+        partial
+      );
+      cancelPendingActivityTableSearchUrlSync();
+      skipNextPreferenceUrlSyncRef.current = true;
+      lastUrlSyncRef.current = next;
+      skipNextUrlParseRef.current = true;
+      setPreferencesState(next);
+      setSearchParams(
+        (prevParams) =>
+          applyActivityListPreferencesClosingReport(prevParams, next),
+        { replace: true }
+      );
+    },
+    [setSearchParams]
   );
 
   const syncToUrl = useCallback(
     (prefs: ActivityTablePreferences) => {
       lastUrlSyncRef.current = prefs;
+      skipNextUrlParseRef.current = true;
       setSearchParams((prev) => applyPreferencesToSearchParams(prev, prefs), {
         replace: true,
       });
@@ -71,8 +144,44 @@ function useActivityTablePreferencesState(): ActivityTablePreferencesContextValu
     [setSearchParams]
   );
 
+  /** Keep every hook instance aligned when activity-preference URL params change. */
+  useEffect(() => {
+    const paramsSnapshot = snapshotActivityTablePreferenceParams(searchParams);
+
+    if (skipNextUrlParseRef.current) {
+      skipNextUrlParseRef.current = false;
+      preferenceParamsSnapshotRef.current = paramsSnapshot;
+      return;
+    }
+
+    if (paramsSnapshot === preferenceParamsSnapshotRef.current) {
+      return;
+    }
+
+    preferenceParamsSnapshotRef.current = paramsSnapshot;
+    const fromUrl = getInitialPreferences(searchParams);
+    const current = preferencesRef.current;
+    if (preferencesSnapshot(fromUrl) === preferencesSnapshot(current)) {
+      return;
+    }
+    lastUrlSyncRef.current = fromUrl;
+    setPreferencesState(fromUrl);
+  }, [searchParams]);
+
   useEffect(() => {
     if (!hasUserChangedRef.current) return;
+
+    if (skipNextPreferenceUrlSyncRef.current) {
+      skipNextPreferenceUrlSyncRef.current = false;
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
 
     if (typeof window !== 'undefined') {
       try {
@@ -93,32 +202,20 @@ function useActivityTablePreferencesState(): ActivityTablePreferencesContextValu
       prev.searchKeyword !== preferences.searchKeyword;
 
     if (onlySearchChanged) {
-      if (searchSyncTimeoutRef.current != null) {
-        clearTimeout(searchSyncTimeoutRef.current);
-      }
-      searchSyncTimeoutRef.current = setTimeout(() => {
-        searchSyncTimeoutRef.current = null;
-        syncToUrl(preferencesRef.current);
-      }, SEARCH_SYNC_DEBOUNCE_MS);
+      scheduleDebouncedSearchUrlSync(() => preferencesRef.current, syncToUrl);
     } else {
-      if (searchSyncTimeoutRef.current != null) {
-        clearTimeout(searchSyncTimeoutRef.current);
-        searchSyncTimeoutRef.current = null;
-      }
+      cancelPendingActivityTableSearchUrlSync();
       syncToUrl(preferences);
     }
-
-    return () => {
-      if (searchSyncTimeoutRef.current != null) {
-        clearTimeout(searchSyncTimeoutRef.current);
-        searchSyncTimeoutRef.current = null;
-      }
-    };
   }, [preferences, syncToUrl]);
 
   return useMemo(
-    () => ({ preferences, setPreferences }),
-    [preferences, setPreferences]
+    () => ({
+      preferences,
+      setPreferences,
+      setPreferencesClosingReport,
+    }),
+    [preferences, setPreferences, setPreferencesClosingReport]
   );
 }
 

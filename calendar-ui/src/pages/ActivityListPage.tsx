@@ -9,7 +9,10 @@ import {
   type ActivityTableActiveSavedFilter,
 } from '@/components/activity/ActivityTable';
 import { PageHeader } from '@/components/layout';
-import { ActivityListReportDialog } from '@/components/reports/ActivityListReportDialog';
+import {
+  ActivityListReportDialog,
+  type ActivityListReportDialogHandle,
+} from '@/components/reports/ActivityListReportDialog';
 import { ActivityListReportsMenu } from '@/components/reports/ActivityListReportsMenu';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,6 +22,7 @@ import {
 } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useActivityListReportDialog } from '@/hooks/useActivityListReportDialog';
+import { useActivityListReportFilterApplyUndo } from '@/hooks/useActivityListReportFilterApplyUndo';
 import {
   ActivityTablePreferencesProvider,
   useActivityTablePreferences,
@@ -67,7 +71,11 @@ const ActivityListPageContent = () => {
 
   const canViewDeleted = hasPermission(PERMISSIONS.ACTIVITIES.VIEW_DELETED);
 
-  const { preferences: listPreferences } = useActivityTablePreferences();
+  const {
+    preferences: listPreferences,
+    setPreferences: setListPreferences,
+    setPreferencesClosingReport,
+  } = useActivityTablePreferences();
   const { data: reports = [] } = useReports();
   const activityListReports = useMemo(
     () => reports.filter((r) => ACTIVITY_LIST_REPORT_NAME_SET.has(r.name)),
@@ -89,6 +97,18 @@ const ActivityListPageContent = () => {
   );
   const [activeSavedFilter, setActiveSavedFilter] =
     useState<ActivityTableActiveSavedFilter | null>(null);
+
+  const reportDialogRef = useRef<ActivityListReportDialogHandle>(null);
+
+  const { stageCommitFromReport } = useActivityListReportFilterApplyUndo({
+    canViewDeleted,
+    isReportDialogOpen,
+    listPreferences,
+    activeSavedFilter,
+    setListPreferences,
+    setPreferencesClosingReport,
+    setActiveSavedFilter,
+  });
 
   const { data: leadTeamOptions = [] } = useLeadTeamOptions(true);
   const { data: ministries = [] } = useMinistries();
@@ -243,6 +263,7 @@ const ActivityListPageContent = () => {
     prevLeadTeamForReportRef.current = effectiveLeadTeamId;
 
     if (isReportDialogOpen) {
+      reportDialogRef.current?.commitDirtyFilterChangesIfNeeded();
       closeReport();
     }
   }, [activeTab, effectiveLeadTeamId, isReportDialogOpen, closeReport]);
@@ -252,6 +273,7 @@ const ActivityListPageContent = () => {
       listEffectiveScope.reportAvailability !== 'allowed' &&
       isReportDialogOpen
     ) {
+      reportDialogRef.current?.commitDirtyFilterChangesIfNeeded();
       closeReport();
     }
   }, [listEffectiveScope.reportAvailability, isReportDialogOpen, closeReport]);
@@ -407,16 +429,18 @@ const ActivityListPageContent = () => {
       activeReportMeta != null &&
       listEffectiveScope.reportAvailability === 'allowed' ? (
         <ActivityListReportDialog
+          ref={reportDialogRef}
           reportName={activeReportName}
           displayTitle={(activeReportMeta.displayName ?? '').replace(
             /\bReport$/,
             'report'
           )}
           listPreferences={listPreferences}
-          appliedSavedFilterName={activeSavedFilter?.name ?? null}
+          openActiveSavedFilter={activeSavedFilter}
           scopeInput={scopeInput}
           open={isReportDialogOpen}
           onOpenChange={onReportDialogOpenChange}
+          onDirtyClose={stageCommitFromReport}
         />
       ) : null}
     </>

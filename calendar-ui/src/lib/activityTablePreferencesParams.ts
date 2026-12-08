@@ -346,6 +346,19 @@ export function hasAnyKnownParam(searchParams: URLSearchParams): boolean {
   );
 }
 
+/** Stable signature of activity-table preference keys only (ignores e.g. `report`). */
+export function snapshotActivityTablePreferenceParams(
+  searchParams: URLSearchParams
+): string {
+  const entries: string[] = [];
+  for (const key of ACTIVITY_TABLE_PREFERENCE_URL_PARAM_KEYS) {
+    if (searchParams.has(key)) {
+      entries.push(`${key}=${searchParams.get(key) ?? ''}`);
+    }
+  }
+  return entries.join('&');
+}
+
 export function getInitialPreferences(
   searchParams: URLSearchParams
 ): ActivityTablePreferences {

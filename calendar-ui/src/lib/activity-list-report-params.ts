@@ -1,9 +1,13 @@
 import {
   activityFilterStateToQueryParams,
-  isDateRangeActive,
+  hasBoundedScheduledDateFilter,
+  type ActivityFilterState,
 } from '@corpcal/shared';
 import type { ReportDataRequestParams } from '@/api/reportsApi';
-import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
+import {
+  applyPreferencesToSearchParams,
+  type ActivityTablePreferences,
+} from '@/lib/activityTablePreferencesParams';
 import { buildDefaultFilterDateRangeForReport } from '@/lib/report-preferences-defaults';
 import { stableSerializeReportQueryParams } from '@/lib/report-query-params';
 
@@ -60,17 +64,44 @@ export function activityListReportFetchParamsKey(
 }
 
 /**
+ * Ensures the report dialog always has a bounded scheduled window for fetch/export
+ * when the list (or saved filter) did not supply calendar start/end bounds.
+ */
+export function applyReportDefaultDateRangeIfUnbounded(
+  filterState: ActivityFilterState,
+  reportName: string
+): ActivityFilterState {
+  if (hasBoundedScheduledDateFilter(filterState.dateRange)) {
+    return filterState;
+  }
+  return {
+    ...filterState,
+    dateRange: buildDefaultFilterDateRangeForReport(reportName),
+  };
+}
+
+/**
  * Snapshot list preferences into ephemeral dialog state. Seeds report default
- * dates when the list has no active scheduled date range.
+ * dates when the list has no bounded scheduled date filter.
  */
 export function snapshotPreferencesForReportDialog(
   listPrefs: ActivityTablePreferences,
   reportName: string
 ): ActivityTablePreferences {
   const snapshot = structuredClone(listPrefs);
-  if (!isDateRangeActive(snapshot.filterState.dateRange)) {
-    snapshot.filterState.dateRange =
-      buildDefaultFilterDateRangeForReport(reportName);
-  }
+  snapshot.filterState = applyReportDefaultDateRangeIfUnbounded(
+    snapshot.filterState,
+    reportName
+  );
   return snapshot;
+}
+
+/** Writes list preference params and removes the report dialog query param in one step. */
+export function applyActivityListPreferencesClosingReport(
+  prev: URLSearchParams,
+  prefs: ActivityTablePreferences
+): URLSearchParams {
+  const next = applyPreferencesToSearchParams(prev, prefs);
+  next.delete(URL_PARAM_ACTIVITY_LIST_REPORT);
+  return next;
 }
