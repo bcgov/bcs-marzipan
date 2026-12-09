@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -161,6 +161,24 @@ describe('FreeformCombobox', () => {
         type: 'option',
         value: 'option1',
       });
+    });
+
+    it('keeps popover open when mousedown on the list scroll area', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+
+      render(<FreeformCombobox {...defaultProps} onChange={onChange} />);
+
+      await openPopover(user);
+
+      await waitFor(() => {
+        expect(screen.getByRole('listbox')).toBeInTheDocument();
+      });
+
+      expect(fireEvent.mouseDown(screen.getByRole('listbox'))).toBe(false);
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
     });
 
     it('closes popover after selecting an option', async () => {

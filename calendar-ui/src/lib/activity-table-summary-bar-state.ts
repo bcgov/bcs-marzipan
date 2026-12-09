@@ -11,11 +11,25 @@ import {
   type ActivityFilterSummaryContext,
 } from '@/lib/activity-filter-summary';
 
+const SCHEDULED_DATE_SUMMARY_LABELS = new Set([
+  'Date',
+  'Date status',
+  'Time status',
+]);
+
+function omitScheduledDateFromFilterSummary<T extends { label: string }>(
+  items: T[]
+): T[] {
+  return items.filter((item) => !SCHEDULED_DATE_SUMMARY_LABELS.has(item.label));
+}
+
 export function buildActivityTableFilterSummaryDetails(options: {
   filterState: ActivityFilterState;
   searchKeyword: string;
   filterSummaryContext: ActivityFilterSummaryContext;
   statusArchiveIds?: ActivityStatusArchiveIds;
+  /** When true, omit scheduled date range and date/time confirmed from summary UI. */
+  omitScheduledDateSummary?: boolean;
 }): {
   appliedFilterTypeLabels: string[];
   filterDetailLines: TableSummaryFilterDetailLine[];
@@ -50,6 +64,20 @@ export function buildActivityTableFilterSummaryDetails(options: {
       label: 'Completed',
       value: 'Included for this date range',
     });
+  }
+
+  if (options.omitScheduledDateSummary) {
+    const labels = omitScheduledDateFromFilterSummary(
+      appliedFilterTypeLabels.map((label) => ({ label }))
+    ).map((item) => item.label);
+    const lines = omitScheduledDateFromFilterSummary(filterDetailLines);
+    const reportHasActiveCriteria =
+      labels.length > 0 || options.searchKeyword.trim() !== '';
+    return {
+      appliedFilterTypeLabels: labels,
+      filterDetailLines: lines,
+      hasActiveCriteria: reportHasActiveCriteria,
+    };
   }
 
   return {

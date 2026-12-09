@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 import { createMockActivityListItem } from '@corpcal/shared/test-utils/activity-list-item.fixture';
-import { filterActivityRowsByFilters } from '@/lib/activity-query-utils';
+import {
+  filterActivityRowsByFilters,
+  filterActivityRowsByKeyword,
+} from '@/lib/activity-query-utils';
 
 import {
   mapActivityToTableRow,
@@ -103,6 +106,8 @@ describe('mapLegacyActivityToTableRow', () => {
       commsMaterials: ['News release'],
       translations: ['French'],
       commsContactName: 'Jane Smith',
+      categories: ['Announcement', 'Community'],
+      tags: ['North Coast', 'Investment'],
       createdDateTime: '2024-12-01T12:00:00.000Z',
       importedAt: '2026-01-01T12:00:00.000Z',
     });
@@ -119,5 +124,40 @@ describe('mapLegacyActivityToTableRow', () => {
         activityStatusIds: [8],
       })
     ).toEqual([row]);
+  });
+
+  it('maps categories and tags for keyword search parity with current activities', () => {
+    const row = mapLegacyActivityToTableRow({
+      id: 12,
+      displayId: 'LEG-1001',
+      title: 'Historical activity',
+      summary: null,
+      startDate: null,
+      endDate: null,
+      activityStatusId: 8,
+      activityStatus: 'Archived',
+      lookAheadStatus: null,
+      leadOrgName: null,
+      ministryName: null,
+      locationName: null,
+      commsMaterials: [],
+      translations: [],
+      commsContactName: null,
+      categories: ['Announcement', 'Community'],
+      tags: ['North Coast', 'Investment'],
+      createdDateTime: null,
+      importedAt: '2026-01-01T12:00:00.000Z',
+    });
+
+    expect(row.activityCategories).toEqual(['Announcement', 'Community']);
+    expect(row.tags).toEqual([
+      { id: -1, text: 'North Coast' },
+      { id: -2, text: 'Investment' },
+    ]);
+
+    const rows = [row];
+    expect(filterActivityRowsByKeyword(rows, 'announcement')).toEqual([row]);
+    expect(filterActivityRowsByKeyword(rows, 'north coast')).toEqual([row]);
+    expect(filterActivityRowsByKeyword(rows, 'unrelated term')).toEqual([]);
   });
 });

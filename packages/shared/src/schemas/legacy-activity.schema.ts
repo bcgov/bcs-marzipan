@@ -16,6 +16,8 @@ export const legacyActivitySchema = z.object({
   commsMaterials: z.array(z.string()),
   translations: z.array(z.string()),
   commsContactName: z.string().nullable(),
+  categories: z.array(z.string()),
+  tags: z.array(z.string()),
   createdDateTime: z.string().nullable(),
   importedAt: z.string().nullable(),
 });

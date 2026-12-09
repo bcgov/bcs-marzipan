@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { and, desc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
 import {
@@ -17,6 +17,11 @@ import { DatabaseService } from '../database/database.service';
 
 const { legacyActivities, activityStatuses } = schema;
 
+/**
+ * Query params for `GET /legacy-activities`.
+ * Sort order is always `id DESC`. Use `beforeId` for keyset pagination (`id < beforeId`);
+ * when `beforeId` is set, `offset` is ignored.
+ */
 export type LegacyActivityListQuery = {
   search?: string;
   status?: string;
@@ -24,6 +29,8 @@ export type LegacyActivityListQuery = {
   endDate?: string;
   limit?: number | string;
   offset?: number | string;
+  /** Keyset cursor: return rows with primary key strictly less than this value. */
+  beforeId?: number | string;
 };
 
 type LegacyActivityTimestamps = {
@@ -96,6 +103,14 @@ function readLegacyTextList(value: unknown): string[] {
     .filter((text): text is string => text !== null);
 }
 
+/** Matches `getById` overview category resolution (`category` ?? `categories`). */
+function readLegacyCategoryList(
+  rawCategory: unknown,
+  rawCategories: unknown
+): string[] {
+  return readLegacyTextList(rawCategory ?? rawCategories);
+}
+
 @Injectable()
 export class LegacyActivitiesService {
   constructor(private readonly db: DatabaseService) {}
@@ -103,8 +118,9 @@ export class LegacyActivitiesService {
   async list(
     query: LegacyActivityListQuery = {}
   ): Promise<LegacyActivityListRow[]> {
-    const normalizedLimit = this.normalizeNumber(query.limit, 25, 1, 100);
+    const normalizedLimit = this.normalizeNumber(query.limit, 25, 1, 500);
     const normalizedOffset = this.normalizeNumber(query.offset, 0, 0, 10_000);
+    const beforeId = this.parseBeforeId(query.beforeId);
 
     const baseQuery = this.db.db
       .select({
@@ -123,6 +139,9 @@ export class LegacyActivitiesService {
         rawCommsMaterials: sql<unknown>`${legacyActivities.rawRecord} -> 'commsMaterials'`,
         rawTranslations: sql<unknown>`${legacyActivities.rawRecord} -> 'translations'`,
         rawCommsContactName: sql<unknown>`${legacyActivities.rawRecord} -> 'commsContactName'`,
+        rawCategory: sql<unknown>`${legacyActivities.rawRecord} -> 'category'`,
+        rawCategories: sql<unknown>`${legacyActivities.rawRecord} -> 'categories'`,
+        rawTags: sql<unknown>`${legacyActivities.rawRecord} -> 'tags'`,
         createdDateTime: legacyActivities.createdDateTime,
         importedAt: legacyActivities.importedAt,
       })
@@ -131,8 +150,12 @@ export class LegacyActivitiesService {
         activityStatuses,
         eq(legacyActivities.activityStatusId, activityStatuses.id)
       )
-      .orderBy(desc(legacyActivities.importedAt), desc(legacyActivities.id));
+      .orderBy(desc(legacyActivities.id));
     const predicates = [];
+
+    if (beforeId !== null) {
+      predicates.push(lt(legacyActivities.id, beforeId));
+    }
 
     const searchValue =
       typeof query.search === 'string' ? query.search.trim() : '';
@@ -169,21 +192,28 @@ export class LegacyActivitiesService {
       baseQuery.where(and(...predicates));
     }
 
-    const rows = await baseQuery
-      .limit(normalizedLimit)
-      .offset(normalizedOffset);
+    const limitedQuery = baseQuery.limit(normalizedLimit);
+    const rows =
+      beforeId !== null
+        ? await limitedQuery
+        : await limitedQuery.offset(normalizedOffset);
 
     return rows.map(
       ({
         rawCommsMaterials,
         rawTranslations,
         rawCommsContactName,
+        rawCategory,
+        rawCategories,
+        rawTags,
         ...row
       }) => ({
         ...row,
         commsMaterials: readLegacyTextList(rawCommsMaterials),
         translations: readLegacyTextList(rawTranslations),
         commsContactName: readLegacyText(rawCommsContactName),
+        categories: readLegacyCategoryList(rawCategory, rawCategories),
+        tags: readLegacyTextList(rawTags),
       })
     );
   }
@@ -232,6 +262,9 @@ export class LegacyActivitiesService {
     );
     const endDateTime = readLegacyDateTime(raw.EndDateTime ?? raw.endDateTime);
 
+    const categories = readLegacyCategoryList(raw.category, raw.categories);
+    const tags = readLegacyTextList(raw.tags);
+
     return {
       ...activity,
       startDate: startDateTime?.date ?? activity.startDate,
@@ -239,14 +272,16 @@ export class LegacyActivitiesService {
       commsMaterials: readLegacyTextList(raw.commsMaterials),
       translations: readLegacyTextList(raw.translations),
       commsContactName: readLegacyText(raw.commsContactName),
+      categories,
+      tags,
       lookAheadStatus: canViewLookAhead ? activity.lookAheadStatus : null,
       overview: {
-        category: readLegacyTextList(raw.category ?? raw.categories),
+        category: categories,
         confidential: readLegacyBoolean(
           raw.confidential ?? raw.isConfidential ?? raw.is_confidential
         ),
         issue: readLegacyBoolean(raw.issue ?? raw.isIssue ?? raw.is_issue),
-        tags: readLegacyTextList(raw.tags),
+        tags,
         significance: readLegacyText(raw.significance),
         ...(canViewNotes ? { notes: readLegacyText(raw.notes) } : {}),
       },
@@ -313,6 +348,19 @@ export class LegacyActivitiesService {
     if (!Number.isFinite(parsed)) {
       return fallback;
     }
-    return Math.min(Math.max(parsed, min), max);
+    return Math.min(Math.max(Math.floor(parsed), min), max);
+  }
+
+  private parseBeforeId(value: number | string | undefined): number | null {
+    if (value === undefined || value === null || value === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      throw new BadRequestException(
+        'beforeId must be a positive integer when provided'
+      );
+    }
+    return parsed;
   }
 }
