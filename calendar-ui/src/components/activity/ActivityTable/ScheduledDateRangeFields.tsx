@@ -19,6 +19,8 @@ import {
 } from '@/lib/scheduled-date-presets';
 import { cn } from '@/lib/utils';
 
+import { ActivityListDateRangeWarning } from './ActivityListDateRangeWarning';
+
 export type { DateRangeValue };
 export { isDateRangeActive };
 
@@ -76,9 +78,12 @@ export function ScheduledDateRangeClearButton({
   );
 }
 
+export type ScheduledDateRangeFieldsVariant = 'default' | 'activityList';
+
 export interface ScheduledDateRangeFieldsProps {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
+  variant?: ScheduledDateRangeFieldsVariant;
   startNoDateLabel?: string;
   endNoDateLabel?: string;
   clearButtonLabel?: string;
@@ -185,12 +190,14 @@ export function ScheduledDateRangePopoverPanel({
 export function ScheduledDateRangeFields({
   value,
   onChange,
+  variant = 'default',
   startNoDateLabel = 'Clear',
   endNoDateLabel = 'Clear',
   clearButtonLabel = 'Clear dates',
   showClearButton = true,
   onAfterClear,
 }: ScheduledDateRangeFieldsProps) {
+  const isActivityList = variant === 'activityList';
   const [activeDatePopover, setActiveDatePopover] = useState<
     'start' | 'end' | null
   >(null);
@@ -199,15 +206,15 @@ export function ScheduledDateRangeFields({
     if (value.noStartDate) return 'No start date';
     if (value.startDate)
       return format(new Date(value.startDate + 'T12:00:00'), 'MMM d, yyyy');
-    return 'No start date';
-  }, [value.startDate, value.noStartDate]);
+    return isActivityList ? 'Select start date' : 'No start date';
+  }, [isActivityList, value.startDate, value.noStartDate]);
 
   const endLabel = useMemo(() => {
     if (value.noEndDate) return 'No end date';
     if (value.endDate)
       return format(new Date(value.endDate + 'T12:00:00'), 'MMM d, yyyy');
-    return 'No end date';
-  }, [value.endDate, value.noEndDate]);
+    return isActivityList ? 'Select end date' : 'No end date';
+  }, [isActivityList, value.endDate, value.noEndDate]);
 
   const handleStartChange = useCallback(
     (iso: string) => {
@@ -246,6 +253,18 @@ export function ScheduledDateRangeFields({
       endDate: '',
     });
   }, [value, onChange]);
+
+  const handleEndNoDateToggle = useCallback(() => {
+    if (value.noEndDate) {
+      onChange({
+        ...value,
+        noEndDate: false,
+        endDate: '',
+      });
+    } else {
+      handleEndNoDate();
+    }
+  }, [handleEndNoDate, onChange, value]);
 
   const handleClear = useCallback(() => {
     onChange({
@@ -297,16 +316,18 @@ export function ScheduledDateRangeFields({
           showPresets={false}
           isDateDisabled={isStartDisabled}
           headerRight={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!value.startDate}
-              className={cn('text-sm', value.startDate && 'text-primary')}
-              onClick={handleStartNoDate}
-            >
-              {startNoDateLabel}
-            </Button>
+            isActivityList ? undefined : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!value.startDate}
+                className={cn('text-sm', value.startDate && 'text-primary')}
+                onClick={handleStartNoDate}
+              >
+                {startNoDateLabel}
+              </Button>
+            )
           }
         />
         <span className="text-muted-foreground shrink-0" aria-hidden>
@@ -315,6 +336,14 @@ export function ScheduledDateRangeFields({
         <ScheduledDatePopoverField
           value={value.noEndDate ? '' : value.endDate}
           onChange={handleEndChange}
+          onAfterSelect={() => {
+            if (isActivityList) {
+              const startNeeded = !value.startDate && !value.noStartDate;
+              if (startNeeded) {
+                requestAnimationFrame(() => setActiveDatePopover('start'));
+              }
+            }
+          }}
           popoverOpen={activeDatePopover === 'end'}
           onPopoverOpenChange={(open) => {
             if (open) setActiveDatePopover('end');
@@ -328,19 +357,33 @@ export function ScheduledDateRangeFields({
           showPresets={false}
           isDateDisabled={isEndDisabled}
           headerRight={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!value.endDate}
-              className={cn('text-sm', value.endDate && 'text-primary')}
-              onClick={handleEndNoDate}
-            >
-              {endNoDateLabel}
-            </Button>
+            isActivityList ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={cn('text-sm', value.noEndDate && 'text-primary')}
+                aria-pressed={value.noEndDate}
+                onClick={handleEndNoDateToggle}
+              >
+                No end date
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!value.endDate}
+                className={cn('text-sm', value.endDate && 'text-primary')}
+                onClick={handleEndNoDate}
+              >
+                {endNoDateLabel}
+              </Button>
+            )
           }
         />
       </div>
+      {isActivityList ? <ActivityListDateRangeWarning range={value} /> : null}
       {showClearButton ? (
         <div className="flex justify-end">
           <ScheduledDateRangeClearButton

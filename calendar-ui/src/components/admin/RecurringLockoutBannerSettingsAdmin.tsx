@@ -14,7 +14,7 @@ import {
   resolveRecurringLockoutBannerContent,
 } from '@corpcal/shared';
 import type {
-  BannerSettings,
+  HtmlSystemBannerModel,
   RecurringLockoutBannerSettings,
   UpsertRecurringLockoutBannerSettingsBody,
 } from '@corpcal/shared/api/types';
@@ -117,7 +117,7 @@ function buildPreviewBanner(
   formData: RecurringLockoutFormData,
   settings: RecurringLockoutBannerSettings | null | undefined,
   content: string
-): BannerSettings {
+): HtmlSystemBannerModel {
   return {
     id: settings?.id ?? 0,
     isActive: formData.isActive,
@@ -139,7 +139,7 @@ function BannerContentPreview({
   banner,
   emptyMessage,
 }: {
-  banner: BannerSettings | null;
+  banner: HtmlSystemBannerModel | null;
   emptyMessage: string;
 }) {
   return (

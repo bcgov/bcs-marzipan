@@ -806,6 +806,7 @@ export const FreeformCombobox = forwardRef<
                 role="listbox"
                 className="popover-list-scroll min-h-0 flex-1 scroll-py-1 overflow-y-auto p-1"
                 aria-multiselectable={multiple}
+                onMouseDown={(e) => e.preventDefault()}
               >
                 {listEntries.map((entry, index) => {
                   const highlighted = index === highlightedIndex;

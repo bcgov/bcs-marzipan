@@ -1,10 +1,19 @@
-import { Download, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import { PERMISSIONS } from '@corpcal/shared';
+import { PERMISSIONS, type ActivityFilterState } from '@corpcal/shared';
+import type { ActivityTableActiveSavedFilter } from '@/components/activity/ActivityTable';
 import { ActivityListReportDateRangeControl } from '@/components/reports/ActivityListReportDateRangeControl';
+import { ActivityListReportFilters } from '@/components/reports/ActivityListReportFilters';
 import { ActivityReportPreviewShell } from '@/components/reports/ActivityReportPreviewShell';
-import { TableContentSummary } from '@/components/table/TableSummaryBar';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,25 +21,28 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { useActivityReportPreview } from '@/hooks/useActivityReportPreview';
-import { useActivityTableFilterLookups } from '@/hooks/useActivityTableFilterLookups';
 import { useAuth } from '@/hooks/useAuth';
 import { useActivityStatuses } from '@/hooks/useLookups';
+import { useSavedFilters } from '@/hooks/useSavedFilters';
 import {
   buildActivityListEffectiveScope,
-  type ActivityListScopeContextLine,
   type ActivityListScopeInput,
 } from '@/lib/activity-list-effective-scope';
 import {
+  buildReportDialogCommitPayload,
+  isReportDialogDirty,
+  type ReportDialogCommitPayload,
+} from '@/lib/activity-list-report-dialog-state';
+import {
+  applyReportDefaultDateRangeIfUnbounded,
   snapshotPreferencesForReportDialog,
   type ActivityListReportName,
 } from '@/lib/activity-list-report-params';
-import { buildActivityTableFilterSummaryDetails } from '@/lib/activity-table-summary-bar-state';
+import {
+  loadActivityListReportDialogUi,
+  saveActivityListReportDialogUi,
+} from '@/lib/activityListReportDialogUi';
 import type { ActivityTablePreferences } from '@/lib/activityTablePreferencesParams';
 import {
   DIALOG_TITLE_CHROME_RESET_CLASS,
@@ -43,39 +55,71 @@ export interface ActivityListReportDialogProps {
   reportName: ActivityListReportName;
   displayTitle: string;
   listPreferences: ActivityTablePreferences;
-  appliedSavedFilterName?: string | null;
+  openActiveSavedFilter: ActivityTableActiveSavedFilter | null;
   scopeInput: ActivityListScopeInput;
-  tabContextLines?: ActivityListScopeContextLine[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDirtyClose: (payload: ReportDialogCommitPayload) => void;
 }
 
-export function ActivityListReportDialog({
-  reportName,
-  displayTitle,
-  listPreferences,
-  appliedSavedFilterName,
-  scopeInput,
-  open,
-  onOpenChange,
-}: ActivityListReportDialogProps) {
+export type ActivityListReportDialogHandle = {
+  /** Commits dirty filter edits to the list via `onDirtyClose`. */
+  commitDirtyFilterChangesIfNeeded: () => boolean;
+};
+
+export const ActivityListReportDialog = forwardRef<
+  ActivityListReportDialogHandle,
+  ActivityListReportDialogProps
+>(function ActivityListReportDialog(
+  {
+    reportName,
+    displayTitle,
+    listPreferences,
+    openActiveSavedFilter,
+    scopeInput,
+    open,
+    onOpenChange,
+    onDirtyClose,
+  },
+  ref
+) {
   const { hasPermission } = useAuth();
   const canViewDeleted = hasPermission(PERMISSIONS.ACTIVITIES.VIEW_DELETED);
+  const savedFiltersHook = useSavedFilters();
 
   const [ephemeralPreferences, setEphemeralPreferences] =
     useState<ActivityTablePreferences>(() =>
       snapshotPreferencesForReportDialog(listPreferences, reportName)
     );
+  const [modalActiveSavedFilter, setModalActiveSavedFilter] =
+    useState<ActivityTableActiveSavedFilter | null>(openActiveSavedFilter);
+  const [filtersExpanded, setFiltersExpanded] = useState(
+    () => loadActivityListReportDialogUi().filtersExpanded
+  );
+
+  const openBaselineRef = useRef(listPreferences);
+  const openActiveSavedFilterRef = useRef(openActiveSavedFilter);
+  const dateTouchedInTitleRef = useRef(false);
 
   const listPreferencesRef = useRef(listPreferences);
   listPreferencesRef.current = listPreferences;
 
   useEffect(() => {
     if (!open) return;
+    openBaselineRef.current = structuredClone(listPreferencesRef.current);
+    openActiveSavedFilterRef.current = openActiveSavedFilter;
+    dateTouchedInTitleRef.current = false;
+    setModalActiveSavedFilter(openActiveSavedFilter);
+    setFiltersExpanded(loadActivityListReportDialogUi().filtersExpanded);
     setEphemeralPreferences(
       snapshotPreferencesForReportDialog(listPreferencesRef.current, reportName)
     );
-  }, [open, reportName]);
+  }, [open, reportName, openActiveSavedFilter]);
+
+  const handleFiltersExpandedChange = useCallback((expanded: boolean) => {
+    setFiltersExpanded(expanded);
+    saveActivityListReportDialogUi({ filtersExpanded: expanded });
+  }, []);
 
   const { data: activityStatusesForFilter = [] } = useActivityStatuses();
   const statusArchiveIds = useMemo(() => {
@@ -94,9 +138,7 @@ export function ActivityListReportDialog({
       buildActivityListEffectiveScope({
         ...scopeInput,
         statusArchiveIds: scopeInput.statusArchiveIds ?? statusArchiveIds,
-        preferences: {
-          filterState: ephemeralPreferences.filterState,
-        },
+        preferences: ephemeralPreferences,
       }),
     [scopeInput, statusArchiveIds, ephemeralPreferences]
   );
@@ -112,49 +154,104 @@ export function ActivityListReportDialog({
     reportFetchEnabled: effectiveScope.reportAvailability === 'allowed',
   });
 
-  const { filterSummaryContext, statusArchiveIds: summaryArchiveIds } =
-    useActivityTableFilterLookups(canViewDeleted);
+  const appliedSavedFilterName = useMemo(() => {
+    if (modalActiveSavedFilter == null) return null;
+    const fromList = savedFiltersHook.savedFilters.find(
+      (f) => f.id === modalActiveSavedFilter.id
+    );
+    return fromList?.name ?? modalActiveSavedFilter.name;
+  }, [modalActiveSavedFilter, savedFiltersHook.savedFilters]);
 
-  const filterSummary = useMemo(
+  const handleApplySavedFilter = useCallback(
+    (
+      filterState: ActivityFilterState,
+      searchKeyword: string,
+      appliedFrom: { id: number; name: string }
+    ) => {
+      setModalActiveSavedFilter(appliedFrom);
+      setEphemeralPreferences((prev) => ({
+        ...prev,
+        filterState: applyReportDefaultDateRangeIfUnbounded(
+          filterState,
+          reportName
+        ),
+        searchKeyword,
+      }));
+    },
+    [reportName]
+  );
+
+  const handleClearActiveSavedFilter = useCallback(() => {
+    setModalActiveSavedFilter(null);
+  }, []);
+
+  const commitPayload = useCallback(
     () =>
-      buildActivityTableFilterSummaryDetails({
-        filterState: ephemeralPreferences.filterState,
-        searchKeyword: ephemeralPreferences.searchKeyword,
-        filterSummaryContext,
-        statusArchiveIds: summaryArchiveIds,
+      buildReportDialogCommitPayload({
+        openListPreferences: openBaselineRef.current,
+        ephemeralPreferences,
+        dateTouchedInTitle: dateTouchedInTitleRef.current,
+        openActiveSavedFilter: openActiveSavedFilterRef.current,
+        activeSavedFilter: modalActiveSavedFilter,
       }),
-    [
-      ephemeralPreferences.filterState,
-      ephemeralPreferences.searchKeyword,
-      filterSummaryContext,
-      summaryArchiveIds,
-    ]
+    [ephemeralPreferences, modalActiveSavedFilter]
   );
 
-  const filterDetailLines = useMemo(
-    () => [
-      ...effectiveScope.tabContextLines,
-      ...filterSummary.filterDetailLines,
-    ],
-    [effectiveScope.tabContextLines, filterSummary.filterDetailLines]
+  const dirtyInputs = useMemo(
+    () => ({
+      openListPreferences: openBaselineRef.current,
+      openActiveSavedFilter: openActiveSavedFilterRef.current,
+      dateTouchedInTitle: dateTouchedInTitleRef.current,
+      ephemeralPreferences,
+      activeSavedFilter: modalActiveSavedFilter,
+    }),
+    [ephemeralPreferences, modalActiveSavedFilter]
   );
 
-  const filterCount = preview.activeFilterCount;
-  const filterCountLabel =
-    filterCount === 1 ? '1 filter applied' : `${filterCount} filters applied`;
+  const dirty = useMemo(() => isReportDialogDirty(dirtyInputs), [dirtyInputs]);
+
+  const commitDirtyFilterChangesIfNeeded = useCallback((): boolean => {
+    if (!isReportDialogDirty(dirtyInputs)) return false;
+    onDirtyClose(commitPayload());
+    return true;
+  }, [commitPayload, dirtyInputs, onDirtyClose]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      commitDirtyFilterChangesIfNeeded,
+    }),
+    [commitDirtyFilterChangesIfNeeded]
+  );
+
+  const finalizeClose = useCallback(() => {
+    onOpenChange(false);
+  }, [onOpenChange]);
+
+  const handleDialogOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (nextOpen) {
+        onOpenChange(true);
+        return;
+      }
+      if (dirty) {
+        onDirtyClose(commitPayload());
+      }
+      finalizeClose();
+    },
+    [commitPayload, dirty, finalizeClose, onDirtyClose, onOpenChange]
+  );
 
   const showDayRangeTabs =
     reportName === 'thirty-sixty-ninety' ||
     reportName === 'planning' ||
     reportName === 'custom';
 
-  const hasFilterSummaryContent =
-    filterDetailLines.length > 0 || appliedSavedFilterName != null;
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[calc(100dvh-6rem)] max-h-[calc(100dvh-6rem)] w-[calc(100vw-6rem)] max-w-[calc(100vw-6rem)] flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
-        <div className="border-border flex shrink-0 flex-col gap-2 border-b px-4 pt-4 pr-14 pb-3">
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
+      <DialogContent className="flex h-[calc(100dvh-48px)] max-h-[calc(100dvh-48px)] w-[calc(100vw-64px)] max-w-[calc(100vw-64px)] flex-col gap-0 overflow-hidden p-0 sm:rounded-lg">
+        <div className="mb-3 flex shrink-0 flex-col gap-2 px-6 pt-2">
+          <div className="h-9 shrink-0" aria-hidden="true" />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className={PAGE_TITLE_ADDON_ROW_CLASS}>
               <DialogTitle
@@ -168,14 +265,15 @@ export function ActivityListReportDialog({
               {showDayRangeTabs ? (
                 <ActivityListReportDateRangeControl
                   dateRange={ephemeralPreferences.filterState.dateRange}
-                  onDateRangeChange={(dateRange) =>
+                  onDateRangeChange={(dateRange) => {
+                    dateTouchedInTitleRef.current = true;
                     preview.setPreferences({
                       filterState: {
                         ...ephemeralPreferences.filterState,
                         dateRange,
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
               ) : null}
             </div>
@@ -215,57 +313,51 @@ export function ActivityListReportDialog({
           <DialogDescription className="sr-only">
             Report preview filtered from the activity list
           </DialogDescription>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <TableContentSummary
-              count={preview.displayActivityCount}
-              singularLabel="activity"
-              pluralLabel="activities"
-            />
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground gap-1.5"
-                  disabled={!hasFilterSummaryContent}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  {!hasFilterSummaryContent
-                    ? 'No filters applied'
-                    : filterCountLabel}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 max-w-[90vw] p-3">
-                {appliedSavedFilterName ? (
-                  <p className="mb-2 text-sm font-medium">
-                    Saved filter: {appliedSavedFilterName}
-                  </p>
-                ) : null}
-                {filterDetailLines.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    No filters from the activity list apply to this report.
-                  </p>
-                ) : (
-                  <ul className="space-y-1 text-sm">
-                    {filterDetailLines.map((line, index) => (
-                      <li key={`${line.label}-${index}`}>
-                        <span className="text-muted-foreground">
-                          {line.label}:{' '}
-                        </span>
-                        {line.value}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </PopoverContent>
-            </Popover>
-          </div>
         </div>
 
-        <ActivityReportPreviewShell reportName={reportName} preview={preview} />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="shrink-0 px-6">
+            <ActivityListReportFilters
+              reportName={reportName}
+              canViewDeleted={canViewDeleted}
+              filtersExpanded={filtersExpanded}
+              onFiltersExpandedChange={handleFiltersExpandedChange}
+              filterState={ephemeralPreferences.filterState}
+              onFilterStateChange={(filterState) => {
+                handleClearActiveSavedFilter();
+                setEphemeralPreferences((prev) => ({
+                  ...prev,
+                  filterState: applyReportDefaultDateRangeIfUnbounded(
+                    filterState,
+                    reportName
+                  ),
+                }));
+              }}
+              searchKeyword={ephemeralPreferences.searchKeyword}
+              onSearchKeywordChange={(searchKeyword) => {
+                handleClearActiveSavedFilter();
+                setEphemeralPreferences((prev) => ({
+                  ...prev,
+                  searchKeyword,
+                }));
+              }}
+              onClearActiveSavedFilter={handleClearActiveSavedFilter}
+              savedFilters={savedFiltersHook}
+              onApplySavedFilter={handleApplySavedFilter}
+              activeSavedFilterId={modalActiveSavedFilter?.id ?? null}
+              appliedSavedFilterName={appliedSavedFilterName}
+              tabContextLines={effectiveScope.tabContextLines}
+              activityCount={preview.displayActivityCount}
+            />
+          </div>
+
+          <ActivityReportPreviewShell
+            reportName={reportName}
+            preview={preview}
+            layout="dialog"
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );
-}
+});

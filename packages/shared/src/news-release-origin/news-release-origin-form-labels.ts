@@ -1,6 +1,12 @@
 import type { OrganizationDetail } from '../schemas/activity-response.schema';
 import { NEWS_RELEASE_ORIGIN_NAMES } from './constants';
 import { organizationDetailToken } from './org-token';
+import {
+  shouldPersonalizeFederalLabel,
+  shouldPersonalizeLocalGovernmentLabel,
+  shouldPersonalizeMinistryReleaseLabel,
+  shouldPersonalizeThirdPartyLabel,
+} from './origin-org-predicates';
 
 export type NewsReleaseOriginOptionLookup = {
   id: number;
@@ -49,6 +55,10 @@ function jointOriginLabelPlaceholders(displayName: string): {
   };
 }
 
+function personalizedLeadOrgReleaseLabel(lead: OrganizationDetail): string {
+  return `${organizationDetailToken(lead)} release`;
+}
+
 /**
  * Legacy-style dynamic label for the origin select (per lookup row + orgs).
  */
@@ -63,8 +73,10 @@ export function formatNewsReleaseOriginFormLabel(
     case NEWS_RELEASE_ORIGIN_NAMES.tbd:
       return origin.displayName;
     case NEWS_RELEASE_ORIGIN_NAMES.ministryRelease: {
-      if (!lead) return origin.displayName;
-      return `Ministry ${organizationDetailToken(lead)} release`;
+      if (!lead || !shouldPersonalizeMinistryReleaseLabel(lead)) {
+        return origin.displayName;
+      }
+      return personalizedLeadOrgReleaseLabel(lead);
     }
     case NEWS_RELEASE_ORIGIN_NAMES.jointMinistry3rdParty:
     case NEWS_RELEASE_ORIGIN_NAMES.jointMinistryFederal: {
@@ -77,12 +89,23 @@ export function formatNewsReleaseOriginFormLabel(
       return `Joint ${leadToken} / ${jointPart} release`;
     }
     case NEWS_RELEASE_ORIGIN_NAMES.thirdParty: {
-      if (!lead) return origin.displayName;
-      return `${organizationDetailToken(lead)} release`;
+      if (!lead || !shouldPersonalizeThirdPartyLabel(lead)) {
+        return origin.displayName;
+      }
+      return personalizedLeadOrgReleaseLabel(lead);
     }
-    case NEWS_RELEASE_ORIGIN_NAMES.localGovernment:
-    case NEWS_RELEASE_ORIGIN_NAMES.federal:
-      return origin.displayName;
+    case NEWS_RELEASE_ORIGIN_NAMES.federal: {
+      if (!lead || !shouldPersonalizeFederalLabel(lead)) {
+        return origin.displayName;
+      }
+      return personalizedLeadOrgReleaseLabel(lead);
+    }
+    case NEWS_RELEASE_ORIGIN_NAMES.localGovernment: {
+      if (!lead || !shouldPersonalizeLocalGovernmentLabel(lead)) {
+        return origin.displayName;
+      }
+      return personalizedLeadOrgReleaseLabel(lead);
+    }
     default:
       return origin.displayName;
   }
