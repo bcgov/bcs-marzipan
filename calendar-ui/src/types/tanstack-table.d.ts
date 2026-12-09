@@ -14,5 +14,9 @@ declare module '@tanstack/react-table' {
   interface ColumnMeta<_TData extends RowData, _TValue> {
     sortKey?: string;
     sortKeys?: string[];
+    /** Applied to `<col>` (and header/cell when th/td classes omitted) in GenericDataTable. */
+    colClassName?: string;
+    thClassName?: string;
+    tdClassName?: string;
   }
 }

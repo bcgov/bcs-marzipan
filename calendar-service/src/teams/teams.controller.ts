@@ -6,6 +6,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -25,6 +26,7 @@ import type {
 } from '@corpcal/shared/api/types';
 import {
   createTeamBodySchema,
+  reorderTeamsRequestSchema,
   teamDetailQuerySchema,
   teamListQuerySchema,
   updateTeamBodySchema,
@@ -41,6 +43,7 @@ import {
 } from '../policy/decorators/require-permission.decorator';
 import {
   CreateTeamDto,
+  ReorderTeamsDto,
   TeamDetailResponseWrapperDto,
   TeamHistoryResponseWrapperDto,
   TeamListResponseWrapperDto,
@@ -101,6 +104,20 @@ export class TeamsController {
       hasCreateAny ?? false
     );
     return { success: true, data };
+  }
+
+  @ApiOperation({ summary: 'Set team display order for activity pickers' })
+  @ApiResponse({ status: 200, description: 'Order saved' })
+  @ApiBody({ type: ReorderTeamsDto })
+  @RequirePermission('teams.edit')
+  @Put('order')
+  async reorderTeams(
+    @Body(new ZodValidationPipe(reorderTeamsRequestSchema))
+    body: ReorderTeamsDto,
+    @CurrentUser() user: AuthUser
+  ): Promise<{ success: boolean }> {
+    await this.teamsService.reorderTeams(body.ids, user.id);
+    return { success: true };
   }
 
   @ApiOperation({

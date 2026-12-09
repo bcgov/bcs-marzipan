@@ -4,6 +4,7 @@ import {
   createArrayResponseWrapperSchema,
   createResponseWrapperSchema,
   createTeamBodySchema,
+  reorderTeamsRequestSchema,
   teamDetailSchema,
   teamHistoryEntrySchema,
   teamListItemSchema,
@@ -19,6 +20,8 @@ export class CreateTeamDto extends createZodDto(createTeamBodySchema) {}
  * Request DTO for PATCH /teams/:id - Update an existing team.
  */
 export class UpdateTeamDto extends createZodDto(updateTeamBodySchema) {}
+
+export class ReorderTeamsDto extends createZodDto(reorderTeamsRequestSchema) {}
 
 /**
  * Response DTO for a single team list item.

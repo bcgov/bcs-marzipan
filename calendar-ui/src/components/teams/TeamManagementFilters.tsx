@@ -7,6 +7,7 @@ import {
 import { Input } from '@/components/ui/input';
 
 const TEAM_SORT_COLUMNS: SortColumnConfig[] = [
+  { id: 'sortOrder', label: 'Sort order', defaultDirection: 'asc' },
   { id: 'displayName', label: 'Display name', defaultDirection: 'asc' },
   { id: 'members', label: 'Members', defaultDirection: 'asc' },
 ];

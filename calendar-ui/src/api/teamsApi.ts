@@ -93,3 +93,7 @@ export async function fetchCommsContactCandidates(
   }>(`/teams/${teamId}/comms-contact-candidates`);
   return response.data.data;
 }
+
+export async function reorderTeams(ids: number[]): Promise<void> {
+  await api.put('/teams/order', { ids });
+}

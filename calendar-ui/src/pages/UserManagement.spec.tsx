@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 
@@ -56,14 +56,16 @@ function StatefulFilters({ name }: { name: string }) {
   );
 }
 
-function renderManagement() {
-  return render(
+function renderManagement(initialEntry = '/users') {
+  const router = createMemoryRouter([{ path: '/users', element: <Users /> }], {
+    initialEntries: [initialEntry],
+  });
+  const view = render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <Users />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
+  return { router, ...view };
 }
 
 describe('User management tab state', () => {
@@ -118,6 +120,33 @@ describe('User management tab state', () => {
       ).toBeChecked();
       expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
     }
+  });
+
+  it('syncs tab to the URL query string', async () => {
+    const { router } = renderManagement('/users');
+
+    expect(router.state.location.search).toBe('');
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Teams' }), {
+      key: 'Enter',
+    });
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?tab=teams');
+    });
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Users' }), {
+      key: 'Enter',
+    });
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('');
+    });
+  });
+
+  it('opens the teams tab from ?tab=teams', () => {
+    renderManagement('/users?tab=teams');
+
+    expect(screen.getByRole('textbox', { name: 'Teams search' })).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Users search' })).toBeNull();
   });
 
   it('does not mount team filters without permission to view teams', () => {
