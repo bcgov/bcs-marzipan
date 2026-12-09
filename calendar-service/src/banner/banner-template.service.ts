@@ -9,11 +9,11 @@ import { systemBannerTemplates } from '@corpcal/database/schema';
 import {
   BANNER_ICON_KEYS,
   isBannerIconKey,
+  mapBannerActionFromRow,
   normalizeBannerAppearancePreset,
   resolveBannerAppearance,
 } from '@corpcal/shared';
 import type {
-  BannerAction,
   CreateSystemBannerTemplateBody,
   SystemBannerTemplate,
   UpdateSystemBannerTemplateBody,
@@ -49,32 +49,50 @@ export class BannerTemplateService {
     body: CreateSystemBannerTemplateBody,
     userId: number
   ): Promise<SystemBannerTemplate> {
-    await this.assertUnderCap();
     const trimmedName = body.name.trim();
     await this.assertNameUnique(trimmedName);
 
     const now = new Date();
-    const [created] = await this.databaseService.db
-      .insert(systemBannerTemplates)
-      .values({
-        name: trimmedName,
-        bodyRichText: body.bodyRichText,
-        appearancePreset: body.appearancePreset,
-        icon: body.icon,
-        customBackgroundColor: body.customBackgroundColor,
-        primaryActionLabel: body.primaryAction?.label ?? null,
-        primaryActionHref: body.primaryAction?.href ?? null,
-        primaryActionLinkKind: body.primaryAction?.linkKind ?? null,
-        secondaryActionLabel: body.secondaryAction?.label ?? null,
-        secondaryActionHref: body.secondaryAction?.href ?? null,
-        secondaryActionLinkKind: body.secondaryAction?.linkKind ?? null,
-        isDismissible: body.isDismissible,
-        createdDateTime: now,
-        createdBy: userId,
-        lastUpdatedDateTime: now,
-        lastUpdatedBy: userId,
-      })
-      .returning();
+    const created = await this.databaseService.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('system_banner_templates_cap'))`
+      );
+
+      const [countRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(systemBannerTemplates);
+
+      const count = countRow?.count ?? 0;
+      if (count >= SYSTEM_BANNER_TEMPLATE_MAX_COUNT) {
+        throw new ConflictException(
+          `At most ${SYSTEM_BANNER_TEMPLATE_MAX_COUNT} banner templates are allowed`
+        );
+      }
+
+      const [row] = await tx
+        .insert(systemBannerTemplates)
+        .values({
+          name: trimmedName,
+          bodyRichText: body.bodyRichText,
+          appearancePreset: body.appearancePreset,
+          icon: body.icon,
+          customBackgroundColor: body.customBackgroundColor,
+          primaryActionLabel: body.primaryAction?.label ?? null,
+          primaryActionHref: body.primaryAction?.href ?? null,
+          primaryActionLinkKind: body.primaryAction?.linkKind ?? null,
+          secondaryActionLabel: body.secondaryAction?.label ?? null,
+          secondaryActionHref: body.secondaryAction?.href ?? null,
+          secondaryActionLinkKind: body.secondaryAction?.linkKind ?? null,
+          isDismissible: body.isDismissible,
+          createdDateTime: now,
+          createdBy: userId,
+          lastUpdatedDateTime: now,
+          lastUpdatedBy: userId,
+        })
+        .returning();
+
+      return row;
+    });
 
     return this.mapRow(created);
   }
@@ -142,19 +160,6 @@ export class BannerTemplateService {
     return row ?? null;
   }
 
-  private async assertUnderCap(): Promise<void> {
-    const [result] = await this.databaseService.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(systemBannerTemplates);
-
-    const count = result?.count ?? 0;
-    if (count >= SYSTEM_BANNER_TEMPLATE_MAX_COUNT) {
-      throw new ConflictException(
-        `At most ${SYSTEM_BANNER_TEMPLATE_MAX_COUNT} banner templates are allowed`
-      );
-    }
-  }
-
   private async assertNameUnique(
     name: string,
     excludeId?: number
@@ -178,24 +183,6 @@ export class BannerTemplateService {
         'A banner template with this name already exists'
       );
     }
-  }
-
-  private mapActionFromRow(
-    label: string | null,
-    href: string | null,
-    linkKind: string | null
-  ): BannerAction | null {
-    if (!label || !href || !linkKind) {
-      return null;
-    }
-    if (linkKind !== 'internal' && linkKind !== 'external') {
-      return null;
-    }
-    return {
-      label,
-      href,
-      linkKind,
-    };
   }
 
   private mapRow(row: SystemBannerTemplateRow): SystemBannerTemplate {
@@ -222,12 +209,12 @@ export class BannerTemplateService {
       customBackgroundColor: row.customBackgroundColor ?? null,
       backgroundColor: appearance.backgroundColor,
       textColor: appearance.textColor,
-      primaryAction: this.mapActionFromRow(
+      primaryAction: mapBannerActionFromRow(
         row.primaryActionLabel,
         row.primaryActionHref,
         row.primaryActionLinkKind
       ),
-      secondaryAction: this.mapActionFromRow(
+      secondaryAction: mapBannerActionFromRow(
         row.secondaryActionLabel,
         row.secondaryActionHref,
         row.secondaryActionLinkKind

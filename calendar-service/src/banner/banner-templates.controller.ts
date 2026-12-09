@@ -35,6 +35,12 @@ import { RequirePermission } from '../policy/decorators/require-permission.decor
 import { assertSystemBannerCustomPresetAllowed } from './banner-custom-preset.guard';
 import { BannerTemplateService } from './banner-template.service';
 
+const BANNER_TEMPLATES_READ_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission.';
+
+const BANNER_TEMPLATES_WRITE_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission, or non-system administrators cannot use the custom appearance preset.';
+
 @ApiTags('banner')
 @Controller('banner/templates')
 @RequirePermission(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)
@@ -47,6 +53,10 @@ export class BannerTemplatesController {
     description: 'Templates retrieved successfully',
     type: SystemBannerTemplateListResponseWrapperDto,
   })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_TEMPLATES_READ_FORBIDDEN_DESCRIPTION,
+  })
   @Get()
   async listTemplates(): Promise<ResponseWrapper<SystemBannerTemplate[]>> {
     const data = await this.bannerTemplateService.listTemplates();
@@ -58,6 +68,10 @@ export class BannerTemplatesController {
     status: 200,
     description: 'Template retrieved successfully',
     type: SystemBannerTemplateResponseWrapperDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_TEMPLATES_READ_FORBIDDEN_DESCRIPTION,
   })
   @Get(':id')
   async getTemplate(
@@ -72,6 +86,10 @@ export class BannerTemplatesController {
     status: 201,
     description: 'Template created successfully',
     type: SystemBannerTemplateResponseWrapperDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_TEMPLATES_WRITE_FORBIDDEN_DESCRIPTION,
   })
   @ApiBody({ type: CreateSystemBannerTemplateDto })
   @Post()
@@ -91,6 +109,10 @@ export class BannerTemplatesController {
     status: 200,
     description: 'Template updated successfully',
     type: SystemBannerTemplateResponseWrapperDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_TEMPLATES_WRITE_FORBIDDEN_DESCRIPTION,
   })
   @ApiBody({ type: UpdateSystemBannerTemplateDto })
   @Patch(':id')
@@ -113,6 +135,10 @@ export class BannerTemplatesController {
   @ApiResponse({
     status: 200,
     description: 'Template deleted successfully',
+  })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_TEMPLATES_READ_FORBIDDEN_DESCRIPTION,
   })
   @Delete(':id')
   async deleteTemplate(

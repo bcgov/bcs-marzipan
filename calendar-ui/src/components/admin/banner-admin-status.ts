@@ -3,8 +3,7 @@ import {
   type BannerScheduleKind,
 } from '@corpcal/shared';
 
-export type BannerAdminVisibilityStatus =
-  'off' | 'live' | 'scheduled' | 'outside_schedule';
+export type BannerAdminVisibilityStatus = 'off' | 'live' | 'outside_schedule';
 
 type StatusInput = {
   isActive: boolean;
@@ -61,8 +60,6 @@ export function bannerAdminStatusLabel(
       return 'Live for signed-in users';
     case 'outside_schedule':
       return 'Active, but outside the current schedule window';
-    case 'scheduled':
-      return 'Scheduled';
     default:
       return '';
   }

@@ -11,6 +11,7 @@ import {
   getRecurringLockoutBannerPhase,
   isBannerIconKey,
   isSystemBannerScheduledVisible,
+  mapBannerActionFromRow,
   normalizeBannerAppearancePreset,
   resolveBannerAppearance,
   resolveRecurringLockoutBannerContent,
@@ -20,7 +21,6 @@ import {
 import type {
   ActiveRecurringLockoutBanner,
   ActiveRecurringLockoutBannerResponse,
-  BannerAction,
   BannerSettings,
   RecurringLockoutBannerSettings,
   UpsertBannerSettingsBody,
@@ -30,6 +30,7 @@ import {
   DEFAULT_RECURRING_EDIT_LOCKOUT_BANNER_LEAD_MINUTES,
   DEFAULT_RECURRING_EDIT_LOCKOUT_COUNTDOWN_LEAD_MINUTES,
 } from '@corpcal/shared/schemas';
+import { formatCalendarDateFromDb } from '@corpcal/shared/utils';
 
 import { ActivitiesGateway } from '../activities/activities.gateway';
 import { DatabaseService } from '../database/database.service';
@@ -274,36 +275,6 @@ export class BannerService {
     };
   }
 
-  private mapActionFromRow(
-    label: string | null,
-    href: string | null,
-    linkKind: string | null
-  ): BannerAction | null {
-    if (!label || !href || !linkKind) {
-      return null;
-    }
-    if (linkKind !== 'internal' && linkKind !== 'external') {
-      return null;
-    }
-    return {
-      label,
-      href,
-      linkKind,
-    };
-  }
-
-  private formatScheduleDate(
-    value: string | Date | null | undefined
-  ): string | null {
-    if (value == null) {
-      return null;
-    }
-    if (typeof value === 'string') {
-      return value;
-    }
-    return value.toISOString().slice(0, 10);
-  }
-
   private toSystemBannerScheduleSlice(
     row: BannerSettingsRow
   ): Parameters<typeof isSystemBannerScheduledVisible>[0] {
@@ -315,8 +286,8 @@ export class BannerService {
 
     return {
       scheduleKind,
-      scheduleStartDate: this.formatScheduleDate(row.scheduleStartDate),
-      scheduleEndDate: this.formatScheduleDate(row.scheduleEndDate),
+      scheduleStartDate: formatCalendarDateFromDb(row.scheduleStartDate),
+      scheduleEndDate: formatCalendarDateFromDb(row.scheduleEndDate),
       dailyStartTimeOfDay: row.dailyStartTimeOfDay ?? null,
       dailyEndTimeOfDay: row.dailyEndTimeOfDay ?? null,
     };
@@ -348,12 +319,12 @@ export class BannerService {
       customBackgroundColor: row.customBackgroundColor ?? null,
       backgroundColor: row.backgroundColor ?? appearance.backgroundColor,
       textColor: row.textColor ?? appearance.textColor,
-      primaryAction: this.mapActionFromRow(
+      primaryAction: mapBannerActionFromRow(
         row.primaryActionLabel,
         row.primaryActionHref,
         row.primaryActionLinkKind
       ),
-      secondaryAction: this.mapActionFromRow(
+      secondaryAction: mapBannerActionFromRow(
         row.secondaryActionLabel,
         row.secondaryActionHref,
         row.secondaryActionLinkKind

@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 
 type BannerCtaLinkProps = {
   action: BannerAction;
-  kind: 'primary' | 'secondary';
 };
 
 export function BannerCtaLink({ action }: BannerCtaLinkProps) {

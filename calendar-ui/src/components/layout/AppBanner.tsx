@@ -64,13 +64,10 @@ export function AppBanner({ banner, onDismiss, className }: AppBannerProps) {
           {hasActions ? (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               {banner.primaryAction ? (
-                <BannerCtaLink action={banner.primaryAction} kind="primary" />
+                <BannerCtaLink action={banner.primaryAction} />
               ) : null}
               {banner.secondaryAction ? (
-                <BannerCtaLink
-                  action={banner.secondaryAction}
-                  kind="secondary"
-                />
+                <BannerCtaLink action={banner.secondaryAction} />
               ) : null}
             </div>
           ) : null}

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   ChevronDown,
@@ -21,7 +21,6 @@ import type {
   BannerSettings,
   HtmlSystemBannerModel,
 } from '@corpcal/shared/api/types';
-import { fetchActiveBanner } from '@/api/bannerApi';
 import logo from '@/assets/Logo.svg';
 import { NotificationPreferencesModal } from '@/components/notifications/NotificationPreferencesModal';
 import { MOCK_USERS } from '@/components/shared/UserSwitcher';
@@ -39,6 +38,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { UserColouredAvatar } from '@/components/users/UserColouredAvatar';
+import {
+  ACTIVE_SYSTEM_BANNER_QUERY_KEY,
+  useActiveSystemBanner,
+} from '@/hooks/useActiveSystemBanner';
 import { useAuth } from '@/hooks/useAuth';
 import { useBannerSettingsWebSocket } from '@/hooks/useBannerSettingsWebSocket';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -90,12 +93,7 @@ const Header = () => {
   const [isNotificationPrefsOpen, setIsNotificationPrefsOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
-  const { data: banner } = useQuery({
-    queryKey: ['banner', 'active'],
-    queryFn: fetchActiveBanner,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
+  const banner = useActiveSystemBanner();
 
   const recurringLockoutBanner = useRecurringLockoutBanner();
   const {
@@ -155,7 +153,9 @@ const Header = () => {
 
   useBannerSettingsWebSocket({
     onSystemBannerSettingsUpdated: () => {
-      void queryClient.invalidateQueries({ queryKey: ['banner', 'active'] });
+      void queryClient.invalidateQueries({
+        queryKey: ACTIVE_SYSTEM_BANNER_QUERY_KEY,
+      });
     },
     onRecurringLockoutBannerSettingsUpdated: () => {
       void queryClient.invalidateQueries({

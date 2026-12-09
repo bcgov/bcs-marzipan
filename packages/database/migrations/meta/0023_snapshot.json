@@ -1,5 +1,5 @@
 {
-  "id": "08704c4d-09e1-432c-9aa8-6149396cf42a",
+  "id": "2e512aa0-21b6-4f7e-94df-16a0cbece833",
   "prevId": "d8d732a3-4ff8-44bc-af08-66eb1c9c23be",
   "version": "7",
   "dialect": "postgresql",
@@ -7131,7 +7131,23 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "system_banner_templates_name_normalized_unique": {
+          "name": "system_banner_templates_name_normalized_unique",
+          "columns": [
+            {
+              "expression": "lower(trim(\"name\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "system_banner_templates_created_by_users_id_fk": {
           "name": "system_banner_templates_created_by_users_id_fk",

@@ -16,4 +16,9 @@ describe('deriveBannerLinkKind', () => {
   it('rejects protocol-relative as internal', () => {
     expect(isRelaxedBannerInternalPath('//evil.com')).toBe(false);
   });
+
+  it('rejects backslashes in internal paths', () => {
+    expect(isRelaxedBannerInternalPath('/\\evil.com')).toBe(false);
+    expect(deriveBannerLinkKind('/\\evil.com')).toBe('external');
+  });
 });

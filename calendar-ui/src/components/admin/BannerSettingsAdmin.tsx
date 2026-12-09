@@ -16,6 +16,7 @@ import {
   customBannerContrastWarning,
   DEFAULT_BANNER_FORM_DATA,
   formDataToUpsertBody,
+  incompleteBannerActionSlotMessage,
   isBannerFormBodyEmpty,
   shouldShowBannerAdminPreview,
   type BannerFormData,
@@ -30,6 +31,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { ACTIVE_SYSTEM_BANNER_QUERY_KEY } from '@/hooks/useActiveSystemBanner';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermission } from '@/hooks/usePermissions';
 import { showErrorToast, showSuccessToast } from '@/lib/error-toast';
@@ -137,7 +139,9 @@ export function BannerSettingsAdmin() {
       upsertBannerSettings(formDataToUpsertBody(data)),
     onSuccess: (savedBanner) => {
       queryClient.setQueryData(['banner', 'settings'], savedBanner);
-      void queryClient.invalidateQueries({ queryKey: ['banner', 'active'] });
+      void queryClient.invalidateQueries({
+        queryKey: ACTIVE_SYSTEM_BANNER_QUERY_KEY,
+      });
       showSuccessToast('Banner settings saved');
     },
     onError: (err) => {
@@ -181,13 +185,12 @@ export function BannerSettingsAdmin() {
       return;
     }
 
-    for (const [index, slot] of formData.actionSlots.entries()) {
-      const hasLabel = Boolean(slot.label.trim());
-      const hasHref = Boolean(slot.href.trim());
-      if (hasLabel !== hasHref) {
-        toast.error(`Complete label and URL for button ${index + 1}`);
-        return;
-      }
+    const actionSlotError = incompleteBannerActionSlotMessage(
+      formData.actionSlots
+    );
+    if (actionSlotError) {
+      toast.error(actionSlotError);
+      return;
     }
 
     const upsert = formDataToUpsertBody(formData);

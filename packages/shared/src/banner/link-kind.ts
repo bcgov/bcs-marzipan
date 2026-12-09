@@ -1,7 +1,11 @@
 /** Relaxed in-app path: leading slash, not a protocol-relative URL. */
 export function isRelaxedBannerInternalPath(href: string): boolean {
   const trimmed = href.trim();
-  return trimmed.startsWith('/') && !trimmed.startsWith('//');
+  return (
+    trimmed.startsWith('/') &&
+    !trimmed.startsWith('//') &&
+    !trimmed.includes('\\')
+  );
 }
 
 /**

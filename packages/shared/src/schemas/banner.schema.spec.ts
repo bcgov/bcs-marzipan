@@ -123,6 +123,23 @@ describe('upsertBannerSettingsRequestSchema', () => {
     }
     expect(result.error.issues[0]?.path).toEqual(['scheduleEndDate']);
   });
+
+  it('rejects impossible calendar dates on schedule fields', () => {
+    const result = upsertBannerSettingsRequestSchema.safeParse(
+      validBannerBody({
+        scheduleKind: 'date_range',
+        scheduleStartDate: '2030-02-31',
+        scheduleEndDate: null,
+      })
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        result.error.issues.some((i) => i.path.includes('scheduleStartDate'))
+      ).toBe(true);
+    }
+  });
 });
 
 function validRecurringBannerBody(overrides: Record<string, unknown> = {}) {

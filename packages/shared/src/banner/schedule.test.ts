@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CORP_PACIFIC_OFFSET_MS } from '../datetime/constants';
 import {
+  getMsUntilNextSystemBannerBoundary,
   isSystemBannerScheduledVisible,
   type SystemBannerScheduleSlice,
 } from './schedule';
@@ -72,5 +73,33 @@ describe('isSystemBannerScheduledVisible', () => {
     const outOfRange = pacificLocalToUtcMs(2030, 6, 3, 10, 0);
     expect(isSystemBannerScheduledVisible(schedule, inRange)).toBe(true);
     expect(isSystemBannerScheduledVisible(schedule, outOfRange)).toBe(false);
+  });
+});
+
+describe('getMsUntilNextSystemBannerBoundary', () => {
+  it('returns null for schedule kind none', () => {
+    expect(
+      getMsUntilNextSystemBannerBoundary({
+        scheduleKind: 'none',
+        scheduleStartDate: null,
+        scheduleEndDate: null,
+        dailyStartTimeOfDay: null,
+        dailyEndTimeOfDay: null,
+      })
+    ).toBeNull();
+  });
+
+  it('returns ms until daily end when inside the window', () => {
+    const schedule: SystemBannerScheduleSlice = {
+      scheduleKind: 'daily',
+      scheduleStartDate: null,
+      scheduleEndDate: null,
+      dailyStartTimeOfDay: '09:00',
+      dailyEndTimeOfDay: '17:00',
+    };
+    const inside = pacificLocalToUtcMs(2030, 1, 15, 16, 0);
+    const ms = getMsUntilNextSystemBannerBoundary(schedule, inside);
+    expect(ms).not.toBeNull();
+    expect(ms!).toBe(60 * 60 * 1000);
   });
 });

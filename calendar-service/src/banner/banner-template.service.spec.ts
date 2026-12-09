@@ -30,6 +30,8 @@ describe('BannerTemplateService', () => {
       update: vi.fn().mockReturnThis(),
       set: vi.fn().mockReturnThis(),
       delete: vi.fn().mockReturnThis(),
+      execute: vi.fn().mockResolvedValue(undefined),
+      transaction: vi.fn(),
     },
   };
 
@@ -47,6 +49,7 @@ describe('BannerTemplateService', () => {
     db.update.mockReturnValue(db);
     db.set.mockReturnValue(db);
     db.delete.mockReturnValue(db);
+    db.transaction.mockImplementation((callback) => callback(db));
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -70,7 +73,23 @@ describe('BannerTemplateService', () => {
   };
 
   it('throws ConflictException when at template cap', async () => {
-    mockDatabaseService.db.from.mockResolvedValueOnce([{ count: 10 }]);
+    mockDatabaseService.db.limit.mockResolvedValue([]);
+
+    const tx = {
+      execute: vi.fn().mockResolvedValue(undefined),
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockResolvedValue([{ count: 10 }]),
+      }),
+      insert: vi.fn().mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    };
+
+    mockDatabaseService.db.transaction.mockImplementation((callback) =>
+      callback(tx)
+    );
 
     await expect(service.createTemplate(validBody, 1)).rejects.toThrow(
       ConflictException

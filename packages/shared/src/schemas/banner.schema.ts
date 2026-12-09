@@ -26,10 +26,7 @@ const timeOfDaySchema = z
 
 export const bannerScheduleKindSchema = z.enum(BANNER_SCHEDULE_KINDS);
 
-const bannerScheduleCalendarDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
-  .nullable();
+const bannerScheduleCalendarDateSchema = z.string().date().nullable();
 
 const nullableTimeOfDaySchema = timeOfDaySchema.nullable();
 
@@ -135,6 +132,14 @@ function refineBannerAction(
   }
 
   if (action.linkKind === 'internal') {
+    if (action.href.includes('\\')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [pathPrefix, 'href'],
+        message: 'In-app link cannot contain backslashes',
+      });
+      return;
+    }
     if (!isRelaxedBannerInternalPath(action.href)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

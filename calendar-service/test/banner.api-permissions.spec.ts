@@ -87,6 +87,17 @@ describe('Banner API permissions', () => {
       .expect(403);
   });
 
+  it('allows system admins to save custom appearance', async () => {
+    await createAuthRequest(app, systemAdminToken)
+      .patch('/banner/settings')
+      .send({
+        ...upsertBody,
+        appearancePreset: 'custom',
+        customBackgroundColor: '#112233',
+      })
+      .expect(200);
+  });
+
   it('allows system admins to manage banner templates', async () => {
     await createAuthRequest(app, systemAdminToken)
       .get('/banner/templates')

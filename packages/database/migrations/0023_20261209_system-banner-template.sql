@@ -37,6 +37,7 @@ ALTER TABLE "banner_settings" ADD COLUMN "daily_start_time_of_day" varchar(5);--
 ALTER TABLE "banner_settings" ADD COLUMN "daily_end_time_of_day" varchar(5);--> statement-breakpoint
 ALTER TABLE "system_banner_templates" ADD CONSTRAINT "system_banner_templates_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "system_banner_templates" ADD CONSTRAINT "system_banner_templates_last_updated_by_users_id_fk" FOREIGN KEY ("last_updated_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "system_banner_templates_name_normalized_unique" ON "system_banner_templates" USING btree (lower(trim("name")));--> statement-breakpoint
 ALTER TABLE "banner_settings" DROP COLUMN "content";--> statement-breakpoint
 ALTER TABLE "banner_settings" DROP COLUMN "variant";--> statement-breakpoint
 ALTER TABLE "banner_settings" DROP COLUMN "dismiss_scope";--> statement-breakpoint

@@ -8,3 +8,4 @@ export * from './legacy-html-banner';
 export * from './link-kind';
 export * from './schedule';
 export * from './action-normalize';
+export * from './map-action-from-row';

@@ -31,6 +31,12 @@ import { RequirePermission } from '../policy/decorators/require-permission.decor
 import { assertSystemBannerCustomPresetAllowed } from './banner-custom-preset.guard';
 import { BannerService } from './banner.service';
 
+const BANNER_SETTINGS_READ_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission.';
+
+const BANNER_SETTINGS_WRITE_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission, or non-system administrators cannot use the custom appearance preset.';
+
 @ApiTags('banner')
 @Controller('banner')
 export class BannerController {
@@ -77,6 +83,10 @@ export class BannerController {
     description: 'Current banner settings retrieved successfully',
     type: BannerSettingsNullableResponseWrapperDto,
   })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_SETTINGS_READ_FORBIDDEN_DESCRIPTION,
+  })
   @RequirePermission(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)
   @Get('settings')
   async getBannerSettings(): Promise<ResponseWrapper<BannerSettings | null>> {
@@ -105,6 +115,10 @@ export class BannerController {
     status: 200,
     description: 'Banner settings saved successfully',
     type: BannerSettingsResponseWrapperDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_SETTINGS_WRITE_FORBIDDEN_DESCRIPTION,
   })
   @ApiBody({ type: UpsertBannerSettingsDto })
   @RequirePermission(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)

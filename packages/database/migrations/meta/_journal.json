@@ -166,8 +166,8 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1796792392554,
-      "tag": "0023_20261208_banner_settings_template",
+      "when": 1796836627326,
+      "tag": "0023_20261209_system-banner-template",
       "breakpoints": true
     }
   ]

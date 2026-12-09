@@ -239,6 +239,20 @@ export function normalizeBannerFormSchedule(
   };
 }
 
+/** Returns a user-facing error when a CTA slot has only label or only URL. */
+export function incompleteBannerActionSlotMessage(
+  actionSlots: BannerFormActionSlot[]
+): string | null {
+  for (const [index, slot] of actionSlots.entries()) {
+    const hasLabel = Boolean(slot.label.trim());
+    const hasHref = Boolean(slot.href.trim());
+    if (hasLabel !== hasHref) {
+      return `Complete label and URL for button ${index + 1}`;
+    }
+  }
+  return null;
+}
+
 export function buildBannerActionFromSlot(
   slot: BannerFormActionSlot | undefined
 ): BannerAction | null {

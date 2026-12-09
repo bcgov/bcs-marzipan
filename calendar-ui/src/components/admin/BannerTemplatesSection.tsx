@@ -21,6 +21,7 @@ import {
 import {
   customBannerContrastWarning,
   formDataToTemplateContent,
+  incompleteBannerActionSlotMessage,
   isBannerFormBodyEmpty,
   templateToFormData,
   templateToFormDataForEdit,
@@ -245,6 +246,13 @@ export function BannerTemplatesSection({
       toast.error('Template name is required');
       return;
     }
+    const actionSlotError = incompleteBannerActionSlotMessage(
+      liveFormData.actionSlots
+    );
+    if (actionSlotError) {
+      toast.error(actionSlotError);
+      return;
+    }
     createMutation.mutate({
       name: trimmed,
       ...formDataToTemplateContent(liveFormData),
@@ -289,6 +297,13 @@ export function BannerTemplatesSection({
     }
     if (isBannerFormBodyEmpty(editFormData)) {
       toast.error('Banner body cannot be empty');
+      return;
+    }
+    const actionSlotError = incompleteBannerActionSlotMessage(
+      editFormData.actionSlots
+    );
+    if (actionSlotError) {
+      toast.error(actionSlotError);
       return;
     }
     updateMutation.mutate({
