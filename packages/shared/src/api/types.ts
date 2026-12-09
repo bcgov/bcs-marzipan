@@ -24,6 +24,7 @@ export type {
   UpsertActivityFlagsRequest,
 } from '../schemas/activity-flag.schema';
 export type {
+  BannerAction,
   BannerSettings,
   RecurringLockoutBannerSettings,
   ActiveRecurringLockoutBanner,
@@ -31,7 +32,12 @@ export type {
   ActiveRecurringLockoutBannerResponse,
   UpsertRecurringLockoutBannerSettingsBody,
   UpsertBannerSettingsBody,
+  BannerTemplateContent,
+  SystemBannerTemplate,
+  CreateSystemBannerTemplateBody,
+  UpdateSystemBannerTemplateBody,
 } from '../schemas/banner.schema';
+export type { HtmlSystemBannerModel } from '../banner/legacy-html-banner';
 export type {
   ActivityInfoIconSettings,
   ActivityInfoIconSetting,

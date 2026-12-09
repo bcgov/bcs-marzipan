@@ -1,7 +1,10 @@
 import type {
   ActiveRecurringLockoutBannerResponse,
   BannerSettings,
+  CreateSystemBannerTemplateBody,
   RecurringLockoutBannerSettings,
+  SystemBannerTemplate,
+  UpdateSystemBannerTemplateBody,
   UpsertBannerSettingsBody,
   UpsertRecurringLockoutBannerSettingsBody,
 } from '@corpcal/shared/api/types';
@@ -56,4 +59,35 @@ export async function upsertRecurringLockoutBannerSettings(
     data
   );
   return res.data.data;
+}
+
+export async function fetchBannerTemplates(): Promise<SystemBannerTemplate[]> {
+  const res =
+    await api.get<WrappedResponse<SystemBannerTemplate[]>>('/banner/templates');
+  return res.data.data;
+}
+
+export async function createBannerTemplate(
+  data: CreateSystemBannerTemplateBody
+): Promise<SystemBannerTemplate> {
+  const res = await api.post<WrappedResponse<SystemBannerTemplate>>(
+    '/banner/templates',
+    data
+  );
+  return res.data.data;
+}
+
+export async function updateBannerTemplate(
+  id: number,
+  data: UpdateSystemBannerTemplateBody
+): Promise<SystemBannerTemplate> {
+  const res = await api.patch<WrappedResponse<SystemBannerTemplate>>(
+    `/banner/templates/${id}`,
+    data
+  );
+  return res.data.data;
+}
+
+export async function deleteBannerTemplate(id: number): Promise<void> {
+  await api.delete<WrappedResponse<null>>(`/banner/templates/${id}`);
 }

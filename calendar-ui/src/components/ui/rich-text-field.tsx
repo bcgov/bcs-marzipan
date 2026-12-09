@@ -36,7 +36,7 @@ import { FORM_CONTROL_INVALID_RING_CLASS } from '@/lib/form-field-tokens';
 import { coalesceRichTextFormStorageValue } from '@/lib/normalize-activity-rich-text-form';
 import { cn } from '@/lib/utils';
 
-export type RichTextFieldToolbar = 'full' | 'links';
+export type RichTextFieldToolbar = 'full' | 'links' | 'banner';
 
 export type RichTextFieldProps = {
   id?: string;
@@ -51,7 +51,7 @@ export type RichTextFieldProps = {
   className?: string;
   /** TipTap extension set; `links` disables bold/italic/lists in the editor. */
   editorProfile?: ActivityRichTextEditorProfile;
-  /** `full` shows all formatting controls; `links` shows clear format and link only. */
+  /** `full` shows all controls; `banner` is bold, italic, clear, and link; `links` is clear and link only. */
   toolbar?: RichTextFieldToolbar;
   'data-field'?: string;
 } & Omit<
@@ -419,7 +419,7 @@ export const RichTextField = forwardRef<HTMLDivElement, RichTextFieldProps>(
               role="toolbar"
               aria-label="Text formatting"
             >
-              {toolbar === 'full' ? (
+              {toolbar === 'full' || toolbar === 'banner' ? (
                 <>
                   <Button
                     type="button"
@@ -462,6 +462,24 @@ export const RichTextField = forwardRef<HTMLDivElement, RichTextFieldProps>(
                     orientation="vertical"
                     className="mx-1 h-5 data-[orientation=vertical]:h-5"
                   />
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    editor.chain().focus().unsetAllMarks().clearNodes().run()
+                  }
+                  aria-label="Clear formatting"
+                >
+                  <RemoveFormatting className="size-3.5" />
+                </Button>
+              )}
+              {toolbar === 'full' ? (
+                <>
                   <Button
                     type="button"
                     variant={
@@ -499,21 +517,7 @@ export const RichTextField = forwardRef<HTMLDivElement, RichTextFieldProps>(
                     className="mx-1 h-5 data-[orientation=vertical]:h-5"
                   />
                 </>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    editor.chain().focus().unsetAllMarks().clearNodes().run()
-                  }
-                  aria-label="Clear formatting"
-                >
-                  <RemoveFormatting className="size-3.5" />
-                </Button>
-              )}
+              ) : null}
               <Button
                 type="button"
                 variant={editor.isActive('link') ? 'secondary' : 'ghost'}

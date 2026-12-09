@@ -162,6 +162,13 @@
       "when": 1795801222297,
       "tag": "0022_20261127_user-identity-and-colour-key",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796836627326,
+      "tag": "0023_20261209_system-banner-template",
+      "breakpoints": true
     }
   ]
 }

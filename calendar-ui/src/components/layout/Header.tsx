@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   ChevronDown,
@@ -17,8 +17,10 @@ import {
   defaultUserColourKeyForUserId,
   PERMISSIONS,
 } from '@corpcal/shared';
-import type { BannerSettings } from '@corpcal/shared/api/types';
-import { fetchActiveBanner } from '@/api/bannerApi';
+import type {
+  BannerSettings,
+  HtmlSystemBannerModel,
+} from '@corpcal/shared/api/types';
 import logo from '@/assets/Logo.svg';
 import { NotificationPreferencesModal } from '@/components/notifications/NotificationPreferencesModal';
 import { MOCK_USERS } from '@/components/shared/UserSwitcher';
@@ -36,6 +38,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { UserColouredAvatar } from '@/components/users/UserColouredAvatar';
+import {
+  ACTIVE_SYSTEM_BANNER_QUERY_KEY,
+  useActiveSystemBanner,
+} from '@/hooks/useActiveSystemBanner';
 import { useAuth } from '@/hooks/useAuth';
 import { useBannerSettingsWebSocket } from '@/hooks/useBannerSettingsWebSocket';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -47,6 +53,7 @@ import {
 } from '@/hooks/useRecurringLockoutBanner';
 import { getNotificationTargetPath } from '@/lib/notification-links';
 
+import { AppBanner } from './AppBanner';
 import { SystemBanner } from './SystemBanner';
 
 /**
@@ -86,12 +93,7 @@ const Header = () => {
   const [isNotificationPrefsOpen, setIsNotificationPrefsOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
-  const { data: banner } = useQuery({
-    queryKey: ['banner', 'active'],
-    queryFn: fetchActiveBanner,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
+  const banner = useActiveSystemBanner();
 
   const recurringLockoutBanner = useRecurringLockoutBanner();
   const {
@@ -146,12 +148,14 @@ const Header = () => {
       endDateTime: null,
       createdDateTime: recurringLockoutBanner.createdDateTime,
       lastUpdatedDateTime: recurringLockoutBanner.lastUpdatedDateTime,
-    } satisfies BannerSettings;
+    } satisfies HtmlSystemBannerModel;
   }, [canBypassRecurringLockout, recurringLockoutBanner]);
 
   useBannerSettingsWebSocket({
     onSystemBannerSettingsUpdated: () => {
-      void queryClient.invalidateQueries({ queryKey: ['banner', 'active'] });
+      void queryClient.invalidateQueries({
+        queryKey: ACTIVE_SYSTEM_BANNER_QUERY_KEY,
+      });
     },
     onRecurringLockoutBannerSettingsUpdated: () => {
       void queryClient.invalidateQueries({
@@ -173,9 +177,9 @@ const Header = () => {
     }
 
     try {
-      const storage =
-        banner.dismissScope === 'session' ? sessionStorage : localStorage;
-      setIsDismissed(storage.getItem(getBannerDismissKey(banner)) === 'true');
+      setIsDismissed(
+        localStorage.getItem(getBannerDismissKey(banner)) === 'true'
+      );
     } catch {
       setIsDismissed(false);
     }
@@ -225,9 +229,7 @@ const Header = () => {
     setIsDismissed(true);
 
     try {
-      const storage =
-        banner.dismissScope === 'session' ? sessionStorage : localStorage;
-      storage.setItem(getBannerDismissKey(banner), 'true');
+      localStorage.setItem(getBannerDismissKey(banner), 'true');
     } catch {
       // Ignore storage failures.
     }
@@ -253,7 +255,7 @@ const Header = () => {
       className="bg-background sticky top-0 z-50 w-full shrink-0 border-b-2 border-[#f4f4f4]"
     >
       {visibleBanner && (
-        <SystemBanner
+        <AppBanner
           banner={visibleBanner}
           onDismiss={
             visibleBanner.isDismissible ? handleDismissBanner : undefined
