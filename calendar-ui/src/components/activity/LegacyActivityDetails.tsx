@@ -140,7 +140,7 @@ function toLegacySections(
           value: toDisplayValue(activity.comms.newsReleaseOrigin),
         },
         {
-          label: 'News Release Distribution',
+          label: 'Distribution',
           value: toDisplayValue(activity.comms.newsReleaseDistribution),
         },
         {

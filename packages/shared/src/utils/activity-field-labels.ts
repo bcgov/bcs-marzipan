@@ -92,7 +92,7 @@ export const ACTIVITY_FIELD_LABELS: Partial<
   releaseSchedulingMode: 'Release scheduling',
   releaseTimeOffsetMinutes: 'Release time',
   newsReleaseOriginId: 'News release origin',
-  newsReleaseDistributionId: 'News release distribution',
+  newsReleaseDistributionId: 'Distribution',
   premierRequestedId: 'Premier requested',
   representatives: 'Representatives',
   // Clone provenance (recorded in history `changes` only)

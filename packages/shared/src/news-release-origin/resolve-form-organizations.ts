@@ -36,14 +36,28 @@ export function formHasLeadOrganizationForOriginInference(
   );
 }
 
+function catalogByOrganizationId(
+  catalog: readonly OrganizationCatalogRow[]
+): Map<number, OrganizationCatalogRow> {
+  return new Map(catalog.map((o) => [Number(o.id), o]));
+}
+
+function catalogRowByOrganizationId(
+  byId: ReadonlyMap<number, OrganizationCatalogRow>,
+  organizationId: number | undefined
+): OrganizationCatalogRow | undefined {
+  if (organizationId == null) return undefined;
+  return byId.get(Number(organizationId));
+}
+
 export function resolveOrganizationsForOriginInference(
   formOrgs: readonly ActivityOrganizationFormEntry[],
   catalog: readonly OrganizationCatalogRow[]
 ): NewsReleaseOriginInferenceOrg[] {
-  const byId = new Map(catalog.map((o) => [o.id, o]));
+  const byId = catalogByOrganizationId(catalog);
   return formOrgs.map((entry) => {
     const id = entry.organizationId;
-    const catalogRow = id != null ? byId.get(id) : undefined;
+    const catalogRow = catalogRowByOrganizationId(byId, id);
     return {
       organizationId: id ?? null,
       organizationName: entry.organizationName?.trim() || null,
@@ -60,10 +74,10 @@ export function formOrganizationsToOriginLabelDetails(
   formOrgs: readonly ActivityOrganizationFormEntry[],
   catalog: readonly OrganizationCatalogRow[]
 ): OrganizationDetail[] {
-  const byId = new Map(catalog.map((o) => [o.id, o]));
+  const byId = catalogByOrganizationId(catalog);
   return formOrgs.map((entry) => {
     const id = entry.organizationId;
-    const catalogRow = id != null ? byId.get(id) : undefined;
+    const catalogRow = catalogRowByOrganizationId(byId, id);
     const freeform = entry.organizationName?.trim() ?? '';
     const name =
       catalogRow?.displayName?.trim() ||

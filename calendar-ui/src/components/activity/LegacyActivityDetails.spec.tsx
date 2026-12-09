@@ -178,7 +178,7 @@ describe('LegacyActivityDetails', () => {
       ['Comms Materials', 'News release, Social media'],
       ['News Release Date and Time', 'Jan 3, 2022 at 3:50 pm'],
       ['News Release Origin', 'Ministry'],
-      ['News Release Distribution', 'Province-wide'],
+      ['Distribution', 'Province-wide'],
       ['Translations', 'French, Punjabi'],
     ]) {
       expect(section.getByText(label).nextElementSibling).toHaveTextContent(
@@ -209,7 +209,7 @@ describe('LegacyActivityDetails', () => {
       'Comms Materials',
       'News Release Date and Time',
       'News Release Origin',
-      'News Release Distribution',
+      'Distribution',
       'Translations',
     ]) {
       expect(section.getByText(label).nextElementSibling).toHaveTextContent(
