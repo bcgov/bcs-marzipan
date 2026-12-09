@@ -104,10 +104,12 @@ describe('LegacyActivityDetails', () => {
           ...activity,
           startDate: '2025-01-14',
           endDate: '2025-01-15',
+          lastUpdatedDateTime: '2024-01-02T17:00:00.000Z',
           schedule: {
             schedulingNotes: 'Scheduling is subject to approval.',
             startTime: '15:50',
             endTime: '17:30',
+            dateStatus: 'Confirmed',
           },
         }}
       />
@@ -122,10 +124,17 @@ describe('LegacyActivityDetails', () => {
     ).toEqual([
       'Start Date',
       'End Date',
+      'Date Status',
       'Start Time',
       'End Time',
       'Scheduling and approval notes',
     ]);
+    expect(
+      within(section!).getByText('Date Status').nextElementSibling
+    ).toHaveTextContent('Confirmed');
+    expect(
+      screen.getByText('Last Updated').nextElementSibling
+    ).toHaveTextContent('Jan 2, 2024 at 10:00 am PCT');
     expect(
       within(section!).getByText('Start Time').nextElementSibling
     ).toHaveTextContent('3:50 pm');
@@ -325,6 +334,7 @@ describe('LegacyActivityDetails', () => {
     ).toEqual([
       'Category',
       'Title',
+      'Last Updated',
       'Confidential',
       'Issue',
       'Summary',

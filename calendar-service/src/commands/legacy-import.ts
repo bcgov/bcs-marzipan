@@ -21,6 +21,8 @@ type LegacyRow = {
   summary: string | null;
   startDate: string | null;
   endDate: string | null;
+  lookAheadStatus: string | null;
+  createdDateTime: string | null;
   leadOrgName: string | null;
   ministryName: string | null;
   locationName: string | null;
@@ -117,6 +119,23 @@ function booleanValue(
   throw new Error(`${field} must be 0, 1, true, or false`);
 }
 
+function legacyInstant(
+  value: string | undefined,
+  field: string
+): string | null {
+  const text = optional(value);
+  if (!text) return null;
+  if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?$/.test(text)) {
+    throw new Error(`${field} must be a timezone-free timestamp`);
+  }
+  calendarDate(text, field);
+  const instant = new Date(`${text.replace(' ', 'T')}-07:00`);
+  if (Number.isNaN(instant.getTime())) {
+    throw new Error(`${field} must be a valid timestamp`);
+  }
+  return instant.toISOString();
+}
+
 function transform(columns: SourceColumn[]): LegacyRow {
   const source = Object.fromEntries(
     columns
@@ -138,9 +157,9 @@ function transform(columns: SourceColumn[]): LegacyRow {
     'LeadOrganization'
   );
   const ministryName = bounded(
-    optional(source.LeadMinistry),
+    optional(source.LeadMinistry) ?? optional(source.ContactMinistry),
     255,
-    'LeadMinistry'
+    'LeadMinistry or ContactMinistry'
   );
   const locationName = bounded(
     optional(source.City) ?? optional(source.OtherCity),
@@ -148,6 +167,13 @@ function transform(columns: SourceColumn[]): LegacyRow {
     'City'
   );
 
+  const isConfirmed = booleanValue(source.IsConfirmed, 'IsConfirmed');
+  const isAllDay = booleanValue(source.IsAllDay, 'IsAllDay');
+  const isCrossGovernment = booleanValue(
+    source.IsCrossGovernment,
+    'IsCrossGovernment'
+  );
+  const sharedWith = optional(source.SharedWith);
   const rawRecord = {
     __legacyImport: { source: SOURCE },
     sourceColumns: columns,
@@ -158,6 +184,21 @@ function transform(columns: SourceColumn[]): LegacyRow {
     significance: optional(source.Significance),
     notes: optional(source.Comments),
     executiveSummary: optional(source.HqComments),
+    lookAheadSection: optional(source['Look Ahead Section']),
+    dateStatus:
+      isConfirmed === true || isAllDay === true
+        ? 'Confirmed'
+        : isConfirmed === false && isAllDay === false
+          ? 'Not confirmed'
+          : null,
+    sharedWith: [
+      ...(sharedWith ? [sharedWith] : []),
+      ...(isCrossGovernment ? ['Share with All'] : []),
+    ],
+    lastUpdatedDateTime: legacyInstant(
+      source['Last Updated at'],
+      'Last Updated at'
+    ),
     commsMaterials: optional(source.CommunicationMaterials),
     commsContactName: optional(source.CommContact),
     newsReleaseOrigin: optional(source.NROrigins),
@@ -176,6 +217,8 @@ function transform(columns: SourceColumn[]): LegacyRow {
     summary,
     startDate,
     endDate,
+    lookAheadStatus: bounded(optional(source.HqStatusId), 64, 'HqStatusId'),
+    createdDateTime: legacyInstant(source['Created at'], 'Created at'),
     leadOrgName,
     ministryName,
     locationName,
@@ -273,6 +316,8 @@ export function generateLegacySql(rows: LegacyRow[]): string {
           row.summary,
           row.startDate,
           row.endDate,
+          row.lookAheadStatus,
+          row.createdDateTime,
           row.leadOrgName,
           row.ministryName,
           row.locationName,
@@ -292,7 +337,8 @@ SET LOCAL client_encoding = 'UTF8';
 LOCK TABLE legacy_activities IN SHARE ROW EXCLUSIVE MODE;
 CREATE TEMP TABLE legacy_import_stage (
   display_id text PRIMARY KEY, external_reference text, title text, summary text,
-  start_date date, end_date date, lead_org_name text, ministry_name text,
+  start_date date, end_date date, look_ahead_status text, created_date_time timestamptz,
+  lead_org_name text, ministry_name text,
   location_name text, searchable_text text, raw_record jsonb
 ) ON COMMIT DROP;
 ${batches.join('\n')}
@@ -312,16 +358,19 @@ END
 $legacy_import$;
 INSERT INTO legacy_activities (
   display_id, external_reference, title, summary, start_date, end_date,
-  activity_status_id, lead_org_name, ministry_name, location_name, searchable_text, raw_record
+  activity_status_id, look_ahead_status, created_date_time,
+  lead_org_name, ministry_name, location_name, searchable_text, raw_record
 )
 SELECT display_id, external_reference, title, summary, start_date, end_date,
   (SELECT id FROM activity_statuses WHERE name = 'archived'),
+  look_ahead_status, created_date_time,
   lead_org_name, ministry_name, location_name, searchable_text, raw_record
 FROM legacy_import_stage
 ON CONFLICT (display_id) DO UPDATE SET
   external_reference = EXCLUDED.external_reference, title = EXCLUDED.title,
   summary = EXCLUDED.summary, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
-  activity_status_id = EXCLUDED.activity_status_id, lead_org_name = EXCLUDED.lead_org_name,
+  activity_status_id = EXCLUDED.activity_status_id, look_ahead_status = EXCLUDED.look_ahead_status,
+  created_date_time = EXCLUDED.created_date_time, lead_org_name = EXCLUDED.lead_org_name,
   ministry_name = EXCLUDED.ministry_name, location_name = EXCLUDED.location_name,
   searchable_text = EXCLUDED.searchable_text, raw_record = EXCLUDED.raw_record;
 COMMIT;

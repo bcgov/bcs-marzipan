@@ -42,6 +42,7 @@ describe('legacy CSV import', () => {
         notes: 'private',
         executiveSummary: 'executive',
         category: 'Event',
+        dateStatus: null,
       },
     });
     expect(row.rawRecord).toHaveProperty('sourceColumns', [
@@ -96,6 +97,45 @@ describe('legacy CSV import', () => {
         load(`${headers}\n${iso.replace('2024-02-29 23:59:59.123', invalid)}`)
       ).rejects.toThrow('StartDateTime');
     }
+  });
+
+  it('maps human-readable legacy fields and fixed-offset audit timestamps', async () => {
+    const additional =
+      'HqStatusId,Look Ahead Section,IsConfirmed,IsAllDay,IsCrossGovernment,SharedWith,Created at,Last Updated at,ContactMinistry';
+    const values =
+      '7,Events,0,1,1,Team One,2024-01-01 09:30:00.123,2024-01-02 10:00:00.000,Example Ministry';
+    const [row] = await load(`${headers}${additional}\n${first}${values}`);
+    expect(row).toMatchObject({
+      lookAheadStatus: '7',
+      createdDateTime: '2024-01-01T16:30:00.123Z',
+      ministryName: 'Example Ministry',
+      rawRecord: {
+        lookAheadSection: 'Events',
+        dateStatus: 'Confirmed',
+        sharedWith: ['Team One', 'Share with All'],
+        lastUpdatedDateTime: '2024-01-02T17:00:00.000Z',
+      },
+    });
+    const [unconfirmed] = await load(
+      `${headers}${additional}\n${first}${values.replace('Events,0,1,1', 'Events,0,0,0')}`
+    );
+    expect(unconfirmed.rawRecord).toMatchObject({
+      dateStatus: 'Not confirmed',
+      sharedWith: ['Team One'],
+    });
+    const [confirmed] = await load(
+      `${headers}${additional}\n${first}${values.replace('Events,0,1,1', 'Events,1,0,0')}`
+    );
+    expect(confirmed.rawRecord).toMatchObject({ dateStatus: 'Confirmed' });
+    await expect(
+      load(
+        `${headers}${additional}\n${first}${values.replace('2024-01-01 09:30:00.123', '2024-02-30 09:30:00.123')}`
+      )
+    ).rejects.toThrow('Created at');
+    const sql = generateLegacySql([row]);
+    expect(sql).toContain("'2024-01-01T16:30:00.123Z'");
+    expect(sql).toContain('look_ahead_status = EXCLUDED.look_ahead_status');
+    expect(sql).toContain('created_date_time = EXCLUDED.created_date_time');
   });
 
   it('escapes SQL values and guards atomic updates against collisions', async () => {

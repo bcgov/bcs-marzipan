@@ -18,25 +18,37 @@ according to the applicable data-handling policy after use.
 
 Before importing, confirm the destination and legacy-activity permissions are
 approved for the records. The legacy table is not a separate database or access
-boundary. Confirm PostgreSQL, proxy and audit logging will not disclose the
-generated SQL or records. Use an approved backup and recovery process before
-running imports against shared environments.
+boundary. Confidentiality and cross-government flags do not restrict access to
+legacy records. Confirm PostgreSQL, proxy and audit logging will not disclose
+the generated SQL or records. Use an approved backup and recovery process
+before running imports against shared environments.
 
 ## Mapping
 
 - `Id` becomes `LEGACY-<Id>` and the original ID is the external reference.
 - All rows, including `IsActive = 0`, receive the **Archived** status. Original
   status and activity flags are retained in the source payload.
-- Dates may be month/day/year or ISO-style `YYYY-MM-DD` dates with optional
-  timezone-free times; time portions remain in the source payload. No timezone
-  conversion is performed. Timestamps with an explicit timezone are rejected.
+- Start and end dates may be month/day/year or ISO-style `YYYY-MM-DD` dates with
+  optional timezone-free times; time portions remain in the source payload and
+  do not change the calendar date. Timestamps with an explicit timezone are
+  rejected.
 - Title, details, ministry, lead organization and city populate the legacy list.
   Categories, confidentiality, issue, notes, executive summary, communications
   and event fields populate the existing legacy details. Multi-value CSV cells
   are displayed as a single string; they are not split on commas.
-- If an export includes `ContactMinistryId` but not `LeadMinistry`, the ministry
-  ID is preserved in the source payload; the ministry name remains blank because
-  the ID cannot be resolved from the export alone.
+- If an export includes `ContactMinistryId` but neither `LeadMinistry` nor
+  `ContactMinistry`, the ministry ID is preserved in the source payload; the
+  ministry name remains blank because the ID cannot be resolved from the export
+  alone.
+- For human-readable exports, `ContactMinistry` supplies the ministry name and
+  `Look Ahead Section` supplies the section. `HqStatusId` is displayed as its
+  original value, not translated into a status label.
+- Date status is Confirmed if `IsConfirmed` or `IsAllDay` is 1, Not confirmed
+  if both are 0, and otherwise unknown. `IsCrossGovernment = 1` adds the
+  display text "Share with All" without changing access permissions.
+- `Created at` and `Last Updated at` are interpreted as fixed UTC-7 timestamps.
+  The original values remain in the source payload; the latter is stored in
+  `raw_record`, not as a separate database column.
 - Every source cell, including unnamed columns and empty values, is stored in
   order in `raw_record.sourceColumns`. The separate canonical fields in that
   JSON support the existing legacy display.
