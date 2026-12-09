@@ -75,7 +75,7 @@ export const activities = pgTable(
       .notNull()
       .references(() => timeStatuses.id), // FK to TimeStatus
 
-    schedulingNotes: text('scheduling_notes'), // (500 char limit) maps to legacy Schedule field
+    schedulingNotes: text('scheduling_notes'), // (4000 char app limit) maps to legacy Schedule field
 
     venueStatusId: integer('venue_status_id').references(
       () => venueStatuses.id
