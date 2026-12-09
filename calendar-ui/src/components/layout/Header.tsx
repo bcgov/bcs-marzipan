@@ -17,7 +17,10 @@ import {
   defaultUserColourKeyForUserId,
   PERMISSIONS,
 } from '@corpcal/shared';
-import type { BannerSettings } from '@corpcal/shared/api/types';
+import type {
+  BannerSettings,
+  HtmlSystemBannerModel,
+} from '@corpcal/shared/api/types';
 import { fetchActiveBanner } from '@/api/bannerApi';
 import logo from '@/assets/Logo.svg';
 import { NotificationPreferencesModal } from '@/components/notifications/NotificationPreferencesModal';
@@ -47,6 +50,7 @@ import {
 } from '@/hooks/useRecurringLockoutBanner';
 import { getNotificationTargetPath } from '@/lib/notification-links';
 
+import { AppBanner } from './AppBanner';
 import { SystemBanner } from './SystemBanner';
 
 /**
@@ -146,7 +150,7 @@ const Header = () => {
       endDateTime: null,
       createdDateTime: recurringLockoutBanner.createdDateTime,
       lastUpdatedDateTime: recurringLockoutBanner.lastUpdatedDateTime,
-    } satisfies BannerSettings;
+    } satisfies HtmlSystemBannerModel;
   }, [canBypassRecurringLockout, recurringLockoutBanner]);
 
   useBannerSettingsWebSocket({
@@ -173,9 +177,9 @@ const Header = () => {
     }
 
     try {
-      const storage =
-        banner.dismissScope === 'session' ? sessionStorage : localStorage;
-      setIsDismissed(storage.getItem(getBannerDismissKey(banner)) === 'true');
+      setIsDismissed(
+        localStorage.getItem(getBannerDismissKey(banner)) === 'true'
+      );
     } catch {
       setIsDismissed(false);
     }
@@ -225,9 +229,7 @@ const Header = () => {
     setIsDismissed(true);
 
     try {
-      const storage =
-        banner.dismissScope === 'session' ? sessionStorage : localStorage;
-      storage.setItem(getBannerDismissKey(banner), 'true');
+      localStorage.setItem(getBannerDismissKey(banner), 'true');
     } catch {
       // Ignore storage failures.
     }
@@ -253,7 +255,7 @@ const Header = () => {
       className="bg-background sticky top-0 z-50 w-full shrink-0 border-b-2 border-[#f4f4f4]"
     >
       {visibleBanner && (
-        <SystemBanner
+        <AppBanner
           banner={visibleBanner}
           onDismiss={
             visibleBanner.isDismissible ? handleDismissBanner : undefined

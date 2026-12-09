@@ -6,17 +6,18 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import type { BannerSettings } from '@corpcal/shared/api/types';
+import type { HtmlSystemBannerModel } from '@corpcal/shared/api/types';
 import { sanitizeBannerHtml } from '@/lib/banner-html';
 import { cn } from '@/lib/utils';
 
 interface SystemBannerProps {
-  banner: BannerSettings;
+  banner: HtmlSystemBannerModel;
   onDismiss?: () => void;
   className?: string;
   icon?: LucideIcon;
 }
 
+/** HTML content banner (recurring lockout only). */
 export function SystemBanner({
   banner,
   onDismiss,
@@ -55,11 +56,9 @@ export function SystemBanner({
               '[&_strong]:font-semibold ' +
               '[&_p]:m-0 [&_p]:inline ' +
               '[&_div]:m-0 [&_div]:p-0 ' +
-              // Unstyled links follow activity rich-text convention; explicit classes win.
               '[&_a:not([class])]:text-primary [&_a:not([class])]:underline [&_a:not([class])]:underline-offset-2 ' +
               '[&_code]:rounded [&_code]:bg-black/10 [&_code]:px-1 [&_code]:py-0.5 ' +
               '[&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ' +
-              // default button styling when no explicit bg utility provided
               '[&_button]:ml-2 [&_button]:inline-block [&_button]:rounded [&_button]:border [&_button]:border-current [&_button]:bg-transparent [&_button]:px-2 [&_button]:py-1 [&_button]:text-xs [&_button]:font-medium [&_button]:transition-all [&_button:hover]:bg-current [&_button:hover]:text-white ' +
               '[&_button:not([class*="bg-"])]:bg-[#ffffff]'
             }

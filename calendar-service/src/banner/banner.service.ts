@@ -6,13 +6,21 @@ import {
   recurringLockoutBannerSettings,
 } from '@corpcal/database/schema';
 import {
+  BANNER_ICON_KEYS,
+  BANNER_SCHEDULE_KINDS,
   getRecurringLockoutBannerPhase,
+  isBannerIconKey,
+  isSystemBannerScheduledVisible,
+  normalizeBannerAppearancePreset,
+  resolveBannerAppearance,
   resolveRecurringLockoutBannerContent,
+  type BannerScheduleKind,
   type RecurringLockoutBannerScheduleSlice,
 } from '@corpcal/shared';
 import type {
   ActiveRecurringLockoutBanner,
   ActiveRecurringLockoutBannerResponse,
+  BannerAction,
   BannerSettings,
   RecurringLockoutBannerSettings,
   UpsertBannerSettingsBody,
@@ -97,13 +105,8 @@ export class BannerService {
       return null;
     }
 
-    const now = new Date();
-
-    if (row.startDateTime && row.startDateTime > now) {
-      return null;
-    }
-
-    if (row.endDateTime && row.endDateTime <= now) {
+    const schedule = this.toSystemBannerScheduleSlice(row);
+    if (!isSystemBannerScheduledVisible(schedule)) {
       return null;
     }
 
@@ -115,16 +118,32 @@ export class BannerService {
     userId: number
   ): Promise<BannerSettings> {
     const now = new Date();
+    const appearance = resolveBannerAppearance({
+      appearancePreset: body.appearancePreset,
+      icon: body.icon,
+      customBackgroundColor: body.customBackgroundColor,
+    });
+
     const payload = {
       isActive: body.isActive,
-      content: body.content.trim(),
-      backgroundColor: body.backgroundColor,
-      textColor: body.textColor,
-      variant: body.variant,
+      bodyRichText: body.bodyRichText,
+      appearancePreset: body.appearancePreset,
+      icon: appearance.icon,
+      customBackgroundColor: body.customBackgroundColor,
+      backgroundColor: appearance.backgroundColor,
+      textColor: appearance.textColor,
+      primaryActionLabel: body.primaryAction?.label ?? null,
+      primaryActionHref: body.primaryAction?.href ?? null,
+      primaryActionLinkKind: body.primaryAction?.linkKind ?? null,
+      secondaryActionLabel: body.secondaryAction?.label ?? null,
+      secondaryActionHref: body.secondaryAction?.href ?? null,
+      secondaryActionLinkKind: body.secondaryAction?.linkKind ?? null,
       isDismissible: body.isDismissible,
-      dismissScope: body.dismissScope,
-      startDateTime: body.startDateTime ? new Date(body.startDateTime) : null,
-      endDateTime: body.endDateTime ? new Date(body.endDateTime) : null,
+      scheduleKind: body.scheduleKind,
+      scheduleStartDate: body.scheduleStartDate,
+      scheduleEndDate: body.scheduleEndDate,
+      dailyStartTimeOfDay: body.dailyStartTimeOfDay,
+      dailyEndTimeOfDay: body.dailyEndTimeOfDay,
       lastUpdatedDateTime: now,
       lastUpdatedBy: userId,
     };
@@ -255,33 +274,96 @@ export class BannerService {
     };
   }
 
+  private mapActionFromRow(
+    label: string | null,
+    href: string | null,
+    linkKind: string | null
+  ): BannerAction | null {
+    if (!label || !href || !linkKind) {
+      return null;
+    }
+    if (linkKind !== 'internal' && linkKind !== 'external') {
+      return null;
+    }
+    return {
+      label,
+      href,
+      linkKind,
+    };
+  }
+
+  private formatScheduleDate(
+    value: string | Date | null | undefined
+  ): string | null {
+    if (value == null) {
+      return null;
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    return value.toISOString().slice(0, 10);
+  }
+
+  private toSystemBannerScheduleSlice(
+    row: BannerSettingsRow
+  ): Parameters<typeof isSystemBannerScheduledVisible>[0] {
+    const scheduleKind = (BANNER_SCHEDULE_KINDS as readonly string[]).includes(
+      row.scheduleKind
+    )
+      ? (row.scheduleKind as BannerScheduleKind)
+      : 'none';
+
+    return {
+      scheduleKind,
+      scheduleStartDate: this.formatScheduleDate(row.scheduleStartDate),
+      scheduleEndDate: this.formatScheduleDate(row.scheduleEndDate),
+      dailyStartTimeOfDay: row.dailyStartTimeOfDay ?? null,
+      dailyEndTimeOfDay: row.dailyEndTimeOfDay ?? null,
+    };
+  }
+
   private mapRow(row: BannerSettingsRow): BannerSettings {
-    const allowedVariants = ['info', 'warning', 'success'] as const;
-    const allowedDismissScopes = ['persistent', 'session'] as const;
+    const schedule = this.toSystemBannerScheduleSlice(row);
 
-    const variant =
-      typeof row.variant === 'string' &&
-      (allowedVariants as readonly string[]).includes(row.variant)
-        ? (row.variant as BannerSettings['variant'])
-        : 'info';
+    const appearancePreset = normalizeBannerAppearancePreset(
+      row.appearancePreset
+    );
 
-    const dismissScope =
-      typeof row.dismissScope === 'string' &&
-      (allowedDismissScopes as readonly string[]).includes(row.dismissScope)
-        ? (row.dismissScope as BannerSettings['dismissScope'])
-        : 'persistent';
+    const icon = isBannerIconKey(row.icon)
+      ? row.icon
+      : ('info' satisfies (typeof BANNER_ICON_KEYS)[number]);
+
+    const appearance = resolveBannerAppearance({
+      appearancePreset,
+      icon,
+      customBackgroundColor: row.customBackgroundColor,
+    });
 
     return {
       id: row.id,
       isActive: row.isActive,
-      content: row.content,
-      backgroundColor: row.backgroundColor,
-      variant,
-      textColor: row.textColor,
-      dismissScope,
+      bodyRichText: row.bodyRichText,
+      appearancePreset,
+      icon: appearance.icon,
+      customBackgroundColor: row.customBackgroundColor ?? null,
+      backgroundColor: row.backgroundColor ?? appearance.backgroundColor,
+      textColor: row.textColor ?? appearance.textColor,
+      primaryAction: this.mapActionFromRow(
+        row.primaryActionLabel,
+        row.primaryActionHref,
+        row.primaryActionLinkKind
+      ),
+      secondaryAction: this.mapActionFromRow(
+        row.secondaryActionLabel,
+        row.secondaryActionHref,
+        row.secondaryActionLinkKind
+      ),
       isDismissible: row.isDismissible,
-      startDateTime: row.startDateTime?.toISOString() ?? null,
-      endDateTime: row.endDateTime?.toISOString() ?? null,
+      scheduleKind: schedule.scheduleKind,
+      scheduleStartDate: schedule.scheduleStartDate,
+      scheduleEndDate: schedule.scheduleEndDate,
+      dailyStartTimeOfDay: schedule.dailyStartTimeOfDay,
+      dailyEndTimeOfDay: schedule.dailyEndTimeOfDay,
       createdDateTime: row.createdDateTime.toISOString(),
       lastUpdatedDateTime: row.lastUpdatedDateTime.toISOString(),
     };
