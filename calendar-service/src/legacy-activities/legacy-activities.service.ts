@@ -2,6 +2,16 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
+import {
+  CORP_PACIFIC_TIME_ZONE,
+  isCalendarDateString,
+  isCivilTimeString,
+  pacificCalendarDateFromInstant,
+} from '@corpcal/shared';
+import type {
+  LegacyActivity,
+  LegacyActivityDetails as LegacyActivityDetailsContract,
+} from '@corpcal/shared/api/types';
 
 import { DatabaseService } from '../database/database.service';
 
@@ -23,53 +33,21 @@ export type LegacyActivityListQuery = {
   beforeId?: number | string;
 };
 
-export type LegacyActivityListRow = {
-  id: number;
-  displayId: string;
-  title: string | null;
-  summary: string | null;
-  startDate: string | null;
-  endDate: string | null;
-  activityStatusId: number;
-  activityStatus: string;
-  lookAheadStatus: string | null;
-  leadOrgName: string | null;
-  ministryName: string | null;
-  locationName: string | null;
-  commsMaterials: string[];
-  translations: string[];
-  commsContactName: string | null;
-  categories: string[];
-  tags: string[];
+type LegacyActivityTimestamps = {
   createdDateTime: Date | string | null;
   importedAt: Date | string | null;
 };
 
-export type LegacyActivityDetails = LegacyActivityListRow & {
-  overview: {
-    category: string[];
-    confidential: boolean | null;
-    issue: boolean | null;
-    tags: string[];
-    significance: string | null;
-    notes?: string | null;
-  };
-  lookAhead?: {
-    executiveSummary: string | null;
-  };
-  comms: {
-    materials: string[];
-    newsReleaseOrigin: string | null;
-    newsReleaseDistribution: string | null;
-    translations: string[];
-  };
-  event: {
-    premierStatus: string | null;
-    governmentRepresentatives: string[];
-    eventPlanners: string[];
-    venueCity: string | null;
-  };
-};
+export type LegacyActivityListRow = Omit<
+  LegacyActivity,
+  keyof LegacyActivityTimestamps
+> &
+  LegacyActivityTimestamps;
+export type LegacyActivityDetails = Omit<
+  LegacyActivityDetailsContract,
+  keyof LegacyActivityTimestamps
+> &
+  LegacyActivityTimestamps;
 
 function readLegacyText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -77,6 +55,41 @@ function readLegacyText(value: unknown): string | null {
 
 function readLegacyBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
+}
+
+function readLegacySection(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return String(value);
+  }
+  return readLegacyText(value);
+}
+
+function readLegacyDateTime(
+  value: unknown
+): { date: string; time: string } | null {
+  if (typeof value !== 'string') return null;
+  const match =
+    /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::([0-5]\d)(?:\.\d{1,9})?)?(Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/.exec(
+      value.trim()
+    );
+  if (
+    !match ||
+    !isCalendarDateString(match[1]) ||
+    !isCivilTimeString(match[2])
+  ) {
+    return null;
+  }
+  if (!match[4]) return { date: match[1], time: match[2] };
+  const instant = new Date(value.trim().replace(' ', 'T'));
+  const date = pacificCalendarDateFromInstant(instant);
+  if (!date) return null;
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: CORP_PACIFIC_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(instant);
+  return isCivilTimeString(time) ? { date, time } : null;
 }
 
 function readLegacyTextList(value: unknown): string[] {
@@ -244,12 +257,18 @@ export class LegacyActivitiesService {
       rawRecord && typeof rawRecord === 'object' && !Array.isArray(rawRecord)
         ? (rawRecord as Record<string, unknown>)
         : {};
+    const startDateTime = readLegacyDateTime(
+      raw.StartDateTime ?? raw.startDateTime
+    );
+    const endDateTime = readLegacyDateTime(raw.EndDateTime ?? raw.endDateTime);
 
     const categories = readLegacyCategoryList(raw.category, raw.categories);
     const tags = readLegacyTextList(raw.tags);
 
     return {
       ...activity,
+      startDate: startDateTime?.date ?? activity.startDate,
+      endDate: endDateTime?.date ?? activity.endDate,
       commsMaterials: readLegacyTextList(raw.commsMaterials),
       translations: readLegacyTextList(raw.translations),
       commsContactName: readLegacyText(raw.commsContactName),
@@ -266,8 +285,20 @@ export class LegacyActivitiesService {
         significance: readLegacyText(raw.significance),
         ...(canViewNotes ? { notes: readLegacyText(raw.notes) } : {}),
       },
+      schedule: {
+        schedulingNotes: readLegacyText(
+          raw.schedulingNotes ?? raw.scheduling_notes
+        ),
+        startTime: startDateTime?.time ?? null,
+        endTime: endDateTime?.time ?? null,
+      },
       comms: {
         materials: readLegacyTextList(raw.commsMaterials),
+        newsReleaseDateTime: readLegacyDateTime(
+          raw.NewsReleaseDateTime ??
+            raw.newsReleaseDateTime ??
+            raw.news_release_date_time
+        ),
         newsReleaseOrigin: readLegacyText(raw.newsReleaseOrigin),
         newsReleaseDistribution: readLegacyText(raw.newsReleaseDistribution),
         translations: readLegacyTextList(raw.translations),
@@ -280,11 +311,26 @@ export class LegacyActivitiesService {
         eventPlanners: readLegacyTextList(raw.eventPlanners),
         venueCity: readLegacyText(raw.venueCity) ?? activity.locationName,
       },
+      sharing: {
+        leadTeam: readLegacyText(
+          raw['Lead Team'] ?? raw.LeadTeam ?? raw.leadTeam ?? raw.lead_team
+        ),
+        sharedWith: readLegacyTextList(
+          raw.SharedWith ?? raw.sharedWith ?? raw['Shared With']
+        ),
+      },
       ...(canViewLookAhead
         ? {
             lookAhead: {
               executiveSummary: readLegacyText(
                 raw.executiveSummary ?? raw.executive_summary ?? raw.hqComments
+              ),
+              section: readLegacySection(
+                raw.lookAheadSection ??
+                  raw.LookAheadSection ??
+                  raw.look_ahead_section ??
+                  raw.HqSection ??
+                  raw.hqSection
               ),
             },
           }
