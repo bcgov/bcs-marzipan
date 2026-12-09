@@ -627,6 +627,8 @@ export function GenericLookupAdmin<T extends BaseLookupItem>({
                 data={filteredData}
                 columns={baseColumns}
                 showOrderColumn={enableManualSort && isCustomSort}
+                getOrderDisplayValue={(row) => row.sortOrder}
+                orderColumnClassName="w-24 min-w-24 max-w-24"
                 reorderInteraction={reorderInteraction}
                 onReorder={canReorder ? handleReorder : undefined}
                 reorderDisabled={!orderControlsReady}

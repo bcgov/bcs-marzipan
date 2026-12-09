@@ -19,12 +19,13 @@ import {
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
+  type Column,
   type ColumnDef,
   type Row,
   type SortingState,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { SortIndicator } from '@/components/table/SortIndicator';
 import {
@@ -37,11 +38,11 @@ import {
 import type { LookupReorderInteraction } from '@/lib/lookupReorderUiPreferences';
 import { cn } from '@/lib/utils';
 
-/** Order column: fixed width under table-fixed so header text does not force horizontal scroll. */
-const tableReorderCol =
-  'w-20 min-w-20 max-w-20 whitespace-nowrap px-2 py-3 pr-4 text-center';
+const DEFAULT_ORDER_COL_WIDTH = 'w-20 min-w-20 max-w-20';
 
-const REORDER_COL_WIDTH_CLASS = 'w-20';
+function orderColumnClasses(widthClass = DEFAULT_ORDER_COL_WIDTH): string {
+  return cn(widthClass, 'whitespace-nowrap text-center');
+}
 
 /** Matches `@dnd-kit/modifiers` `restrictToVerticalAxis` (row reorder only needs Y). */
 function restrictToVerticalAxis({
@@ -66,6 +67,26 @@ interface GenericDataTableProps<T extends object> {
   reorderDisabled?: boolean;
   onMoveUp?: (rowId: string) => void;
   onMoveDown?: (rowId: string) => void;
+  tableClassName?: string;
+  /** When set with {@link showOrderColumn}, shown in the Order column (e.g. sort index). */
+  getOrderDisplayValue?: (row: T) => ReactNode;
+  orderColumnClassName?: string;
+}
+
+function columnLayoutClasses<T extends object>(
+  column: Column<T, unknown>
+): {
+  col?: string;
+  th?: string;
+  td?: string;
+} {
+  const meta = column.columnDef.meta;
+  const col = meta?.colClassName;
+  return {
+    col,
+    th: cn(col, meta?.thClassName),
+    td: cn(col, meta?.tdClassName),
+  };
 }
 
 function StepOrderControls({
@@ -110,9 +131,13 @@ function StepOrderControls({
 function SortableRow<T extends object>({
   row,
   reorderDisabled,
+  orderDisplay,
+  orderColClassName,
 }: {
   row: Row<T>;
   reorderDisabled: boolean;
+  orderDisplay?: ReactNode;
+  orderColClassName: string;
 }) {
   const {
     attributes,
@@ -136,29 +161,39 @@ function SortableRow<T extends object>({
       className={cn(tableBodyRow, isDragging && 'bg-slate-100 opacity-80')}
     >
       {row.getVisibleCells().map((cell) => (
-        <td key={cell.id} className={tableTd}>
+        <td
+          key={cell.id}
+          className={cn(tableTd, columnLayoutClasses(cell.column).td)}
+        >
           {flexRender(cell.column.columnDef.cell, cell.getContext())}
         </td>
       ))}
-      <td className={cn(tableTd, tableReorderCol, 'text-center')}>
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          aria-label="Drag to reorder. Space to pick up, arrow keys to move."
-          disabled={reorderDisabled}
-          className={cn(
-            'inline-flex cursor-grab touch-none text-slate-400 hover:text-slate-600 disabled:cursor-wait disabled:opacity-50'
-          )}
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical
-            size={16}
-            strokeWidth={2}
-            className="size-4"
-            aria-hidden="true"
-          />
-        </button>
+      <td className={cn(tableTd, orderColClassName)}>
+        <div className="inline-flex items-center justify-center gap-1">
+          {orderDisplay != null ? (
+            <span className="text-sm text-slate-600 tabular-nums">
+              {orderDisplay}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            aria-label="Drag to reorder. Space to pick up, arrow keys to move."
+            disabled={reorderDisabled}
+            className={cn(
+              'inline-flex cursor-grab touch-none text-slate-400 hover:text-slate-600 disabled:cursor-wait disabled:opacity-50'
+            )}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical
+              size={16}
+              strokeWidth={2}
+              className="size-4"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </td>
     </tr>
   );
@@ -171,6 +206,8 @@ function StepRowWithOrder<T extends object>({
   reorderDisabled,
   onMoveUp,
   onMoveDown,
+  orderDisplay,
+  orderColClassName,
 }: {
   row: Row<T>;
   rowIndex: number;
@@ -178,23 +215,35 @@ function StepRowWithOrder<T extends object>({
   reorderDisabled: boolean;
   onMoveUp?: (rowId: string) => void;
   onMoveDown?: (rowId: string) => void;
+  orderDisplay?: ReactNode;
+  orderColClassName: string;
 }) {
   return (
     <tr className={tableBodyRow}>
       {row.getVisibleCells().map((cell) => (
-        <td key={cell.id} className={tableTd}>
+        <td
+          key={cell.id}
+          className={cn(tableTd, columnLayoutClasses(cell.column).td)}
+        >
           {flexRender(cell.column.columnDef.cell, cell.getContext())}
         </td>
       ))}
-      <td className={cn(tableTd, tableReorderCol, 'text-center')}>
-        <StepOrderControls
-          rowId={row.id}
-          rowIndex={rowIndex}
-          rowCount={rowCount}
-          disabled={reorderDisabled}
-          onMoveUp={onMoveUp}
-          onMoveDown={onMoveDown}
-        />
+      <td className={cn(tableTd, orderColClassName)}>
+        <div className="inline-flex flex-col items-center gap-0.5">
+          {orderDisplay != null ? (
+            <span className="text-sm text-slate-600 tabular-nums">
+              {orderDisplay}
+            </span>
+          ) : null}
+          <StepOrderControls
+            rowId={row.id}
+            rowIndex={rowIndex}
+            rowCount={rowCount}
+            disabled={reorderDisabled}
+            onMoveUp={onMoveUp}
+            onMoveDown={onMoveDown}
+          />
+        </div>
       </td>
     </tr>
   );
@@ -212,7 +261,11 @@ export function GenericDataTable<T extends object>({
   reorderDisabled = false,
   onMoveUp,
   onMoveDown,
+  tableClassName,
+  getOrderDisplayValue,
+  orderColumnClassName = DEFAULT_ORDER_COL_WIDTH,
 }: GenericDataTableProps<T>) {
+  const orderColClassName = orderColumnClasses(orderColumnClassName);
   const [sorting, setSorting] = useState<SortingState>([]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -223,6 +276,9 @@ export function GenericDataTable<T extends object>({
 
   const orderColumnVisible = showOrderColumn || Boolean(onReorder);
   const dragEnabled = Boolean(onReorder) && reorderInteraction === 'drag';
+
+  const hasColWidths =
+    orderColumnVisible || columns.some((col) => col.meta?.colClassName != null);
 
   const table = useReactTable({
     data,
@@ -251,14 +307,14 @@ export function GenericDataTable<T extends object>({
   const rowCount = rows.length;
 
   const orderHeader = (
-    <th className={cn(tableTh, tableReorderCol)} scope="col">
+    <th className={cn(tableTh, orderColClassName)} scope="col">
       Order
     </th>
   );
 
   const tableElement = (
-    <table className={tableTable}>
-      {orderColumnVisible && (
+    <table className={cn(tableTable, tableClassName)}>
+      {hasColWidths && (
         <colgroup>
           {columns.map((column, index) => (
             <col
@@ -270,9 +326,12 @@ export function GenericDataTable<T extends object>({
                     ? column.accessorKey
                     : index
               }
+              className={column.meta?.colClassName}
             />
           ))}
-          <col className={REORDER_COL_WIDTH_CLASS} />
+          {orderColumnVisible ? (
+            <col className={orderColumnClassName.split(' ')[0]} />
+          ) : null}
         </colgroup>
       )}
       <thead className={tableThead}>
@@ -285,22 +344,30 @@ export function GenericDataTable<T extends object>({
                   key={header.id}
                   className={cn(
                     tableTh,
+                    columnLayoutClasses(header.column).th,
                     canSort && 'cursor-pointer select-none'
                   )}
                   onClick={header.column.getToggleSortingHandler()}
                 >
-                  <span className="inline-flex items-center gap-1">
-                    {flexRender(
+                  {canSort ? (
+                    <span className="inline-flex items-center gap-1">
+                      {flexRender(
+                        header.column.columnDef.header,
+                        header.getContext()
+                      )}
+                      <SortIndicator
+                        columnId={header.column.id}
+                        sortKey={sortKey}
+                        sortDirection={sortDirection}
+                        className="h-4 w-4"
+                      />
+                    </span>
+                  ) : (
+                    flexRender(
                       header.column.columnDef.header,
                       header.getContext()
-                    )}
-                    <SortIndicator
-                      columnId={header.column.id}
-                      sortKey={sortKey}
-                      sortDirection={sortDirection}
-                      className="size-4 shrink-0"
-                    />
-                  </span>
+                    )
+                  )}
                 </th>
               );
             })}
@@ -319,6 +386,8 @@ export function GenericDataTable<T extends object>({
                 key={row.id}
                 row={row}
                 reorderDisabled={reorderDisabled}
+                orderColClassName={orderColClassName}
+                orderDisplay={getOrderDisplayValue?.(row.original)}
               />
             ))}
           </tbody>
@@ -326,7 +395,7 @@ export function GenericDataTable<T extends object>({
       ) : (
         <tbody>
           {rows.map((row, rowIndex) =>
-            orderColumnVisible ? (
+            orderColumnVisible && onReorder ? (
               <StepRowWithOrder
                 key={row.id}
                 row={row}
@@ -335,11 +404,32 @@ export function GenericDataTable<T extends object>({
                 reorderDisabled={reorderDisabled}
                 onMoveUp={onMoveUp}
                 onMoveDown={onMoveDown}
+                orderColClassName={orderColClassName}
+                orderDisplay={getOrderDisplayValue?.(row.original)}
               />
+            ) : orderColumnVisible && getOrderDisplayValue ? (
+              <tr key={row.id} className={tableBodyRow}>
+                {row.getVisibleCells().map((cell) => (
+                  <td
+                    key={cell.id}
+                    className={cn(tableTd, columnLayoutClasses(cell.column).td)}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+                <td className={cn(tableTd, orderColClassName)}>
+                  <span className="text-sm text-slate-600 tabular-nums">
+                    {getOrderDisplayValue(row.original)}
+                  </span>
+                </td>
+              </tr>
             ) : (
               <tr key={row.id} className={tableBodyRow}>
                 {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className={tableTd}>
+                  <td
+                    key={cell.id}
+                    className={cn(tableTd, columnLayoutClasses(cell.column).td)}
+                  >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}

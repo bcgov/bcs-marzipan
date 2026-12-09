@@ -120,3 +120,17 @@ export const updateTeamBodySchema = z.object({
 });
 
 export type UpdateTeamBody = z.infer<typeof updateTeamBodySchema>;
+
+/**
+ * PUT /teams/order — team ids in their new display order (sort_order 1..n).
+ */
+export const reorderTeamsRequestSchema = z.object({
+  ids: z
+    .array(z.number().int().positive())
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'Team IDs must be unique',
+    }),
+});
+
+export type ReorderTeamsRequest = z.infer<typeof reorderTeamsRequestSchema>;
