@@ -144,7 +144,10 @@ describe('legacy CSV import', () => {
     expect(sql).toContain("'O''Brien, résumé'");
     expect(sql).toContain('BEGIN;');
     expect(sql).toContain('LOCK TABLE legacy_activities');
-    expect(sql).toContain('IS DISTINCT FROM');
+    expect(sql).toContain('IS NOT NULL');
+    expect(sql).toContain(
+      "<> '${SOURCE}'".replace('${SOURCE}', 'corporate-calendar-legacy-csv-v1')
+    );
     expect(sql).toContain("WHERE name = 'archived'");
     expect(sql).toContain('ON CONFLICT (display_id) DO UPDATE');
     expect(sql).not.toContain('last_reviewed_at =');

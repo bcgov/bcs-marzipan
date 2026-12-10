@@ -1,6 +1,7 @@
 import { readFile } from 'fs/promises';
 import { Readable } from 'stream';
 import { Workbook } from 'exceljs';
+import * as iconv from 'iconv-lite';
 
 const SOURCE = 'corporate-calendar-legacy-csv-v1';
 const REQUIRED_HEADERS = [
@@ -246,7 +247,12 @@ export async function readLegacyCsv(
   let sheet;
   try {
     const bytes = await readFile(path);
-    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    let text: string;
+    if (encoding === 'windows-1252') {
+      text = iconv.decode(bytes, 'cp1252');
+    } else {
+      text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    }
     sheet = await workbook.csv.read(Readable.from([text]), {
       map: (value: string) => value,
     });
@@ -350,7 +356,8 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM legacy_import_stage s
     JOIN legacy_activities a ON a.display_id = s.display_id
-    WHERE a.raw_record #>> '{__legacyImport,source}' IS DISTINCT FROM '${SOURCE}'
+    WHERE (a.raw_record #>> '{__legacyImport,source}') IS NOT NULL
+      AND (a.raw_record #>> '{__legacyImport,source}') <> '${SOURCE}'
   ) THEN
     RAISE EXCEPTION 'A legacy display ID belongs to another source; no records imported';
   END IF;
