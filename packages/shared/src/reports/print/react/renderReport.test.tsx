@@ -360,7 +360,7 @@ describe('renderPrintReportFragmentHtml', () => {
       'Major policy announcement with province-wide housing impact.'
     );
     expect(html).toContain('Media advisory, Backgrounder');
-    expect(html).toContain('French, Punjabi');
+    expect(html).toContain('FR, PA');
     expect(html).toContain('Jordan Smith');
     expect(html).not.toContain('Investment of $500M');
     expect(html).not.toContain('Apr 27, 2026');
@@ -512,10 +512,11 @@ describe('renderPrintReportFragmentHtml', () => {
     expect(html).toContain(
       'href="https://corpcal.example.gov.bc.ca/activity/101"'
     );
-    expect(html).toContain('ACT');
+    expect(html).toContain('<strong>ACT-</strong>');
     expect(html).toContain('corpcal-print-activity-link');
-    expect(html).toContain('>101</span>');
+    expect(html).toContain('<div>101</div>');
     expect(html).not.toContain('>ACT-101</a>');
+    expect(html).not.toContain('lucide-external-link');
   });
 
   it('includes translations list when fewer than four languages are required', () => {
@@ -539,11 +540,11 @@ describe('renderPrintReportFragmentHtml', () => {
       TEST_RENDER_OPTIONS
     );
 
-    expect(html).toContain('French, Punjabi');
+    expect(html).toContain('FR, PA');
     expect(html).not.toContain('Translations: 2 languages');
   });
 
-  it('hides look-ahead translations when not Release and no news release origin', () => {
+  it('shows look-ahead translation shortcodes when languages are set without release comms', () => {
     const fixture: ReportDataResponse = {
       ...FIXTURE,
       sections: [
@@ -554,18 +555,21 @@ describe('renderPrintReportFragmentHtml', () => {
               ...BASE_ACTIVITY,
               category: ['Announcement'],
               newsReleaseOrigin: null,
+              commsMaterialReleases: [],
               translationsRequired: ['fr', 'pa'],
             },
           ],
         },
       ],
     };
-    const html = renderPrintReportFragmentHtml('look-ahead', fixture, {
-      activityBaseUrl: 'http://localhost:3000',
-    });
-    expect(html).not.toContain('French');
-    expect(html).not.toContain('Punjabi');
+    const html = renderPrintReportFragmentHtml(
+      'look-ahead',
+      fixture,
+      TEST_RENDER_OPTIONS
+    );
+    expect(html).toContain('FR, PA');
     expect(html).not.toContain('Translations:');
+    expect(html).toMatch(/title="[^"]*French[^"]*Punjabi/);
   });
 
   it('renders TBD on look-ahead when status is pending review without languages', () => {
@@ -617,7 +621,10 @@ describe('renderPrintReportFragmentHtml', () => {
       TEST_RENDER_OPTIONS
     );
 
-    expect(html).toContain('4 translations');
+    expect(html).toContain('FR, PA, ZH-HANS +1 more');
+    expect(html).toContain('French');
+    expect(html).toContain('Chinese (Simplified)');
+    expect(html).toMatch(/title="[^"]*French[^"]*Spanish/);
     expect(html).not.toContain('Translations:');
   });
 
@@ -1012,7 +1019,8 @@ describe('renderPrintReportDocumentHtml', () => {
     expect(html).not.toContain(
       'indicates major detail or date changes only (not time switches)'
     );
-    expect(html).toContain('>101</span>');
+    expect(html).toContain('<strong>ACT-</strong>');
+    expect(html).toContain('<div>101</div>');
   });
 
   it('embeds the provided @font-face block before the shared styles', () => {

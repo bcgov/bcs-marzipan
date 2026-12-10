@@ -385,7 +385,7 @@ describe('toPrintRowViewModel', () => {
 
     expect(row.commsMaterials).toEqual(['Media advisory', 'Backgrounder']);
     expect(row.commsContactLead).toBe('Jordan Smith');
-    expect(row.release.translationsLine).toBe('French');
+    expect(row.release.translationsLine).toBe('FR');
   });
 
   it('collapses translations when 4 or more are required', () => {
@@ -399,7 +399,7 @@ describe('toPrintRowViewModel', () => {
     expect(many.release.translationsLine).toBe('Translations: 4 languages');
   });
 
-  it('omits look-ahead translations without translation-enabled release comms', () => {
+  it('shows look-ahead translations when languages are set without translation-enabled release comms', () => {
     const row = toPrintRowViewModel(
       {
         ...BASE_ACTIVITY,
@@ -420,7 +420,7 @@ describe('toPrintRowViewModel', () => {
         variant: 'lookAhead',
       }
     );
-    expect(row.release.translationsLine).toBe('');
+    expect(row.release.translationsLine).toBe('FRENCH');
   });
 
   it('includes look-ahead translations when NR release comms selected', () => {
@@ -436,10 +436,10 @@ describe('toPrintRowViewModel', () => {
         variant: 'lookAhead',
       }
     );
-    expect(row.release.translationsLine).toBe('French');
+    expect(row.release.translationsLine).toBe('FRENCH');
   });
 
-  it('maps translation shortcodes to display names on look-ahead', () => {
+  it('shows translation shortcodes on look-ahead release column', () => {
     const row = toPrintRowViewModel(
       {
         ...BASE_ACTIVITY,
@@ -453,10 +453,11 @@ describe('toPrintRowViewModel', () => {
         resolveTranslationLanguageLabel: TEST_TRANSLATION_RESOLVER,
       }
     );
-    expect(row.release.translationsLine).toBe('French, Punjabi');
+    expect(row.release.translationsLine).toBe('FR, PA');
+    expect(row.release.translationsHoverTitle).toBe('French\nPunjabi');
   });
 
-  it('collapses look-ahead translations to a count at four or more', () => {
+  it('truncates look-ahead translations with +N more at four or more', () => {
     const row = toPrintRowViewModel(
       {
         ...BASE_ACTIVITY,
@@ -470,7 +471,10 @@ describe('toPrintRowViewModel', () => {
         resolveTranslationLanguageLabel: TEST_TRANSLATION_RESOLVER,
       }
     );
-    expect(row.release.translationsLine).toBe('4 translations');
+    expect(row.release.translationsLine).toBe('FR, PA, ZH-HANS +1 more');
+    expect(row.release.translationsHoverTitle).toBe(
+      'French\nPunjabi\nChinese (Simplified)\nSpanish'
+    );
   });
 
   it('uses TBD on look-ahead when translation status is pending review and no languages', () => {
@@ -518,7 +522,23 @@ describe('toPrintRowViewModel', () => {
         variant: 'lookAhead',
       }
     );
-    expect(row.release.translationsLine).toBe('French');
+    expect(row.release.translationsLine).toBe('FRENCH');
+  });
+
+  it('uses shortcodes on 30/60/90 when translation resolver is provided', () => {
+    const row = toPrintRowViewModel(
+      {
+        ...BASE_ACTIVITY,
+        commsMaterials: ['Media advisory'],
+        translationsRequired: ['fr', 'pa'],
+      },
+      {
+        activityBaseUrl: 'http://localhost:3000',
+        variant: 'thirtySixtyNinety',
+        resolveTranslationLanguageLabel: TEST_TRANSLATION_RESOLVER,
+      }
+    );
+    expect(row.release.translationsLine).toBe('FR, PA');
   });
 
   it('fills the activity URL with numeric id when displayId is absent', () => {
@@ -568,11 +588,11 @@ describe('toPrintRowViewModel', () => {
 describe('splitActivityDisplayIdForPrint', () => {
   it('splits PREFIX-NUMERIC display ids', () => {
     expect(splitActivityDisplayIdForPrint('MOTT-123456')).toEqual({
-      abbreviation: 'MOTT',
+      abbreviation: 'MOTT-',
       idForLink: '123456',
     });
     expect(splitActivityDisplayIdForPrint('ACT-000042')).toEqual({
-      abbreviation: 'ACT',
+      abbreviation: 'ACT-',
       idForLink: '000042',
     });
   });

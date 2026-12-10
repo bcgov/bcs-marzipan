@@ -12,7 +12,7 @@ import {
   formatTime12h,
 } from './dateFormatters';
 import {
-  resolveTranslationLanguageDisplayLabels,
+  resolveTranslationLanguageDisplayLabel,
   type TranslationLanguageLabelResolver,
 } from './translationLanguageDisplayLabels';
 
@@ -83,8 +83,8 @@ export function lookAheadExecutiveSummaryPlaceholder(
 }
 
 /**
- * Splits a display id (`PREFIX-NUMERIC`) for Look Ahead print: bold acronym line,
- * linked numeric segment only.
+ * Splits a display id (`PREFIX-NUMERIC`) for Look Ahead print: team abbreviation
+ * (with trailing hyphen) on the first line, numeric segment on the second.
  */
 export function splitActivityDisplayIdForPrint(label: string): {
   abbreviation: string;
@@ -96,7 +96,7 @@ export function splitActivityDisplayIdForPrint(label: string): {
     return { abbreviation: '', idForLink: trimmed };
   }
   return {
-    abbreviation: trimmed.slice(0, dash),
+    abbreviation: trimmed.slice(0, dash + 1),
     idForLink: trimmed.slice(dash + 1),
   };
 }
@@ -108,11 +108,15 @@ export interface ReleaseBlock {
   releaseTypesLine: string;
   /**
    * Release column text after origin and types.
-   * Look Ahead / Exec / 30/60/90: language display names or `TBD` / `none` /
-   * `N translations` — no `Translations:` prefix (Languages icon in {@link PrintRow}).
+   * Look Ahead / Exec / 30/60/90: language shortcodes or `TBD` / `none` /
+   * truncated `+N more` — no `Translations:` prefix (Languages icon in {@link PrintRow}).
    * Other variants: full {@link buildTranslationsLine} string including `Translations:`.
    */
   translationsLine: string;
+  /**
+   * In-app print preview: native tooltip listing each language display name (one per line).
+   */
+  translationsHoverTitle: string | null;
   /** @deprecated Use {@link originLine}. Kept for custom report paths during migration. */
   newsReleaseOrigin: string | null;
 }
@@ -159,8 +163,11 @@ export function isExecLikeRollupVariant(
   );
 }
 
-/** Threshold at and above which translations collapse to a count line. */
+/** Threshold at and above which translations collapse to a count line (non–Look Ahead reports). */
 export const TRANSLATIONS_COLLAPSE_AT = 4;
+
+/** Look Ahead family: show this many language labels before `+N more`. */
+export const LOOK_AHEAD_TRANSLATIONS_MAX_VISIBLE = 3;
 
 function normaliseLookAheadStatus(
   status: string | null | undefined
@@ -216,7 +223,16 @@ function activityAllowsTranslationReleaseComms(
 export function lookAheadShowsTranslationsLine(
   activity: ActivityListItem
 ): boolean {
-  return activityAllowsTranslationReleaseComms(activity);
+  if (activityAllowsTranslationReleaseComms(activity)) {
+    return true;
+  }
+  const langs = activity.translationsRequired ?? [];
+  if (langs.length > 0) {
+    return true;
+  }
+  return isTranslationsPendingReviewDisplay(
+    activity.translationsRequiredStatus
+  );
 }
 
 function isTranslationsPendingReviewDisplay(
@@ -236,28 +252,60 @@ function isTranslationsPendingReviewDisplay(
  * language list uses {@link LOOK_AHEAD_TRANSLATIONS_PENDING_LINE} instead of
  * `none`. No `Translations:` prefix — {@link PrintRow} renders a Languages icon.
  */
+/** Native `title` tooltip: every required language, one display name per line. */
+export function buildLookAheadTranslationsHoverTitle(
+  codes: readonly string[],
+  resolveLabel?: TranslationLanguageLabelResolver
+): string | null {
+  const trimmedCodes = codes
+    .map((code) => code.trim())
+    .filter((code) => code.length > 0);
+  if (trimmedCodes.length === 0) {
+    return null;
+  }
+  return trimmedCodes
+    .map((code) => resolveTranslationLanguageDisplayLabel(code, resolveLabel))
+    .join('\n');
+}
+
 export function buildLookAheadReleaseTranslationsLine(
   activity: ActivityListItem,
   resolveLabel?: TranslationLanguageLabelResolver
 ): string {
+  return buildLookAheadReleaseTranslationsDisplay(activity, resolveLabel).line;
+}
+
+export function buildLookAheadReleaseTranslationsDisplay(
+  activity: ActivityListItem,
+  resolveLabel?: TranslationLanguageLabelResolver
+): { line: string; hoverTitle: string | null } {
   const langs = activity.translationsRequired ?? [];
   if (
     isTranslationsPendingReviewDisplay(activity.translationsRequiredStatus) &&
     langs.length === 0
   ) {
-    return LOOK_AHEAD_TRANSLATIONS_PENDING_LINE;
+    return { line: LOOK_AHEAD_TRANSLATIONS_PENDING_LINE, hoverTitle: null };
   }
   if (!langs || langs.length === 0) {
-    return 'none';
+    return { line: 'none', hoverTitle: null };
   }
-  const displayLabels = resolveTranslationLanguageDisplayLabels(
-    langs,
-    resolveLabel
-  );
-  if (displayLabels.length < TRANSLATIONS_COLLAPSE_AT) {
-    return displayLabels.join(', ');
+  const shortcodes = langs
+    .map((code) => code.trim())
+    .filter((code) => code.length > 0)
+    .map((code) => code.toUpperCase());
+  const hoverTitle = buildLookAheadTranslationsHoverTitle(langs, resolveLabel);
+  if (shortcodes.length <= LOOK_AHEAD_TRANSLATIONS_MAX_VISIBLE) {
+    return {
+      line: shortcodes.join(', '),
+      hoverTitle,
+    };
   }
-  return `${displayLabels.length} translations`;
+  const visible = shortcodes.slice(0, LOOK_AHEAD_TRANSLATIONS_MAX_VISIBLE);
+  const extra = shortcodes.length - LOOK_AHEAD_TRANSLATIONS_MAX_VISIBLE;
+  return {
+    line: `${visible.join(', ')} +${extra} more`,
+    hoverTitle,
+  };
 }
 
 function pickLeadMinistryOrTeam(activity: ActivityListItem): string | null {
@@ -473,35 +521,57 @@ export function toPrintRowViewModel(
     commsContactLead: getCommsContactLeadDisplayName(activity),
     schedulingNotesStored: toNonEmpty(activity.schedulingNotes),
     premierRequested: toNonEmpty(activity.premierRequested),
-    release: {
-      originLine: newsReleaseOriginReportLine(
+    release: (() => {
+      const originLine = newsReleaseOriginReportLine(
         activity.newsReleaseOriginId,
         activity.newsReleaseOrigin
-      ),
-      releaseTypesLine: formatLookAheadReleaseTypesLine(
-        activity.commsMaterialReleases
-      ),
-      newsReleaseOrigin: newsReleaseOriginReportLine(
-        activity.newsReleaseOriginId,
-        activity.newsReleaseOrigin
-      ),
-      translationsLine:
-        options.variant === 'planning'
-          ? ''
-          : useThirtySixtyNinetyTranslations
-            ? buildLookAheadReleaseTranslationsLine(
-                activity,
-                options.resolveTranslationLanguageLabel
-              )
-            : useLookAheadReleaseRules
-              ? lookAheadShowsTranslationsLine(activity)
-                ? buildLookAheadReleaseTranslationsLine(
-                    activity,
-                    options.resolveTranslationLanguageLabel
-                  )
-                : ''
-              : buildTranslationsLine(activity.translationsRequired),
-    },
+      );
+      const base = {
+        originLine,
+        releaseTypesLine: formatLookAheadReleaseTypesLine(
+          activity.commsMaterialReleases
+        ),
+        newsReleaseOrigin: originLine,
+        translationsLine: '',
+        translationsHoverTitle: null as string | null,
+      };
+
+      if (options.variant === 'planning') {
+        return base;
+      }
+
+      if (useThirtySixtyNinetyTranslations) {
+        const display = buildLookAheadReleaseTranslationsDisplay(
+          activity,
+          options.resolveTranslationLanguageLabel
+        );
+        return {
+          ...base,
+          translationsLine: display.line,
+          translationsHoverTitle: display.hoverTitle,
+        };
+      }
+
+      if (useLookAheadReleaseRules) {
+        if (!lookAheadShowsTranslationsLine(activity)) {
+          return base;
+        }
+        const display = buildLookAheadReleaseTranslationsDisplay(
+          activity,
+          options.resolveTranslationLanguageLabel
+        );
+        return {
+          ...base,
+          translationsLine: display.line,
+          translationsHoverTitle: display.hoverTitle,
+        };
+      }
+
+      return {
+        ...base,
+        translationsLine: buildTranslationsLine(activity.translationsRequired),
+      };
+    })(),
     eventPlannerLead: pickEventPlannerLead(activity),
   };
 }
