@@ -1,6 +1,9 @@
 import { pacificDayKey } from '../../../datetime';
 import { newsReleaseOriginReportLine } from '../../../news-release-origin/news-release-origin-report-line';
-import { formatLookAheadReleaseTypesLine } from '../../../releases/format-look-ahead-release-types';
+import {
+  commsMaterialReleasesForLookAheadReportColumn,
+  formatLookAheadReleaseTypesLine,
+} from '../../../releases/format-look-ahead-release-types';
 import type { ActivityListItem } from '../../../schemas/activity-list-item.schema';
 import { isActivityRichTextEffectivelyEmpty } from '../../../utils/activity-rich-text';
 import { trimTrailingSlashes } from '../../../utils/trimTrailingSlashes';
@@ -211,9 +214,9 @@ export function buildTranslationsLine(
 function activityAllowsTranslationReleaseComms(
   activity: ActivityListItem
 ): boolean {
-  return (
-    activity.commsMaterialReleases?.some((r) => r.allowsTranslation) ?? false
-  );
+  return commsMaterialReleasesForLookAheadReportColumn(
+    activity.commsMaterialReleases
+  ).some((r) => r.allowsTranslation);
 }
 
 /**

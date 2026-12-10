@@ -119,6 +119,7 @@ const NR_COMMS_RELEASE = [
     reportAbbrev: 'NR',
     reportSortOrder: 1,
     allowsTranslation: true,
+    audience: 'public' as const,
   },
 ] as const;
 

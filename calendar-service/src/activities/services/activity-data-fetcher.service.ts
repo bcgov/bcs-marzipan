@@ -631,6 +631,7 @@ export class ActivityDataFetcherService {
         reportAbbrev: releaseTypes.reportAbbreviation,
         reportSortOrder: releaseTypes.reportSortOrder,
         allowsTranslation: releaseTypes.allowsTranslation,
+        audience: releaseTypes.audience,
       })
       .from(activityCommsMaterials)
       .innerJoin(
@@ -656,11 +657,14 @@ export class ActivityDataFetcherService {
       const abbrev = row.reportAbbrev?.trim() ?? '';
       if (!abbrev) continue;
       const list = map.get(row.activityId) ?? [];
+      const audience = row.audience;
+      if (audience !== 'media' && audience !== 'public') continue;
       list.push({
         releaseTypeId: row.releaseTypeId,
         reportAbbrev: abbrev,
         reportSortOrder: row.reportSortOrder ?? 0,
         allowsTranslation: row.allowsTranslation ?? false,
+        audience,
       });
       map.set(row.activityId, list);
     }
