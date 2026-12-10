@@ -414,6 +414,36 @@ describe('ActivityCommsSection translations combobox', () => {
     });
   });
 
+  it('replaces no translations when a language is selected', async () => {
+    const user = userEvent.setup();
+    let formRef: ReturnType<typeof useForm<ActivityFormData>> | undefined;
+
+    render(
+      <ActivityCommsSectionHarness
+        readOnly={false}
+        defaultValues={{
+          commsMaterialIds: [4],
+          translationsRequiredStatusId: 3,
+          translationLanguageIds: [],
+        }}
+        onFormReady={(form) => {
+          formRef = form;
+        }}
+      />
+    );
+
+    const combobox = await screen.findByRole('combobox', {
+      name: /^Translations$/i,
+    });
+    await user.click(combobox);
+    await user.click(await screen.findByText('French'));
+
+    await waitFor(() => {
+      expect(formRef!.getValues('translationsRequiredStatusId')).toBe(2);
+      expect(formRef!.getValues('translationLanguageIds')).toEqual([1]);
+    });
+  });
+
   it('clears languages when No translations is selected', async () => {
     const user = userEvent.setup();
     let formRef: ReturnType<typeof useForm<ActivityFormData>> | undefined;
