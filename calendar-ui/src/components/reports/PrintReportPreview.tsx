@@ -8,11 +8,14 @@ import {
   PRINT_STYLES,
   PrintCustomReportDocument,
   PrintPdfFooterHintLine,
+  PrintPreviewUiProvider,
   PrintReportDocument,
   rollupPrintVariantForReportType,
   type ReactRenderableReportType,
 } from '@corpcal/shared/reports/reportPrintHtml';
 import { trimTrailingSlashes } from '@corpcal/shared/utils';
+import { printReportTranslationsTooltipUi } from '@/components/reports/PrintReportTranslationsTooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useTranslationLanguages } from '@/hooks/useLookups';
 import { toPrintReportDocumentData } from '@/lib/print-report-data';
 
@@ -126,10 +129,14 @@ function PrintReportPreviewRoot({
       {/* Preview-only wrapper: scopes sticky stacking rules in PRINT_STYLES so
           the same stylesheet, when injected into the Puppeteer-rendered PDF
           (which has no shell), leaves print output unaffected. */}
-      <div className="corpcal-print-preview-shell">
-        {showFooterChangedHint ? <PrintPdfFooterHintLine /> : null}
-        {document}
-      </div>
+      <TooltipProvider delayDuration={200}>
+        <PrintPreviewUiProvider value={printReportTranslationsTooltipUi}>
+          <div className="corpcal-print-preview-shell">
+            {showFooterChangedHint ? <PrintPdfFooterHintLine /> : null}
+            {document}
+          </div>
+        </PrintPreviewUiProvider>
+      </TooltipProvider>
     </>
   );
 }

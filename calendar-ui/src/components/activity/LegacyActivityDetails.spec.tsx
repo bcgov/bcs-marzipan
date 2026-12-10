@@ -191,7 +191,7 @@ describe('LegacyActivityDetails', () => {
       'Comms Materials',
       'News Release Date and Time',
       'News Release Origin',
-      'News Release Distribution',
+      'Distribution',
       'Translations',
     ]);
     expect(section.queryByText('Lead Organization')).not.toBeInTheDocument();
