@@ -31,6 +31,9 @@ function makeInput(
     leadTeamId: null,
     leadOrganizationId: null,
     leadOrgId: null,
+    leadOrganizationIsFreeform: true,
+    createdDateTime: null,
+    lastUpdatedDateTime: null,
     commsContactLeadUserId: null,
     eventPlannerLeadIds: [],
     translationsRequiredStatusId: null,
@@ -63,6 +66,9 @@ const FIXTURES: ActivityFilterMatchInput[] = [
     leadTeamId: 9,
     leadOrganizationId: 100,
     leadOrgId: 5,
+    leadOrganizationIsFreeform: false,
+    createdDateTime: '2025-01-08T08:00:00.000Z',
+    lastUpdatedDateTime: '2025-01-09T08:00:00.000Z',
     commsContactLeadUserId: 1000,
     eventPlannerLeadIds: [50],
     translationsRequiredStatusId: 2,
@@ -81,6 +87,9 @@ const FIXTURES: ActivityFilterMatchInput[] = [
     tagIds: [20],
     leadOrganizationId: 200,
     leadOrgId: 6,
+    leadOrganizationIsFreeform: false,
+    createdDateTime: '2025-01-12T08:00:00.000Z',
+    lastUpdatedDateTime: '2025-01-14T08:00:00.000Z',
     commsContactLeadUserId: 2000,
     eventPlannerLeadIds: [51],
     translationsRequiredStatusId: 1,
@@ -117,6 +126,9 @@ const FIXTURES: ActivityFilterMatchInput[] = [
     tagIds: [30],
     leadOrganizationId: 100,
     leadOrgId: 7,
+    leadOrganizationIsFreeform: false,
+    createdDateTime: '2025-01-02T08:00:00.000Z',
+    lastUpdatedDateTime: '2025-01-03T08:00:00.000Z',
     commsContactLeadUserId: 1000,
     eventPlannerLeadIds: [50, 52],
     translationsRequiredStatusId: 2,
@@ -286,6 +298,43 @@ describe('activityMatchesFilterState', () => {
           categoryIds: [1],
           activityStatusIds: [1],
           lookAheadStatusValues: ['new'],
+        })
+      )
+    ).toEqual([1, 4]);
+  });
+
+  it('filters lead organization by catalog id (OR)', () => {
+    expect(matchIds(state({ leadOrganizationIds: [100] }))).toEqual([1, 4]);
+    expect(matchIds(state({ leadOrganizationIds: [200] }))).toEqual([2]);
+  });
+
+  it('filters lead organization Other for freeform rows', () => {
+    expect(matchIds(state({ leadOrganizationIds: [-1] }), undefined)).toContain(
+      3
+    );
+    expect(matchIds(state({ leadOrganizationIds: [-1] })).includes(1)).toBe(
+      false
+    );
+  });
+
+  it('filters created date on Pacific calendar day', () => {
+    expect(
+      matchIds(
+        state({
+          createdDateRange: { startDate: '2025-01-08', endDate: '2025-01-08' },
+        })
+      )
+    ).toEqual([1]);
+  });
+
+  it('filters last updated date range', () => {
+    expect(
+      matchIds(
+        state({
+          lastUpdatedDateRange: {
+            startDate: '2025-01-01',
+            endDate: '2025-01-10',
+          },
         })
       )
     ).toEqual([1, 4]);

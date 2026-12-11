@@ -8,6 +8,20 @@ export interface DateRangeValue {
   noEndDate: boolean;
 }
 
+/**
+ * Simple inclusive calendar-date bounds for audit filters (created / last updated).
+ * Empty `startDate` or `endDate` means no bound on that side.
+ */
+export interface BoundedCalendarDateRange {
+  startDate: string;
+  endDate: string;
+}
+
+export const EMPTY_BOUNDED_CALENDAR_DATE_RANGE: BoundedCalendarDateRange = {
+  startDate: '',
+  endDate: '',
+};
+
 export interface ActivityFilterState {
   dateRange: DateRangeValue;
   categoryIds: number[];
@@ -23,6 +37,10 @@ export interface ActivityFilterState {
   eventPlannerLeadIds: number[];
   translationRequiredStatusIds: number[];
   translationLanguageIds: number[];
+  /** Lead organization catalog ids; includes {@link LEAD_ORG_FILTER_OTHER_ID} for freeform. */
+  leadOrganizationIds: number[];
+  createdDateRange: BoundedCalendarDateRange;
+  lastUpdatedDateRange: BoundedCalendarDateRange;
 }
 
 export type ConfirmedFilterValue = ActivityFilterState['dateConfirmedFilter'];
@@ -42,6 +60,9 @@ export const ACTIVITY_FILTER_STATE_KEYS = [
   'eventPlannerLeadIds',
   'translationRequiredStatusIds',
   'translationLanguageIds',
+  'leadOrganizationIds',
+  'createdDateRange',
+  'lastUpdatedDateRange',
 ] as const satisfies readonly (keyof ActivityFilterState)[];
 
 /** Keys of {@link ActivityFilterState} whose values are multi-select arrays. */
@@ -52,7 +73,13 @@ export type ActivityFilterArrayStateKey = {
 }[keyof ActivityFilterState];
 
 const NON_ARRAY_ACTIVITY_FILTER_STATE_KEYS = new Set<keyof ActivityFilterState>(
-  ['dateRange', 'dateConfirmedFilter', 'timeConfirmedFilter']
+  [
+    'dateRange',
+    'dateConfirmedFilter',
+    'timeConfirmedFilter',
+    'createdDateRange',
+    'lastUpdatedDateRange',
+  ]
 );
 
 /** Array-valued filter keys derived from {@link ACTIVITY_FILTER_STATE_KEYS}. */
@@ -85,6 +112,9 @@ export const DEFAULT_ACTIVITY_FILTER_STATE: ActivityFilterState = {
   eventPlannerLeadIds: [],
   translationRequiredStatusIds: [],
   translationLanguageIds: [],
+  leadOrganizationIds: [],
+  createdDateRange: { ...EMPTY_BOUNDED_CALENDAR_DATE_RANGE },
+  lastUpdatedDateRange: { ...EMPTY_BOUNDED_CALENDAR_DATE_RANGE },
 };
 
 /**
@@ -122,6 +152,19 @@ function sanitizeStringArray(raw: unknown): string[] {
   return (raw as unknown[]).filter(
     (s): s is string => typeof s === 'string' && s.length > 0
   );
+}
+
+function sanitizeBoundedCalendarDateRange(
+  raw: unknown
+): BoundedCalendarDateRange {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...EMPTY_BOUNDED_CALENDAR_DATE_RANGE };
+  }
+  const rec = raw as Record<string, unknown>;
+  return {
+    startDate: typeof rec.startDate === 'string' ? rec.startDate : '',
+    endDate: typeof rec.endDate === 'string' ? rec.endDate : '',
+  };
 }
 
 /**
@@ -178,5 +221,10 @@ export function coerceActivityFilterStateFromRecord(
       raw.translationRequiredStatusIds
     ),
     translationLanguageIds: sanitizeIdArrayNoLookup(raw.translationLanguageIds),
+    leadOrganizationIds: sanitizeIdArrayNoLookup(raw.leadOrganizationIds),
+    createdDateRange: sanitizeBoundedCalendarDateRange(raw.createdDateRange),
+    lastUpdatedDateRange: sanitizeBoundedCalendarDateRange(
+      raw.lastUpdatedDateRange
+    ),
   };
 }

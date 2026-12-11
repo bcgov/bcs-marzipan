@@ -6,8 +6,10 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   ne,
+  notExists,
   or,
   sql,
   type SQL,
@@ -19,6 +21,7 @@ import {
   activityCommsContacts,
   activityEventPlanners,
   activityFlags,
+  activityOrganizations,
   activitySharedWithTeams,
   activityTags,
   activityTranslationsRequired,
@@ -26,7 +29,13 @@ import {
   timeStatuses,
   venueAddresses,
 } from '@corpcal/database/schema';
-import { CONFIRMED_STATUS_NAMES, PERMISSIONS } from '@corpcal/shared';
+import {
+  CONFIRMED_STATUS_NAMES,
+  LEAD_ORG_FILTER_OTHER_ID,
+  pacificCalendarDayStartInstant,
+  pacificCalendarNextDayStartInstant,
+  PERMISSIONS,
+} from '@corpcal/shared';
 import type { FilterActivitiesQueryParams } from '@corpcal/shared/schemas';
 
 import type { DatabaseService } from '../../database/database.service';
@@ -250,6 +259,100 @@ export function buildActivityFindAllConditions(
 
   if (filters.leadTeamIds != null && filters.leadTeamIds.length > 0) {
     conditions.push(inArray(activities.leadTeamId, filters.leadTeamIds));
+  }
+
+  if (
+    filters.leadOrganizationIds != null &&
+    filters.leadOrganizationIds.length > 0
+  ) {
+    const catalogIds = filters.leadOrganizationIds.filter(
+      (id) => id !== LEAD_ORG_FILTER_OTHER_ID
+    );
+    const wantsOther = filters.leadOrganizationIds.includes(
+      LEAD_ORG_FILTER_OTHER_ID
+    );
+    const leadOrgParts: SQL[] = [];
+    if (catalogIds.length > 0) {
+      leadOrgParts.push(
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(activityOrganizations)
+            .where(
+              and(
+                eq(activityOrganizations.activityId, activities.id),
+                eq(activityOrganizations.isLead, true),
+                eq(activityOrganizations.isActive, true),
+                inArray(activityOrganizations.organizationId, catalogIds)
+              )
+            )
+        )
+      );
+    }
+    if (wantsOther) {
+      const missingLeadOrg = notExists(
+        db
+          .select({ one: sql`1` })
+          .from(activityOrganizations)
+          .where(
+            and(
+              eq(activityOrganizations.activityId, activities.id),
+              eq(activityOrganizations.isLead, true),
+              eq(activityOrganizations.isActive, true)
+            )
+          )
+      );
+      const freeformLeadOrg = exists(
+        db
+          .select({ one: sql`1` })
+          .from(activityOrganizations)
+          .where(
+            and(
+              eq(activityOrganizations.activityId, activities.id),
+              eq(activityOrganizations.isLead, true),
+              eq(activityOrganizations.isActive, true),
+              isNull(activityOrganizations.organizationId)
+            )
+          )
+      );
+      leadOrgParts.push(or(missingLeadOrg, freeformLeadOrg)!);
+    }
+    if (leadOrgParts.length === 1) {
+      conditions.push(leadOrgParts[0]);
+    } else if (leadOrgParts.length > 1) {
+      conditions.push(or(...leadOrgParts)!);
+    }
+  }
+
+  if (filters.createdDateFrom) {
+    const startIso = pacificCalendarDayStartInstant(filters.createdDateFrom);
+    if (startIso) {
+      conditions.push(gte(activities.createdDateTime, startIso));
+    }
+  }
+  if (filters.createdDateTo) {
+    const endExclusive = pacificCalendarNextDayStartInstant(
+      filters.createdDateTo
+    );
+    if (endExclusive) {
+      conditions.push(lt(activities.createdDateTime, endExclusive));
+    }
+  }
+  if (filters.lastUpdatedDateFrom) {
+    const startIso = pacificCalendarDayStartInstant(
+      filters.lastUpdatedDateFrom
+    );
+    if (startIso) {
+      conditions.push(gte(activities.publicLastUpdatedDateTime, startIso));
+    }
+  }
+  if (filters.lastUpdatedDateTo) {
+    const endExclusive = pacificCalendarNextDayStartInstant(
+      filters.lastUpdatedDateTo
+    );
+    if (endExclusive) {
+      conditions.push(lt(activities.publicLastUpdatedDateTime, endExclusive));
+    }
   }
 
   if (
@@ -522,6 +625,12 @@ export function hasActivityFindAllFilterFields(
     (query.activityStatusIds != null && query.activityStatusIds.length > 0) ||
     (query.activityIds != null && query.activityIds.length > 0) ||
     (query.leadTeamIds != null && query.leadTeamIds.length > 0) ||
+    (query.leadOrganizationIds != null &&
+      query.leadOrganizationIds.length > 0) ||
+    query.createdDateFrom !== undefined ||
+    query.createdDateTo !== undefined ||
+    query.lastUpdatedDateFrom !== undefined ||
+    query.lastUpdatedDateTo !== undefined ||
     (query.commsContactLeadUserIds != null &&
       query.commsContactLeadUserIds.length > 0) ||
     (query.flagAssigneeUserIds != null &&

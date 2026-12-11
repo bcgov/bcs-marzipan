@@ -1,6 +1,11 @@
 import { format } from 'date-fns';
 
-import type { ActivityFilterState } from '@corpcal/shared';
+import {
+  isBoundedCalendarDateRangeActive,
+  isLeadOrgFilterOtherId,
+  type ActivityFilterState,
+  type BoundedCalendarDateRange,
+} from '@corpcal/shared';
 import { type DateRangeValue } from '@/components/activity/ActivityTable/ScheduledDateRangeFields';
 import { getLookAheadStatusLabel } from '@/constants/form-options';
 import type { OptionItem } from '@/schemas/types';
@@ -26,6 +31,7 @@ export type ActivityFilterSummaryContext = {
   categoryOptions?: OptionItem[];
   tagOptions: OptionItem[];
   leadTeamOptions: OptionItem[];
+  leadOrganizationOptions: OptionItem[];
   commsContactOptions: OptionItem[];
   eventPlannerOptions: OptionItem[];
   translationStatusOptions: OptionItem[];
@@ -45,6 +51,16 @@ const EMPTY_DATE_RANGE: ActivityFilterState['dateRange'] = {
   noStartDate: false,
   noEndDate: false,
 };
+
+function formatBoundedDateRangeValue(range: BoundedCalendarDateRange): string {
+  const startPart = range.startDate
+    ? format(new Date(`${range.startDate}T12:00:00`), 'MMM d, yyyy')
+    : 'Any';
+  const endPart = range.endDate
+    ? format(new Date(`${range.endDate}T12:00:00`), 'MMM d, yyyy')
+    : 'Any';
+  return `${startPart} – ${endPart}`;
+}
 
 function formatDateRangeValue(dr: DateRangeValue): string {
   const startPart = dr.noStartDate
@@ -217,10 +233,23 @@ export function buildActivityFilterChipRows(
     });
   }
 
+  if (filterState.leadOrganizationIds.length > 0) {
+    rows.push({
+      rowKey: 'leadOrganization',
+      label: 'Lead org',
+      chips: filterState.leadOrganizationIds.map((id) => ({
+        chipKey: `leadOrg:${id}`,
+        displayLabel: isLeadOrgFilterOtherId(id)
+          ? 'Other'
+          : labelForNumericId(id, ctx.leadOrganizationOptions),
+      })),
+    });
+  }
+
   if ((filterState.leadTeamIds ?? []).length > 0) {
     rows.push({
       rowKey: 'leadTeam',
-      label: 'Lead',
+      label: 'Team/ministry',
       chips: (filterState.leadTeamIds ?? []).map((id) => ({
         chipKey: `leadTeam:${id}`,
         displayLabel: labelForNumericId(id, ctx.leadTeamOptions),
@@ -236,6 +265,36 @@ export function buildActivityFilterChipRows(
         chipKey: `eventPlanner:${id}`,
         displayLabel: labelForNumericId(id, ctx.eventPlannerOptions),
       })),
+    });
+  }
+
+  if (isBoundedCalendarDateRangeActive(filterState.createdDateRange)) {
+    rows.push({
+      rowKey: 'createdDate',
+      label: 'Created',
+      chips: [
+        {
+          chipKey: 'createdDate',
+          displayLabel: formatBoundedDateRangeValue(
+            filterState.createdDateRange
+          ),
+        },
+      ],
+    });
+  }
+
+  if (isBoundedCalendarDateRangeActive(filterState.lastUpdatedDateRange)) {
+    rows.push({
+      rowKey: 'lastUpdatedDate',
+      label: 'Last updated',
+      chips: [
+        {
+          chipKey: 'lastUpdatedDate',
+          displayLabel: formatBoundedDateRangeValue(
+            filterState.lastUpdatedDateRange
+          ),
+        },
+      ],
     });
   }
 

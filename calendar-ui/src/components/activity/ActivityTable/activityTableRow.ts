@@ -65,6 +65,7 @@ export interface ActivityTableRow {
   /** Lead team ID for client-side team filter */
   leadTeamId: number | null;
   leadOrganizationId: number | null;
+  leadOrganizationIsFreeform: boolean;
   commsContactLeadUserId: number | null;
   /** All comms contact user IDs (for bulk edit eligibility). */
   commsContactUserIds: number[];
@@ -101,6 +102,39 @@ export interface ActivityTableRow {
  * Format a venue address for display.
  * Includes country only when it is not Canada.
  */
+function resolveLeadOrganizationFromListItem(
+  organizationDetails: ActivityListItem['organizationDetails']
+): { catalogId: number | null; isFreeform: boolean } {
+  const lead = organizationDetails?.find((o) => o.isLead);
+  if (!lead) {
+    return { catalogId: null, isFreeform: true };
+  }
+  const orgId = lead.organizationId;
+  if (typeof orgId === 'number' && Number.isFinite(orgId) && orgId > 0) {
+    return { catalogId: orgId, isFreeform: false };
+  }
+  return { catalogId: null, isFreeform: true };
+}
+
+/** Created instant used for audit date filtering (legacy rows prefer import created time). */
+export function resolveActivityCreatedInstantForFilter(
+  row: ActivityTableRow
+): string | null {
+  if (row.isLegacy && row.legacyCreatedDateTime) {
+    const d = new Date(row.legacyCreatedDateTime);
+    if (!Number.isNaN(d.getTime())) {
+      return row.legacyCreatedDateTime;
+    }
+  }
+  if (
+    row.createdDateTime &&
+    !Number.isNaN(new Date(row.createdDateTime).getTime())
+  ) {
+    return row.createdDateTime;
+  }
+  return null;
+}
+
 function formatVenueAddress(
   venueAddress: ActivityResponse['venueAddress']
 ): string | null {
@@ -178,9 +212,15 @@ export function mapActivityToTableRow(
     eventPlanners: activity.eventPlanners ?? [],
     eventPlannerLeadIds: activity.eventPlannerLeadIds ?? [],
     leadTeamId: activity.leadTeamId ?? null,
-    leadOrganizationId:
-      activity.organizationDetails?.find((o) => o.isLead)?.organizationId ??
-      null,
+    ...(() => {
+      const leadOrg = resolveLeadOrganizationFromListItem(
+        activity.organizationDetails
+      );
+      return {
+        leadOrganizationId: leadOrg.catalogId,
+        leadOrganizationIsFreeform: leadOrg.isFreeform,
+      };
+    })(),
     commsContactLeadUserId: commsLead?.userId ?? null,
     commsContactUserIds: activity.commsContacts.map(
       (contact) => contact.userId
@@ -265,6 +305,7 @@ export function mapLegacyActivityToTableRow(
     eventPlannerLeadIds: [],
     leadTeamId: null,
     leadOrganizationId: null,
+    leadOrganizationIsFreeform: Boolean(legacy.leadOrgName?.trim()),
     commsContactLeadUserId: null,
     commsContactUserIds: [],
 

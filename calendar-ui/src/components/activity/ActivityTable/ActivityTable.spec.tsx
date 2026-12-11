@@ -42,6 +42,7 @@ function makeActivity(id: number) {
     eventPlannerLeadIds: [],
     leadTeamId: null,
     leadOrganizationId: null,
+    leadOrganizationIsFreeform: true,
     translationsRequired: [],
     translationsRequiredStatus: null,
     translationsRequiredStatusId: null,

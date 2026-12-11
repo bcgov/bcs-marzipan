@@ -1,21 +1,19 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
-import type { ActivityFilterState } from '@corpcal/shared';
-import type { SavedFilterResponse } from '@corpcal/shared/schemas';
-import { CategoriesFilterPanel } from '@/components/activity/ActivityTable/CategoriesFilter';
-import { LeadTeamFilterPanel } from '@/components/activity/ActivityTable/LeadTeamFilterPanel';
-import { HistorySearchInput } from '@/components/history/HistorySearchInput';
 import {
-  ResponsiveFilterRow,
-  type ResponsiveFilterSlot,
-} from '@/components/shared/ResponsiveFilterRow';
+  DEFAULT_ACTIVITY_FILTER_STATE,
+  hasActivityFilterCriteria,
+  type ActivityFilterState,
+} from '@corpcal/shared';
+import type { SavedFilterResponse } from '@corpcal/shared/schemas';
+import { ActivityTableFilters } from '@/components/activity/ActivityTable/ActivityTableFilters';
 import { FilterSection } from '@/components/table/FilterSection';
 import { TableFilterSummary } from '@/components/table/TableSummaryBar';
 import { Button } from '@/components/ui/button';
-import { useCategories, useTeams } from '@/hooks/useLookups';
+import { useActivityTableFilterLookups } from '@/hooks/useActivityTableFilterLookups';
 import type { UseSavedFiltersReturn } from '@/hooks/useSavedFilters';
-import { formatLeadTeamSelectLabel } from '@/lib/lead-team-display-label';
+import { getAppliedActivityFilterTypeLabels } from '@/lib/activity-filter-summary';
 import type { OnApplySavedFilterRow } from '@/lib/savedFilterApply';
 import { cn } from '@/lib/utils';
 
@@ -38,21 +36,26 @@ export interface LookAheadCuratedFiltersProps {
   onApplySavedFilter?: OnApplySavedFilterRow;
   activeSavedFilterId?: number | null;
   parseSavedFilterForDraft?: (savedFilter: SavedFilterResponse) => {
-    filterState: import('@corpcal/shared').ActivityFilterState;
+    filterState: ActivityFilterState;
     searchKeyword: string;
   };
   appliedSavedFilterName?: string | null;
 }
 
-function curatedActiveFilterCount(
-  searchKeyword: string,
-  filterState: ActivityFilterState
-): number {
-  let count = 0;
-  if (searchKeyword.trim()) count += 1;
-  if (filterState.categoryIds.length > 0) count += 1;
-  if (filterState.leadTeamIds.length > 0) count += 1;
-  return count;
+function lookAheadPanelFiltersActive(
+  filterState: ActivityFilterState,
+  searchKeyword: string
+): boolean {
+  const withoutScheduledDate: ActivityFilterState = {
+    ...filterState,
+    dateRange: { ...DEFAULT_ACTIVITY_FILTER_STATE.dateRange },
+    dateConfirmedFilter: 'any',
+    timeConfirmedFilter: 'any',
+  };
+  return (
+    searchKeyword.trim().length > 0 ||
+    hasActivityFilterCriteria(withoutScheduledDate)
+  );
 }
 
 export function LookAheadCuratedFilters({
@@ -71,110 +74,34 @@ export function LookAheadCuratedFilters({
   parseSavedFilterForDraft,
   appliedSavedFilterName,
 }: LookAheadCuratedFiltersProps) {
-  const { data: categories = [] } = useCategories();
-  const { data: teams = [] } = useTeams();
+  const {
+    filterSummaryContext,
+    statusOptions,
+    categoryOptions,
+    tagOptions,
+    leadTeamOptions,
+    leadOrganizationOptions,
+    commsContactOptions,
+    eventPlannerOptions,
+    translationOptions,
+    translationStatusOptions,
+  } = useActivityTableFilterLookups(false);
 
-  const categoryOptions = useMemo(
-    () =>
-      categories
-        .filter((c) => c.isActive)
-        .map((c) => ({
-          value: String(c.id),
-          label: c.displayName ?? c.name,
-        })),
-    [categories]
+  const panelFiltersActive = lookAheadPanelFiltersActive(
+    filterState,
+    searchKeyword
   );
-
-  const leadTeamOptions = useMemo(
-    () =>
-      teams.map((t) => ({
-        value: String(t.id),
-        label:
-          t.primaryOrganizationId != null
-            ? formatLeadTeamSelectLabel(t)
-            : (t.displayName ?? t.name ?? String(t.id)),
-        primaryOrganizationId: t.primaryOrganizationId ?? null,
-      })),
-    [teams]
-  );
-
-  const activeCount = curatedActiveFilterCount(searchKeyword, filterState);
-
-  const showSummaryRow =
-    summaryTrailing != null ||
-    activeCount > 0 ||
-    (appliedSavedFilterName != null && appliedSavedFilterName.length > 0);
 
   const appliedFilterTypeLabels = useMemo(() => {
-    const labels: string[] = [];
-    if (searchKeyword.trim()) labels.push('Keyword');
-    if (filterState.categoryIds.length > 0) labels.push('Category');
-    if (filterState.leadTeamIds.length > 0) labels.push('Lead');
-    return labels;
-  }, [
-    filterState.categoryIds.length,
-    filterState.leadTeamIds.length,
-    searchKeyword,
-  ]);
-
-  const handleCategoryChange = useCallback(
-    (categoryIds: number[]) => {
-      onFilterStateChange({ ...filterState, categoryIds });
-    },
-    [filterState, onFilterStateChange]
-  );
-
-  const categorySelectedIds = filterState.categoryIds;
-
-  const filterSlots = useMemo<ResponsiveFilterSlot[]>(
-    () => [
-      {
-        key: 'category',
-        label: 'Category',
-        panel: (
-          <CategoriesFilterPanel
-            categoryOptions={categoryOptions}
-            selectedCategoryIds={categorySelectedIds}
-            onCategoryIdsChange={handleCategoryChange}
-          />
-        ),
-        triggerProps: {
-          active: categorySelectedIds.length > 0,
-          count: categorySelectedIds.length,
-          onClear: () => handleCategoryChange([]),
-          clearAriaLabel: 'Clear Category filter',
-        },
-      },
-      {
-        key: 'lead',
-        label: 'Lead',
-        panel: (
-          <LeadTeamFilterPanel
-            teamOptions={leadTeamOptions}
-            selectedTeamIds={filterState.leadTeamIds}
-            onSelectedTeamIdsChange={(leadTeamIds) =>
-              onFilterStateChange({ ...filterState, leadTeamIds })
-            }
-          />
-        ),
-        triggerProps: {
-          active: filterState.leadTeamIds.length > 0,
-          count: filterState.leadTeamIds.length,
-          onClear: () =>
-            onFilterStateChange({ ...filterState, leadTeamIds: [] }),
-          clearAriaLabel: 'Clear Lead filter',
-        },
-      },
-    ],
-    [
-      categoryOptions,
-      categorySelectedIds,
+    const labels = getAppliedActivityFilterTypeLabels(
       filterState,
-      handleCategoryChange,
-      leadTeamOptions,
-      onFilterStateChange,
-    ]
-  );
+      searchKeyword,
+      filterSummaryContext
+    );
+    return labels.filter((label) => label !== 'Date');
+  }, [filterState, searchKeyword, filterSummaryContext]);
+
+  const activeCount = appliedFilterTypeLabels.length;
 
   const filterToggleLabel = expanded ? 'Hide filters' : 'Filter';
 
@@ -201,31 +128,38 @@ export function LookAheadCuratedFilters({
     </Button>
   );
 
+  const showSummaryRow =
+    summaryTrailing != null ||
+    panelFiltersActive ||
+    (appliedSavedFilterName != null && appliedSavedFilterName.length > 0);
+
   return (
     <FilterSection className="mb-0">
       <div className="flex min-w-0 items-center gap-2">
         {expanded ? (
-          <div
-            className="flex min-w-0 flex-1 items-center gap-2"
-            role="search"
-            aria-label="Filter Look Ahead activities"
-          >
-            <HistorySearchInput
-              value={searchKeyword}
-              onChange={onSearchKeywordChange}
-              placeholder="Search activities..."
-              ariaLabel="Search activities"
-            />
-            <ResponsiveFilterRow
-              slots={filterSlots}
-              overflowTriggerClassName="h-10"
-              onClearAll={activeCount > 0 ? onResetCuratedFilters : undefined}
-              savedFilters={savedFilters}
+          <div className="min-w-0 flex-1">
+            <ActivityTableFilters
               filterState={filterState}
+              onFilterStateChange={onFilterStateChange}
               searchKeyword={searchKeyword}
+              onSearchKeywordChange={onSearchKeywordChange}
+              categoryOptions={categoryOptions}
+              statusOptions={statusOptions}
+              tagOptions={tagOptions}
+              leadTeamOptions={leadTeamOptions}
+              leadOrganizationOptions={leadOrganizationOptions}
+              commsContactOptions={commsContactOptions}
+              eventPlannerOptions={eventPlannerOptions}
+              translationStatusOptions={translationStatusOptions}
+              translationOptions={translationOptions}
+              savedFilters={savedFilters}
               onApplySavedFilter={onApplySavedFilter}
               activeSavedFilterId={activeSavedFilterId}
-              parseSavedFilterForDraft={parseSavedFilterForDraft}
+              onResetAll={
+                panelFiltersActive ? onResetCuratedFilters : undefined
+              }
+              hasClearableFilters={panelFiltersActive}
+              includeScheduledDateFilter={false}
               trailingContent={filterToggleButton}
               reservedWidthForTrailing={FILTER_TOGGLE_TRAILING_RESERVE_PX}
             />
@@ -245,7 +179,9 @@ export function LookAheadCuratedFilters({
           <TableFilterSummary
             appliedSavedFilterName={appliedSavedFilterName}
             appliedFilterTypeLabels={appliedFilterTypeLabels}
-            onClearFilters={activeCount > 0 ? onResetCuratedFilters : undefined}
+            onClearFilters={
+              panelFiltersActive ? onResetCuratedFilters : undefined
+            }
             className="min-w-0 flex-1"
           />
           {summaryTrailing ? (

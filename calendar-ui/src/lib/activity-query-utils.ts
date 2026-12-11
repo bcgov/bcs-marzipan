@@ -13,7 +13,10 @@ import type {
   UpdateActivityRequest,
 } from '@corpcal/shared/schemas';
 import { plainTextFromActivityRichField } from '@corpcal/shared/utils';
-import type { ActivityTableRow } from '@/components/activity/ActivityTable/activityTableRow';
+import {
+  resolveActivityCreatedInstantForFilter,
+  type ActivityTableRow,
+} from '@/components/activity/ActivityTable/activityTableRow';
 import type { OptionItem } from '@/schemas/types';
 
 /** Maps a table row to the shared searchable-text input. */
@@ -85,7 +88,10 @@ function activityTableRowToFilterMatchInput(
     tagIds: row.tags.map((t) => t.id),
     leadTeamId: row.leadTeamId,
     leadOrganizationId: row.leadOrganizationId,
-    leadOrgId: null,
+    leadOrgId: row.leadOrganizationId,
+    leadOrganizationIsFreeform: row.leadOrganizationIsFreeform,
+    createdDateTime: resolveActivityCreatedInstantForFilter(row),
+    lastUpdatedDateTime: row.lastUpdatedDateTime ?? null,
     commsContactLeadUserId: row.commsContactLeadUserId,
     eventPlannerLeadIds: row.eventPlannerLeadIds ?? [],
     translationsRequiredStatusId: row.translationsRequiredStatusId,

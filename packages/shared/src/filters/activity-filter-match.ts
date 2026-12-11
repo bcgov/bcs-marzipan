@@ -2,10 +2,13 @@ import type { ActivityFilterState } from '../activity-filter-state';
 import { normalizeLanguageTagForCompare } from '../utils/bcp47-language-tag';
 import {
   activityScheduledRangeOverlaps,
+  isBoundedCalendarDateRangeActive,
   isDateRangeActive,
+  pacificDayInstantInBoundedRange,
 } from './activity-filter-date';
 import type { ActivityFilterMatchInput } from './activity-filter-match-input';
 import { isConfirmedStatusLabel } from './confirmed-status-names';
+import { isLeadOrgFilterOtherId } from './lead-org-filter';
 
 /**
  * Optional resolution context for {@link activityMatchesFilterState}.
@@ -121,6 +124,45 @@ export function activityMatchesFilterState(
     if (
       input.leadTeamId == null ||
       !filterState.leadTeamIds.includes(input.leadTeamId)
+    ) {
+      return false;
+    }
+  }
+
+  // Lead organization (OR within; catalog id or freeform sentinel).
+  if (filterState.leadOrganizationIds.length > 0) {
+    const wantsOther = filterState.leadOrganizationIds.some((id) =>
+      isLeadOrgFilterOtherId(id)
+    );
+    const catalogIds = filterState.leadOrganizationIds.filter(
+      (id) => !isLeadOrgFilterOtherId(id)
+    );
+    const matchesCatalog =
+      input.leadOrganizationId != null &&
+      catalogIds.includes(input.leadOrganizationId);
+    const matchesOther = wantsOther && input.leadOrganizationIsFreeform;
+    if (!matchesCatalog && !matchesOther) {
+      return false;
+    }
+  }
+
+  if (isBoundedCalendarDateRangeActive(filterState.createdDateRange)) {
+    if (
+      !pacificDayInstantInBoundedRange(
+        input.createdDateTime,
+        filterState.createdDateRange
+      )
+    ) {
+      return false;
+    }
+  }
+
+  if (isBoundedCalendarDateRangeActive(filterState.lastUpdatedDateRange)) {
+    if (
+      !pacificDayInstantInBoundedRange(
+        input.lastUpdatedDateTime,
+        filterState.lastUpdatedDateRange
+      )
     ) {
       return false;
     }

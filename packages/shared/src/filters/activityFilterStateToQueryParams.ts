@@ -4,7 +4,10 @@ import {
   resolveActivityArchiveQueryFlags,
   type ActivityStatusArchiveIds,
 } from './activity-archive-include';
-import { isDateRangeActive } from './activity-filter-date';
+import {
+  isBoundedCalendarDateRangeActive,
+  isDateRangeActive,
+} from './activity-filter-date';
 
 export type { ActivityStatusArchiveIds } from './activity-archive-include';
 
@@ -66,6 +69,27 @@ export function activityFilterStateToQueryParams(
 
   const leadTeamIds = nonEmptyArray(fs.leadTeamIds);
   if (leadTeamIds) params.leadTeamIds = leadTeamIds;
+
+  const leadOrganizationIds = nonEmptyArray(fs.leadOrganizationIds);
+  if (leadOrganizationIds) params.leadOrganizationIds = leadOrganizationIds;
+
+  if (isBoundedCalendarDateRangeActive(fs.createdDateRange)) {
+    if (fs.createdDateRange.startDate !== '') {
+      params.createdDateFrom = fs.createdDateRange.startDate;
+    }
+    if (fs.createdDateRange.endDate !== '') {
+      params.createdDateTo = fs.createdDateRange.endDate;
+    }
+  }
+
+  if (isBoundedCalendarDateRangeActive(fs.lastUpdatedDateRange)) {
+    if (fs.lastUpdatedDateRange.startDate !== '') {
+      params.lastUpdatedDateFrom = fs.lastUpdatedDateRange.startDate;
+    }
+    if (fs.lastUpdatedDateRange.endDate !== '') {
+      params.lastUpdatedDateTo = fs.lastUpdatedDateRange.endDate;
+    }
+  }
 
   const commsIds = nonEmptyArray(fs.commsContactLeadUserIds);
   if (commsIds) params.commsContactLeadUserIds = commsIds;

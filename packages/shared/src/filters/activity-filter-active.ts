@@ -2,7 +2,10 @@ import {
   ACTIVITY_FILTER_ARRAY_STATE_KEYS,
   type ActivityFilterState,
 } from '../activity-filter-state';
-import { isCommitableActivityListDateRange } from './activity-filter-date';
+import {
+  isBoundedCalendarDateRangeActive,
+  isCommitableActivityListDateRange,
+} from './activity-filter-date';
 
 /**
  * True when `filterState` contains any filter criteria.
@@ -21,6 +24,8 @@ export function hasActivityFilterCriteria(
     dateRangeActive ||
     filterState.dateConfirmedFilter !== 'any' ||
     filterState.timeConfirmedFilter !== 'any' ||
+    isBoundedCalendarDateRangeActive(filterState.createdDateRange) ||
+    isBoundedCalendarDateRangeActive(filterState.lastUpdatedDateRange) ||
     ACTIVITY_FILTER_ARRAY_STATE_KEYS.some((key) => filterState[key].length > 0)
   );
 }

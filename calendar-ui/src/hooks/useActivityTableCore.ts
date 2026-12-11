@@ -69,7 +69,10 @@ import {
   hasAnyKnownParam,
 } from '@/lib/activityTablePreferencesParams';
 import { getFriendlyErrorMessage } from '@/lib/error-toast';
-import { dateRangeReachesPast } from '@/lib/legacy-date-gate';
+import {
+  auditFiltersReachPast,
+  dateRangeReachesPast,
+} from '@/lib/legacy-date-gate';
 import { hasMinistryTabLeadTeamFilterConflict } from '@/lib/ministry-tab-lead-filter-conflict';
 import { getSavedFilterAutoApplyDecision } from '@/lib/savedFilterAutoApplyDecision';
 import {
@@ -157,6 +160,7 @@ export function useActivityTableCore({
     statusOptions,
     tagOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationOptions,
@@ -272,6 +276,10 @@ export function useActivityTableCore({
         commsContactOptions,
         eventPlannerOptions,
         leadTeamOptions,
+        leadOrganizationOptions: leadOrganizationOptions.map((o) => ({
+          value: String(o.value),
+          label: o.label,
+        })),
         translationStatusOptions,
         translationOptions,
       }),
@@ -282,6 +290,7 @@ export function useActivityTableCore({
       commsContactOptions,
       eventPlannerOptions,
       leadTeamOptions,
+      leadOrganizationOptions,
       translationStatusOptions,
       translationOptions,
     ]
@@ -519,7 +528,10 @@ export function useActivityTableCore({
   )
     ? filterState.dateRange
     : DEFAULT_ACTIVITY_FILTER_STATE.dateRange;
-  const legacyActive = includeLegacy && dateRangeReachesPast(legacyDateRange);
+  const legacyActive =
+    includeLegacy &&
+    (dateRangeReachesPast(legacyDateRange) ||
+      auditFiltersReachPast(filterState));
   const legacyListQuery = useMemo(
     () => ({
       startDate: committableDebouncedDateRange.noStartDate
@@ -1075,6 +1087,7 @@ export function useActivityTableCore({
     statusOptions,
     tagOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationOptions,

@@ -12,6 +12,7 @@ export * from './filters/activity-filter-active';
 export * from './filters/activity-filter-date';
 export * from './filters/activity-filter-match';
 export * from './filters/activity-filter-match-input';
+export * from './filters/lead-org-filter';
 export * from './filters/activity-searchable-text';
 export * from './filters/confirmed-status-names';
 export * from './look-ahead-reset';
