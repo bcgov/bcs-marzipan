@@ -27,6 +27,7 @@ import {
   venueAddresses,
 } from '@corpcal/database/schema';
 import { CONFIRMED_STATUS_NAMES, PERMISSIONS } from '@corpcal/shared';
+import { LONG_TERM_LOOK_AHEAD_FILTER_KEY } from '@corpcal/shared/reports/look-ahead';
 import type { FilterActivitiesQueryParams } from '@corpcal/shared/schemas';
 
 import type { DatabaseService } from '../../database/database.service';
@@ -265,14 +266,35 @@ export function buildActivityFindAllConditions(
     filters.lookAheadSectionValues != null &&
     filters.lookAheadSectionValues.length > 0
   ) {
-    conditions.push(
-      inArray(activities.lookAheadSection, filters.lookAheadSectionValues)
+    const values = filters.lookAheadSectionValues;
+    const wantsLongTerm = values.includes(LONG_TERM_LOOK_AHEAD_FILTER_KEY);
+    const sectionKeys = values.filter(
+      (value) => value !== LONG_TERM_LOOK_AHEAD_FILTER_KEY
     );
+    if (wantsLongTerm && sectionKeys.length > 0) {
+      conditions.push(
+        or(
+          eq(activities.isLongTermOutlook, true),
+          inArray(activities.lookAheadSection, sectionKeys)
+        )!
+      );
+    } else if (wantsLongTerm) {
+      conditions.push(eq(activities.isLongTermOutlook, true));
+    } else {
+      conditions.push(inArray(activities.lookAheadSection, sectionKeys));
+    }
   }
 
   if (filters.requireAssignedLookAheadSection === true) {
-    conditions.push(isNotNull(activities.lookAheadSection));
-    conditions.push(ne(activities.lookAheadSection, ''));
+    conditions.push(
+      or(
+        eq(activities.isLongTermOutlook, true),
+        and(
+          isNotNull(activities.lookAheadSection),
+          ne(activities.lookAheadSection, '')
+        )
+      )!
+    );
   }
 
   if (
@@ -280,7 +302,13 @@ export function buildActivityFindAllConditions(
     filters.allowedLookAheadSectionKeys.length > 0
   ) {
     conditions.push(
-      inArray(activities.lookAheadSection, filters.allowedLookAheadSectionKeys)
+      or(
+        eq(activities.isLongTermOutlook, true),
+        inArray(
+          activities.lookAheadSection,
+          filters.allowedLookAheadSectionKeys
+        )
+      )!
     );
   }
 

@@ -42,30 +42,27 @@ vi.mock('../activity-info-icon-settings-context', () => ({
   ActivityFieldInfoIcon: () => null,
 }));
 
-vi.mock('@/hooks/useLookAheadSectionRows', () => ({
-  useLookAheadSectionRows: () => ({
-    rows: [
-      {
-        sectionId: 'events',
-        order: 1,
-        lookAheadKey: 'events',
-        uiLabel: 'Events',
-        legendColor: '#000000',
-      },
-    ],
-    isLoading: false,
-    hasConfig: true,
-  }),
-  rowsToSectionOptions: (
-    rows: Array<{ lookAheadKey: string | null; uiLabel: string }>
-  ) =>
-    rows
-      .filter((row) => row.lookAheadKey != null)
-      .map((row) => ({
-        value: row.lookAheadKey as string,
-        label: row.uiLabel,
-      })),
-}));
+vi.mock('@/hooks/useLookAheadSectionRows', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/hooks/useLookAheadSectionRows')>();
+  return {
+    ...actual,
+    useLookAheadSectionRows: () => ({
+      rows: [
+        {
+          sectionId: 'events',
+          order: 1,
+          lookAheadKey: 'events',
+          uiLabel: 'Events',
+          legendColor: '#000000',
+          isLongTermOutlookSection: false,
+        },
+      ],
+      isLoading: false,
+      hasConfig: true,
+    }),
+  };
+});
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>();

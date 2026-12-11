@@ -227,7 +227,7 @@ In this example, the global filter restricts activities to the week of January 1
 
 Report datasets use the same activity visibility and list filters as the calendar UI (team access, query filters, scheduled date windows). `isConfidential` does **not** remove an activity from report data; it drives sensitivity badges and editorial copy in print.
 
-**Look Ahead and Executive Look Ahead** only include activities with a assigned `lookAheadSection` (not None / null). Section tabs further filter by the configured section key.
+**Look Ahead and Executive Look Ahead** only include activities with a assigned `lookAheadSection` (not None / null). Section tabs further filter by the configured section key. Long-term outlook uses the `isLongTermOutlook` flag and report-window logic, not `lookAheadSection = 'longTerm'`. Form automation and legacy differences are documented in [`docs/LOOK_AHEAD_SECTION_AUTOMATION.md`](../../../../../docs/LOOK_AHEAD_SECTION_AUTOMATION.md).
 
 ---
 

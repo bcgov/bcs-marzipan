@@ -547,6 +547,24 @@ describe('buildActivityFindAllConditions', () => {
     });
     expect(conditions).toHaveLength(2);
   });
+
+  it('retains long-term flagged activities for look-ahead family inclusion filters', () => {
+    const { db } = createMockDb();
+    const conditions = buildActivityFindAllConditions({
+      filters: baseFilters({
+        requireAssignedLookAheadSection: true,
+        allowedLookAheadSectionKeys: ['events', 'issues'],
+      }),
+      deletedStatusId: DELETED_STATUS_ID,
+      completedStatusId: COMPLETED_STATUS_ID,
+      allowIncludeDeleted: false,
+      canViewDeleted: false,
+      db,
+      dataScope: BYPASS_DATA_SCOPE,
+    });
+    // Archive exclusions plus one OR per look-ahead inclusion constraint.
+    expect(conditions).toHaveLength(4);
+  });
 });
 
 describe('buildScheduledWindowOverlapConditions', () => {

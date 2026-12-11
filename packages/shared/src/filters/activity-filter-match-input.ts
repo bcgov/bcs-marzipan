@@ -22,6 +22,7 @@ export interface ActivityFilterMatchInput {
   activityStatusId: number;
   lookAheadStatus: string | null;
   lookAheadSection: string | null;
+  isLongTermOutlook: boolean;
   /** Date confirmation status name (matched case-insensitively against confirmed labels). */
   dateStatusName: string;
   /** Time confirmation status name (matched case-insensitively against confirmed labels). */
@@ -67,6 +68,7 @@ export function activityResponseToFilterMatchInput(
     activityStatusId: activity.activityStatusId,
     lookAheadStatus: activity.lookAheadStatus ?? null,
     lookAheadSection: activity.lookAheadSection ?? null,
+    isLongTermOutlook: activity.isLongTermOutlook ?? false,
     dateStatusName: activity.dateStatus ?? '',
     timeStatusName: activity.timeStatus ?? '',
     tagIds: activity.tags.map((t) => t.id),

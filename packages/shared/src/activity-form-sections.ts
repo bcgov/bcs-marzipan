@@ -71,7 +71,13 @@ export const ACTIVITY_FORM_SECTION_FIELDS = {
     'translationsRequiredStatusId',
     'translationLanguageIds',
   ],
-  lookAhead: ['executiveSummary', 'lookAheadStatus', 'lookAheadSection'],
+  lookAhead: [
+    'executiveSummary',
+    'lookAheadStatus',
+    'lookAheadSection',
+    'lookAheadSectionIsManual',
+    'isLongTermOutlook',
+  ],
   schedule: [
     'startDate',
     'endDate',

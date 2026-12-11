@@ -39,6 +39,8 @@ export interface LookAheadSectionRow {
    * `null` means use the default four-column layout.
    */
   printOmitReleaseColumn: boolean | null;
+  /** True when the section filter is `{ longTermOutlook: true }`. */
+  isLongTermOutlookSection: boolean;
 }
 
 export interface ResolveLookAheadSectionRowsOptions {
@@ -68,8 +70,17 @@ export function resolveLookAheadSectionRows(
 
   for (const section of sortedSections) {
     const merged = mergeReportFilters(config.globalFilter, section.filter);
-    const lookAheadKey = merged?.lookAheadSection ?? null;
-    if (requireLookAheadKey && lookAheadKey === null) continue;
+    const isLongTermOutlookSection = merged?.longTermOutlook === true;
+    const lookAheadKey = isLongTermOutlookSection
+      ? null
+      : (merged?.lookAheadSection ?? null);
+    if (
+      requireLookAheadKey &&
+      lookAheadKey === null &&
+      !isLongTermOutlookSection
+    ) {
+      continue;
+    }
     rows.push({
       sectionId: section.id,
       order: section.order,
@@ -80,6 +91,7 @@ export function resolveLookAheadSectionRows(
       printPerDayColumnHeaderRepeat:
         section.printPerDayColumnHeaderRepeat ?? null,
       printOmitReleaseColumn: section.printOmitReleaseColumn ?? null,
+      isLongTermOutlookSection,
     });
   }
 

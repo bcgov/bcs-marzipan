@@ -120,6 +120,7 @@ import { ApplicationSettingsService } from '../../locks/application-settings.ser
 import { LocksService } from '../../locks/locks.service';
 import { RecurringLockoutService } from '../../locks/recurring-lockout.service';
 import { LookAheadPolicyService } from '../../look-ahead/look-ahead-policy.service';
+import { applyLookAheadSectionAutomation } from '../../look-ahead/look-ahead-section-automation';
 import { NotificationsService } from '../../notifications/notifications.service';
 import {
   resolveDataScope,
@@ -1621,6 +1622,35 @@ export class ActivitiesService {
     Object.assign(activityData, translatedFields);
     const translationLanguageIdsForInsert =
       translatedFields.translationLanguageIds ?? [];
+    const defaultDateTimeStatusesForAutomation =
+      await this.resolveDefaultDateTimeStatusIds();
+    const automatedLookAhead = await applyLookAheadSectionAutomation({
+      db: this.databaseService.db,
+      isConfidential: activityData.isConfidential ?? false,
+      isIssue: activityData.isIssue ?? false,
+      dateStatusId:
+        activityData.dateStatusId ??
+        defaultDateTimeStatusesForAutomation.dateStatusId,
+      categoryId: categoryIds[0],
+      existingSection: null,
+      existingIsManual: false,
+      dtoSection: activityData.lookAheadSection,
+      dtoIsManual: activityData.lookAheadSectionIsManual,
+      hasDtoSection: Object.prototype.hasOwnProperty.call(
+        activityData,
+        'lookAheadSection'
+      ),
+      hasDtoIsManual: Object.prototype.hasOwnProperty.call(
+        activityData,
+        'lookAheadSectionIsManual'
+      ),
+    });
+    activityData.lookAheadSection = automatedLookAhead.lookAheadSection;
+    activityData.lookAheadSectionIsManual =
+      automatedLookAhead.lookAheadSectionIsManual;
+    if (activityData.isLongTermOutlook === undefined) {
+      activityData.isLongTermOutlook = false;
+    }
     await this.lookAheadPolicy.assertAllowedLookAheadSection(
       activityData.lookAheadSection
     );
@@ -3100,9 +3130,47 @@ export class ActivitiesService {
       'update'
     );
 
+    const effectiveCategoryId =
+      categoryIds !== undefined
+        ? categoryIds[0]
+        : (
+            await this.databaseService.db
+              .select({ categoryId: activityCategories.categoryId })
+              .from(activityCategories)
+              .where(eq(activityCategories.activityId, id))
+              .limit(1)
+          )[0]?.categoryId;
+
+    const automatedLookAheadOnUpdate = await applyLookAheadSectionAutomation({
+      db: this.databaseService.db,
+      isConfidential:
+        activityUpdateData.isConfidential ?? oldActivity.isConfidential,
+      isIssue: activityUpdateData.isIssue ?? oldActivity.isIssue,
+      dateStatusId: activityUpdateData.dateStatusId ?? oldActivity.dateStatusId,
+      categoryId: effectiveCategoryId,
+      existingSection: oldActivity.lookAheadSection,
+      existingIsManual: oldActivity.lookAheadSectionIsManual,
+      dtoSection: dto.lookAheadSection,
+      dtoIsManual: dto.lookAheadSectionIsManual,
+      hasDtoSection: Object.prototype.hasOwnProperty.call(
+        dto,
+        'lookAheadSection'
+      ),
+      hasDtoIsManual: Object.prototype.hasOwnProperty.call(
+        dto,
+        'lookAheadSectionIsManual'
+      ),
+    });
+    updateData.lookAheadSection = automatedLookAheadOnUpdate.lookAheadSection;
+    updateData.lookAheadSectionIsManual =
+      automatedLookAheadOnUpdate.lookAheadSectionIsManual;
+    if (Object.prototype.hasOwnProperty.call(dto, 'isLongTermOutlook')) {
+      updateData.isLongTermOutlook = dto.isLongTermOutlook;
+    }
+
     if (Object.prototype.hasOwnProperty.call(dto, 'lookAheadSection')) {
       await this.lookAheadPolicy.assertAllowedLookAheadSection(
-        dto.lookAheadSection ?? null
+        updateData.lookAheadSection ?? null
       );
     }
 

@@ -69,6 +69,8 @@ export function createMockActivityResponse(
     executiveSummary: null,
     lookAheadStatus: null,
     lookAheadSection: null,
+    lookAheadSectionIsManual: false,
+    isLongTermOutlook: false,
 
     // Notes and additional fields
     notes: null,

@@ -92,7 +92,11 @@ export const activities = pgTable(
     // Look Ahead
     executiveSummary: text('executive_summary'), // maps to legacy HqComments field
     lookAheadStatus: varchar('look_ahead_status', { length: 50 }), // 'none', 'new', 'changed'  maps to legacy HqStatusId field
-    lookAheadSection: varchar('look_ahead_section', { length: 50 }), // 'events', 'issues', 'news', 'awareness' maps to legacy HqSection field
+    lookAheadSection: varchar('look_ahead_section', { length: 50 }), // 'events', 'issues', 'news', 'awareness' maps to legacy HqSection integer (abs)
+    lookAheadSectionIsManual: boolean('look_ahead_section_is_manual')
+      .notNull()
+      .default(false),
+    isLongTermOutlook: boolean('is_long_term_outlook').notNull().default(false), // legacy HqSection sign bit
 
     // Highly confidential / sensitive; restricts visibility and shows badges in print.
     isConfidential: boolean('is_confidential').notNull().default(false),

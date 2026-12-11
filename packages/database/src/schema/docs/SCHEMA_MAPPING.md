@@ -80,7 +80,7 @@ Lookup tables use a consistent shape for type safety and generic UI components:
 | `Translations` | `nvarchar(500)` | _Moved to activityTranslationsRequired_ | - | - | Moved to junction table activityTranslationsRequired |
 | `StatusId` | `int` | `activityStatusId` | `integer` | `notNull`, FK | Renamed, now required (not nullable), FK to ActivityStatus (replaces generic Status) |
 | `HqStatusId` | `int` | `lookAheadStatus` | `varchar(50)` | nullable | Changed from FK to Status to enum-like varchar: 'none', 'new', 'changed' |
-| `HqSection` | `int` | `lookAheadSection` | `varchar(50)` | nullable | Changed from integer to enum-like varchar: 'events', 'issues', 'news', 'awareness' |
+| `HqSection` | `int` | `lookAheadSection` | `varchar(50)` | nullable | Primary bucket (`abs(HqSection)`): 1→issues, 2→events, 3→news, 4→null. Sign bit → `isLongTermOutlook`. Category-driven defaults use `categories.look_ahead_section`; manual pick → `lookAheadSectionIsManual`. |
 | `IsConfidential` | `bit` | `isConfidential` | `boolean` | `notNull`, `default(false)` | Activity-level sensitivity flag (badges, team visibility); Look Ahead print may show placeholder copy when true — does not remove activities from report datasets |
 | `NRDateTime` | `datetime` | _Removed_ | - | - | Legacy absolute instant column dropped. Release timing uses `releaseSchedulingMode` (`relative` | `on_signal`), optional `releaseTimeOffsetMinutes` when `relative`, and server-derived `releaseTime` (`release_time` timestamptz) when mode is `relative` and date/time are confirmed; `on_signal` keeps offset and instant null. |
 | `NRDistributionId` | `int` | `newsReleaseDistributionId` | `integer` | nullable, FK | Direct mapping, FK to NRDistribution (nullable) |

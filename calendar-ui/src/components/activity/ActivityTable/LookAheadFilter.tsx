@@ -1,8 +1,10 @@
 import { useCallback, useMemo } from 'react';
 
 import type { ActivityFilterState } from '@corpcal/shared';
+import { LONG_TERM_LOOK_AHEAD_FILTER_KEY } from '@corpcal/shared/reports/look-ahead';
 import { lookAheadStatusOptions } from '@/constants/form-options';
 import {
+  findLongTermOutlookSectionRow,
   rowsToSectionOptions,
   useLookAheadSectionRows,
 } from '@/hooks/useLookAheadSectionRows';
@@ -32,6 +34,10 @@ export function LookAheadFilterPanel({
   const { rows: lookAheadSectionRows } = useLookAheadSectionRows();
   const lookAheadSectionOptions = useMemo(
     () => rowsToSectionOptions(lookAheadSectionRows),
+    [lookAheadSectionRows]
+  );
+  const longTermFilterRow = useMemo(
+    () => findLongTermOutlookSectionRow(lookAheadSectionRows),
     [lookAheadSectionRows]
   );
 
@@ -114,6 +120,19 @@ export function LookAheadFilterPanel({
           <span className="truncate">{opt.label}</span>
         </FilterCheckboxItem>
       ))}
+      {longTermFilterRow ? (
+        <FilterCheckboxItem
+          key={LONG_TERM_LOOK_AHEAD_FILTER_KEY}
+          checked={lookAheadSectionValues.includes(
+            LONG_TERM_LOOK_AHEAD_FILTER_KEY
+          )}
+          onCheckedChange={() =>
+            handleSectionToggle(LONG_TERM_LOOK_AHEAD_FILTER_KEY)
+          }
+        >
+          <span className="truncate">{longTermFilterRow.uiLabel}</span>
+        </FilterCheckboxItem>
+      ) : null}
     </>
   );
 }

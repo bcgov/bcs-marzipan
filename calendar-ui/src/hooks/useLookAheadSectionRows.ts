@@ -44,6 +44,7 @@ export function useLookAheadSectionRows(): UseLookAheadSectionRowsResult {
 export interface LookAheadSectionOption {
   value: string;
   label: string;
+  legendColor: string | null;
 }
 
 /**
@@ -59,9 +60,17 @@ export function rowsToSectionOptions(
     options.push({
       value: row.lookAheadKey,
       label: row.uiLabel,
+      legendColor: row.legendColor,
     });
   }
   return options;
+}
+
+/** Long-term outlook row from report config (not a `lookAheadSection` bucket key). */
+export function findLongTermOutlookSectionRow(
+  rows: ReadonlyArray<LookAheadSectionRow>
+): LookAheadSectionRow | undefined {
+  return rows.find((row) => row.isLongTermOutlookSection);
 }
 
 /**

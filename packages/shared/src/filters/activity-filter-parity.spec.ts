@@ -23,6 +23,7 @@ function makeMatchInput(
     activityStatusId: 0,
     lookAheadStatus: null,
     lookAheadSection: null,
+    isLongTermOutlook: false,
     dateStatusName: '',
     timeStatusName: '',
     tagIds: [],
