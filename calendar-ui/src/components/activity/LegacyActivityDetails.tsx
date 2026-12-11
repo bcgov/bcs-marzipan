@@ -1,6 +1,7 @@
 import type { LegacyActivityDetails as LegacyActivityDetailsData } from '@/api/legacyActivitiesApi';
 import { FormSectionDivider } from '@/components/ui/form-section-divider';
 import {
+  CORP_PACIFIC_TIME_ZONE,
   formatExactDate,
   formatTime12h,
   parseDateOnlyString,
@@ -29,6 +30,18 @@ function formatDate(value: string | null): string {
     : formatExactDate(date, { includeYear: true });
 }
 
+function formatTimestamp(value: string | null | undefined): string {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return formatExactDate(date, {
+    includeYear: true,
+    includeTime: true,
+    appendPacificTimeAbbrev: true,
+    timeZone: CORP_PACIFIC_TIME_ZONE,
+  });
+}
+
 function toDisplayValue(value: string | null | undefined): string {
   if (value == null) return '-';
   const trimmed = value.trim();
@@ -51,6 +64,10 @@ function toLegacySections(
           value: toDisplayValue(activity.overview.category.join(', ')),
         },
         { label: 'Title', value: toDisplayValue(activity.title) },
+        {
+          label: 'Last Updated',
+          value: formatTimestamp(activity.lastUpdatedDateTime),
+        },
         {
           label: 'Confidential',
           value: toBooleanDisplayValue(activity.overview.confidential),
@@ -104,6 +121,10 @@ function toLegacySections(
       fields: [
         { label: 'Start Date', value: formatDate(activity.startDate) },
         { label: 'End Date', value: formatDate(activity.endDate) },
+        {
+          label: 'Date Status',
+          value: toDisplayValue(activity.schedule.dateStatus),
+        },
         {
           label: 'Start Time',
           value: activity.schedule.startTime

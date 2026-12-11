@@ -267,6 +267,7 @@ export class LegacyActivitiesService {
 
     return {
       ...activity,
+      lastUpdatedDateTime: readLegacyText(raw.lastUpdatedDateTime),
       startDate: startDateTime?.date ?? activity.startDate,
       endDate: endDateTime?.date ?? activity.endDate,
       commsMaterials: readLegacyTextList(raw.commsMaterials),
@@ -291,6 +292,7 @@ export class LegacyActivitiesService {
         ),
         startTime: startDateTime?.time ?? null,
         endTime: endDateTime?.time ?? null,
+        dateStatus: readLegacyText(raw.dateStatus),
       },
       comms: {
         materials: readLegacyTextList(raw.commsMaterials),

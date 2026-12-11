@@ -239,6 +239,8 @@ describe('LegacyActivitiesService', () => {
             notes: 'Restricted notes',
             executiveSummary: 'Historical executive summary',
             lookAheadSection: 'Events',
+            dateStatus: 'Confirmed',
+            lastUpdatedDateTime: '2024-01-02T17:00:00.000Z',
             schedulingNotes: 'Scheduling is subject to approval.',
             StartDateTime: '2022-01-03 15:50:00.000',
             EndDateTime: '2022-01-03 17:30:00.000',
@@ -267,6 +269,7 @@ describe('LegacyActivitiesService', () => {
     const restricted = await service.getById(1);
     expect(restricted).toEqual({
       id: 1,
+      lastUpdatedDateTime: '2024-01-02T17:00:00.000Z',
       lookAheadStatus: null,
       startDate: '2022-01-03',
       endDate: '2022-01-03',
@@ -287,6 +290,7 @@ describe('LegacyActivitiesService', () => {
         schedulingNotes: 'Scheduling is subject to approval.',
         startTime: '15:50',
         endTime: '17:30',
+        dateStatus: 'Confirmed',
       },
       comms: {
         materials: ['News release', 'Social media'],
@@ -362,6 +366,7 @@ describe('LegacyActivitiesService', () => {
 
     expect(await service.getById(2, true)).toEqual({
       id: 2,
+      lastUpdatedDateTime: null,
       lookAheadStatus: null,
       startDate: undefined,
       endDate: '2022-01-03',
@@ -379,7 +384,12 @@ describe('LegacyActivitiesService', () => {
         significance: null,
         notes: null,
       },
-      schedule: { schedulingNotes: null, startTime: null, endTime: '10:30' },
+      schedule: {
+        schedulingNotes: null,
+        startTime: null,
+        endTime: '10:30',
+        dateStatus: null,
+      },
       comms: {
         materials: ['News release'],
         newsReleaseDateTime: { date: '2022-01-03', time: '10:30' },
@@ -429,6 +439,7 @@ describe('LegacyActivitiesService', () => {
       schedulingNotes: null,
       startTime: expected,
       endTime: expected,
+      dateStatus: null,
     });
   });
 

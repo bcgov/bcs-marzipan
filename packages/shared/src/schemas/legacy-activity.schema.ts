@@ -23,6 +23,7 @@ export const legacyActivitySchema = z.object({
 });
 
 export const legacyActivityDetailsSchema = legacyActivitySchema.extend({
+  lastUpdatedDateTime: z.string().nullable().optional(),
   overview: z.object({
     category: z.array(z.string()),
     confidential: z.boolean().nullable(),
@@ -41,6 +42,7 @@ export const legacyActivityDetailsSchema = legacyActivitySchema.extend({
     schedulingNotes: z.string().nullable(),
     startTime: z.string().nullable(),
     endTime: z.string().nullable(),
+    dateStatus: z.string().nullable().optional(),
   }),
   comms: z.object({
     materials: z.array(z.string()),
