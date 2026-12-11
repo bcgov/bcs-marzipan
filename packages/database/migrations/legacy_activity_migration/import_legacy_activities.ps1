@@ -64,8 +64,18 @@ $PgConnection = [System.Data.Odbc.OdbcConnection]::new(
 )
 
 # ============================================================
+# LEGACY LOG IMPORT CONFIGURATION
+# ============================================================
+
+# Set to a legacy Activity ID to test one activity.
+# Set to $null for the eventual full log migration.
+
+$TestLegacyActivityId = 117101
+
+# ============================================================
 # HELPER FUNCTION: DATABASE NULL HANDLING
 # ============================================================
+
 
 function Convert-DatabaseValue {
     param(
@@ -587,6 +597,285 @@ SELECT
     $SummaryCommand.Dispose()
 
     Write-Host ""
+    # ============================================================
+# 5. IMPORT LEGACY ACTIVITY LOGS
+# ============================================================
+
+Write-Host ""
+Write-Host "================================="
+Write-Host "IMPORTING LEGACY ACTIVITY LOGS"
+Write-Host "================================="
+
+# ------------------------------------------------------------
+# SQL Server query
+# ------------------------------------------------------------
+
+$LogQuery = @"
+SELECT
+    l.Id AS legacy_log_id,
+    l.ActivityId AS legacy_activity_id,
+    l.LogType AS log_type,
+    l.TableName AS table_name,
+    l.FieldName AS field_name,
+    l.OldValue AS old_value,
+    l.NewValue AS new_value,
+    l.Operation AS operation,
+    l.IsActive AS is_active,
+    l.CreatedDateTime AS created_date_time,
+    l.CreatedBy AS created_by,
+    l.LastUpdatedDateTime AS last_updated_date_time,
+    l.LastUpdatedBy AS last_updated_by,
+    l.RowGuid AS legacy_row_guid
+FROM [calendar].[Log] l
+INNER JOIN [calendar].[Activity] a
+    ON a.Id = l.ActivityId
+WHERE a.StartDateTime >= '2025-01-01'
+  AND a.IsActive = 1
+  AND a.Id NOT IN (128246, 128251)
+  AND (? IS NULL OR l.ActivityId = ?)
+ORDER BY
+    l.CreatedDateTime,
+    l.Id;
+"@
+
+$LogCommand = $SqlConnection.CreateCommand()
+$LogCommand.CommandText = $LogQuery
+$LogCommand.CommandTimeout = 600
+
+# ODBC uses positional parameters.
+# Both placeholders must receive a value.
+
+for ($i = 0; $i -lt 2; $i++) {
+
+    $Parameter = $LogCommand.Parameters.Add(
+        "@ActivityId$i",
+        [System.Data.Odbc.OdbcType]::Int
+    )
+
+    if ($null -eq $TestLegacyActivityId) {
+        $Parameter.Value = [DBNull]::Value
+    }
+    else {
+        $Parameter.Value = $TestLegacyActivityId
+    }
+}
+
+# ------------------------------------------------------------
+# Execute SQL Server query
+# ------------------------------------------------------------
+
+$LogReader = $null
+$LogInsertCommand = $null
+$LogTransaction = $null
+
+try {
+
+    $LogReader = $LogCommand.ExecuteReader()
+
+    # --------------------------------------------------------
+    # PostgreSQL columns
+    # --------------------------------------------------------
+
+    $LogColumns = @(
+        "legacy_log_id",
+        "legacy_activity_id",
+        "log_type",
+        "table_name",
+        "field_name",
+        "old_value",
+        "new_value",
+        "operation",
+        "is_active",
+        "created_date_time",
+        "created_by",
+        "last_updated_date_time",
+        "last_updated_by",
+        "legacy_row_guid"
+    )
+
+    # Validate SQL Server result columns.
+
+    foreach ($Column in $LogColumns) {
+        [void]$LogReader.GetOrdinal($Column)
+    }
+
+    # --------------------------------------------------------
+    # PostgreSQL INSERT
+    # --------------------------------------------------------
+
+    $LogColumnNames = (
+        $LogColumns | ForEach-Object { '"' + $_ + '"' }
+    ) -join ", "
+
+    $LogPlaceholders = (
+        $LogColumns | ForEach-Object { "?" }
+    ) -join ", "
+
+    $LogInsertSql = @"
+INSERT INTO migration.legacy_activity_logs
+(
+    $LogColumnNames
+)
+VALUES
+(
+    $LogPlaceholders
+)
+ON CONFLICT (legacy_log_id) DO NOTHING;
+"@
+
+    $LogTransaction = $PgConnection.BeginTransaction()
+
+    $LogInsertCommand = $PgConnection.CreateCommand()
+    $LogInsertCommand.Transaction = $LogTransaction
+    $LogInsertCommand.CommandText = $LogInsertSql
+    $LogInsertCommand.CommandTimeout = 600
+
+    # --------------------------------------------------------
+    # Parameter types
+    # --------------------------------------------------------
+
+    $LogIntegerColumns = @(
+        "legacy_log_id",
+        "legacy_activity_id",
+        "log_type",
+        "created_by",
+        "last_updated_by"
+    )
+
+    $LogDateColumns = @(
+        "created_date_time",
+        "last_updated_date_time"
+    )
+
+    $LogBooleanColumns = @(
+        "is_active"
+    )
+
+    $LogGuidColumns = @(
+        "legacy_row_guid"
+    )
+
+    foreach ($Column in $LogColumns) {
+
+        $Type = [System.Data.Odbc.OdbcType]::NVarChar
+
+        if ($Column -in $LogIntegerColumns) {
+            $Type = [System.Data.Odbc.OdbcType]::Int
+        }
+        elseif ($Column -in $LogDateColumns) {
+            $Type = [System.Data.Odbc.OdbcType]::DateTime
+        }
+        elseif ($Column -in $LogBooleanColumns) {
+
+            # PostgreSQL ODBC boolean workaround:
+            # Use strings instead of OdbcType.Bit.
+
+            $Type = [System.Data.Odbc.OdbcType]::VarChar
+        }
+        elseif ($Column -in $LogGuidColumns) {
+            $Type = [System.Data.Odbc.OdbcType]::VarChar
+        }
+
+        $Parameter = $LogInsertCommand.Parameters.Add(
+            "@$Column",
+            $Type
+        )
+
+        if ($Column -in $LogGuidColumns) {
+            $Parameter.Size = 36
+        }
+        elseif ($Column -in $LogBooleanColumns) {
+            $Parameter.Size = 5
+        }
+        elseif ($Type -eq [System.Data.Odbc.OdbcType]::NVarChar) {
+            $Parameter.Size = 4000
+        }
+    }
+
+    # --------------------------------------------------------
+    # Transfer log records
+    # --------------------------------------------------------
+
+    $LogsProcessed = 0
+    $LogsInserted = 0
+
+    while ($LogReader.Read()) {
+
+        for ($i = 0; $i -lt $LogColumns.Count; $i++) {
+
+            $Column = $LogColumns[$i]
+
+            $Value = $LogReader.GetValue(
+                $LogReader.GetOrdinal($Column)
+            )
+
+            if ([DBNull]::Value.Equals($Value)) {
+
+                $LogInsertCommand.Parameters[$i].Value =
+                    [DBNull]::Value
+            }
+            elseif ($Column -in $LogBooleanColumns) {
+
+                if ([System.Convert]::ToBoolean($Value)) {
+                    $LogInsertCommand.Parameters[$i].Value = "true"
+                }
+                else {
+                    $LogInsertCommand.Parameters[$i].Value = "false"
+                }
+            }
+            elseif ($Column -in $LogGuidColumns) {
+
+                $LogInsertCommand.Parameters[$i].Value =
+                    $Value.ToString()
+            }
+            else {
+
+                $LogInsertCommand.Parameters[$i].Value = $Value
+            }
+        }
+
+        $LogsInserted += $LogInsertCommand.ExecuteNonQuery()
+        $LogsProcessed++
+
+        if ($LogsProcessed % 500 -eq 0) {
+            Write-Host "Processed $LogsProcessed legacy logs..."
+        }
+    }
+
+    # --------------------------------------------------------
+    # Commit
+    # --------------------------------------------------------
+
+    $LogTransaction.Commit()
+    $LogTransaction = $null
+
+    Write-Host ""
+    Write-Host "Legacy log staging import complete."
+    Write-Host "Processed: $LogsProcessed"
+    Write-Host "Inserted: $LogsInserted"
+    Write-Host "Skipped existing: $($LogsProcessed - $LogsInserted)"
+}
+catch {
+
+    if ($null -ne $LogTransaction) {
+        $LogTransaction.Rollback()
+        $LogTransaction = $null
+    }
+
+    throw
+}
+finally {
+
+    if ($null -ne $LogReader) {
+        $LogReader.Dispose()
+    }
+
+    if ($null -ne $LogInsertCommand) {
+        $LogInsertCommand.Dispose()
+    }
+
+    $LogCommand.Dispose()
+}
     Write-Host "Migration staging process completed."
 
 }
@@ -600,7 +889,6 @@ catch {
     Write-Error "Migration failed: $($_.Exception.Message)"
 }
 finally {
-
     if ($null -ne $Reader) {
         $Reader.Dispose()
     }

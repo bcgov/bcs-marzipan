@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-This documents the working **direct PowerShell/ODBC transfer**, staging and mappings, inactive legacy user import, one committed test activity, and preparation for historical log import. The bulk activity and relationship migrations are **not yet complete**. Historical activities before 2025 are handled separately as a read-only archive.
+This documents the working **direct PowerShell/ODBC transfer**, staging and mappings, inactive legacy user import, one committed test activity, and the verified targeted historical-log import for that activity. The bulk activity and relationship migrations are **not yet complete**. Historical activities before 2025 are handled separately as a read-only archive.
 
 - Source: SQL Server database `Gcpe.Hub`, table `[calendar].[Activity]`.
 - Scope: activities with `StartDateTime >= 2025-01-01`, including inactive and unconfirmed records.
@@ -67,7 +67,7 @@ WHERE table_schema = 'migration'
 ORDER BY ordinal_position;
 ```
 
-The mapping tables now support a tested conversion: one activity has been inserted into `public.activities`, and its ID crosswalk and labelled migration history were created. Full conversion remains pending.
+The mapping tables support a tested conversion: one activity has been inserted into `public.activities`, and its ID crosswalk and labelled migration history were created. A targeted end-to-end legacy history import for that activity is also verified; full activity and relationship conversion remains pending.
 
 ## 3. Save the SQL Server extraction query
 
@@ -386,7 +386,7 @@ Compare counts against the SQL Server extraction. If the destination already con
 
 ## 9. What was achieved
 
-The direct SQL Server-to-PostgreSQL transfer succeeded with **8,717** activities staged. Boolean values were subsequently corrected and verified against the source. The first committed activity was legacy ID **117101**, now Marzipan ID **95** (`FIN-000095`), and was opened and edited successfully. History and related-entity migration are still incomplete.
+The direct SQL Server-to-PostgreSQL transfer succeeded with **8,717** activities staged. Boolean values were subsequently corrected and verified against the source. The first committed activity was legacy ID **117101**, now Marzipan ID **95** (`FIN-000095`), and was opened and edited successfully. All **8** historical logs for that activity were staged and converted into `public.activity_history`, then verified in the Marzipan activity history view. Broader activity, relationship, and historical-log migration remains incomplete.
 
 ---
 
@@ -394,21 +394,22 @@ The direct SQL Server-to-PostgreSQL transfer succeeded with **8,717** activities
 
 ### Verified state
 
-| Component                       | Result                                                                                                             |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Source selection                | `StartDateTime >= '2025-01-01'`; includes inactive and unconfirmed activities                                      |
-| Staged activities               | **8,717** distinct legacy IDs                                                                                      |
-| Known QA exclusions             | **128246**, **128251** (not removed from staging)                                                                  |
-| Candidate conversion population | **8,715**, pending review of other test/duplicate-looking records                                                  |
-| Legacy users staged             | **224**, including 223 with an email address                                                                       |
-| Imported legacy users           | Created as inactive Marzipan users with Viewer role, then crosswalked; verification reported success               |
-| Ministry mappings               | 28 legacy names resolved to the reseeded teams; no unmapped ministries reported                                    |
-| Activity status mappings        | All staged status IDs resolved                                                                                     |
-| Test insertion                  | Legacy activity **117101** became `public.activities.id = 95`, `FIN-000095`; app view/edit test succeeded          |
-| History                         | One **migration** history event exists for the test activity; original legacy logs **not yet staged or converted** |
-| Legacy log staging              | `migration.legacy_activity_logs` created and verified empty                                                        |
+| Component                       | Result                                                                                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source selection                | `StartDateTime >= '2025-01-01'`; includes inactive and unconfirmed activities                                                                |
+| Staged activities               | **8,717** distinct legacy IDs                                                                                                                |
+| Known QA exclusions             | **128246**, **128251** (not removed from staging)                                                                                            |
+| Candidate conversion population | **8,715**, pending review of other test/duplicate-looking records                                                                            |
+| Legacy users staged             | **224**, including 223 with an email address                                                                                                 |
+| Imported legacy users           | Created as inactive Marzipan users with Viewer role, then crosswalked; verification reported success                                         |
+| Ministry mappings               | 28 legacy names resolved to the reseeded teams; no unmapped ministries reported                                                              |
+| Activity status mappings        | All staged status IDs resolved                                                                                                               |
+| Test insertion                  | Legacy activity **117101** became `public.activities.id = 95`, `FIN-000095`; app view/edit test succeeded                                    |
+| History                         | The migration-created event remains, and all **8** legacy logs for activity 117101 were converted into `public.activity_history`             |
+| Legacy log staging and mapping  | All **8** source logs are in `migration.legacy_activity_logs`; `migration.activity_log_id_map` maps each legacy log ID to its new history ID |
+| History rendering               | All 8 historical entries were verified in the Marzipan activity history view                                                                 |
 
-Do not treat these as proof that all activities are valid or fully migrated. We have **not** completed relationship migration, review snapshots, full activity insertion, or historical log conversion.
+Do not treat these as proof that all activities are valid or fully migrated. We have **not** completed relationship migration, review snapshots, full activity insertion, or history conversion for the broader activity population.
 
 ### Verified SQL Server BIT transfer fix
 
@@ -701,7 +702,7 @@ npm run backfill:review-snapshots --workspace=calendar-service -- --reviewed-onl
 - It affects **all** Reviewed activities with null snapshots, not only imports, and does not reconstruct Changed history. **Do not run it against production.** Prefer an import-specific snapshot operation after related entities are migrated.
 - Categories, initiatives, keywords, materials, shared-with ministries, NR origins, themes, tags, and contacts still require separate relationship mapping/import.
 
-## 14. Legacy activity history investigation and current stopping point
+## 14. Legacy activity history investigation and verified test
 
 The legacy SQL Server history source is `[calendar].[Log]` with columns:
 
@@ -745,9 +746,9 @@ WHERE l.ActivityId = 117101
 ORDER BY l.CreatedDateTime, l.Id;
 ```
 
-### Log staging table: created and confirmed empty
+### Log staging table
 
-The following was executed in pgAdmin and should also be added to the setup migration before `COMMIT;`:
+The following table definition was used to create the staging table in pgAdmin:
 
 ```sql
 CREATE TABLE IF NOT EXISTS migration.legacy_activity_logs (
@@ -772,18 +773,25 @@ CREATE INDEX IF NOT EXISTS idx_legacy_activity_logs_activity
     ON migration.legacy_activity_logs(legacy_activity_id);
 ```
 
-**Current stopping point:** the table exists and was verified empty. The log import code **has not yet been added to PowerShell**, and no original legacy logs have been converted into `public.activity_history`.
+### End-to-end test result: legacy activity 117101
+
+All **8** source log records for legacy activity `117101` were imported from SQL Server `[calendar].[Log]` into `migration.legacy_activity_logs` and converted by [`006_import_legacy_history.sql`](./006_import_legacy_history.sql) into `public.activity_history` for activity **95** (`FIN-000095`).
+
+The test contained **5 `Update`** records with field-level changes and **3 `Edit`** records without field-level changes. Verification in Marzipan confirmed all 8 historical entries appear correctly in the activity history view. The conversion preserved:
+
+- The original 2024 historical timestamps.
+- Original user attribution through `migration.user_map`.
+- Legacy field names and original old/new values for the `Update` records.
+- The pre-existing migration-created history entry.
+- Source log IDs through `migration.activity_log_id_map`, preventing duplicate imports on rerun.
+
+This verifies the targeted activity only. It does not mean history has been imported for the broader migration population.
 
 ### Next actions, in order
 
-1. Back up the working `import_legacy_activities.ps1` before modifying it.
-2. Add a **third stage** that extracts only the 8 logs for legacy activity `117101`, using a parameterized SQL Server `ActivityId = ?` query.
-3. Insert them into `migration.legacy_activity_logs` with typed ODBC parameters; use **text `'true'`/`'false'`** for the `is_active` PostgreSQL boolean (not ODBC `Bit`), and `[DBNull]::Value` for SQL NULLs. Use `ON CONFLICT (legacy_log_id) DO NOTHING` for ordinary reruns.
-4. Verify `SELECT COUNT(*) FROM migration.legacy_activity_logs WHERE legacy_activity_id = 117101;` returns **8** and compare timestamps/values against SSMS.
-5. Design an idempotent history conversion using `migration.activity_id_map` and `migration.user_map`; use the system actor only for missing original actors and clearly label legacy-only field changes.
-6. Test history rendering for `FIN-000095` in Marzipan, preserving its existing migration-created history entry.
-7. Only after the eight-log test succeeds, expand extraction to the exact set of staged/migrated activity IDs. Do not indiscriminately import all 590,822 logs.
-8. Review additional test/duplicate candidates separately; do not automatically exclude inactive/cancelled records.
+1. Expand history extraction and conversion only to the exact set of staged/migrated activity IDs. Do not indiscriminately import all 590,822 logs.
+2. Verify staged counts and compare timestamps/values against SQL Server for each batch; retain idempotency through `migration.activity_log_id_map`.
+3. Review additional test/duplicate candidates separately; do not automatically exclude inactive/cancelled records.
 
 ### Important repeatability note
 

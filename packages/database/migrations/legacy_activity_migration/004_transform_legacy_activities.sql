@@ -78,7 +78,9 @@ END AS proposed_visibility,
         ON creator.legacy_user_id = a.created_by
     LEFT JOIN migration.user_map editor
         ON editor.legacy_user_id = a.last_updated_by
-	WHERE a.legacy_id NOT IN (128246, 128251)
+	WHERE a.start_date_time >= '2025-01-01'
+        AND a.is_active IS TRUE
+        AND a.legacy_id NOT IN (128246, 128251)
 	-- Excluded legacy QA test activities:
 -- 128246: It's QA time in Corp Cal
 -- 128251: QA QA QA QA
