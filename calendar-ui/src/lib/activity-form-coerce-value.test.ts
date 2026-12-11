@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { LOOK_AHEAD_SECTION_NONE_RADIO_VALUE } from '@/constants/form-options';
+
 import {
   lookAheadSectionFormValue,
+  lookAheadSectionRadioDisplayValue,
   lookAheadStatusFormValue,
   optionalIdSelectDisplayValue,
   optionalRadioDisplayValue,
@@ -58,8 +61,26 @@ describe('lookAheadSectionFormValue', () => {
     expect(lookAheadSectionFormValue('events')).toBe('events');
   });
 
-  it('maps empty to undefined', () => {
-    expect(lookAheadSectionFormValue('')).toBeUndefined();
+  it('maps cleared radios to null', () => {
+    expect(lookAheadSectionFormValue('')).toBeNull();
+    expect(
+      lookAheadSectionFormValue(LOOK_AHEAD_SECTION_NONE_RADIO_VALUE)
+    ).toBeNull();
+  });
+});
+
+describe('lookAheadSectionRadioDisplayValue', () => {
+  it('maps empty storage to the none sentinel', () => {
+    expect(lookAheadSectionRadioDisplayValue(undefined)).toBe(
+      LOOK_AHEAD_SECTION_NONE_RADIO_VALUE
+    );
+    expect(lookAheadSectionRadioDisplayValue(null)).toBe(
+      LOOK_AHEAD_SECTION_NONE_RADIO_VALUE
+    );
+  });
+
+  it('preserves section keys', () => {
+    expect(lookAheadSectionRadioDisplayValue('news')).toBe('news');
   });
 });
 

@@ -36,7 +36,11 @@ export function applyScheduledDateWindowToFilters(
 }
 
 /**
- * Look Ahead family activity queries: require assigned section and optional key allow-list.
+ * Look Ahead family activity queries: require a primary section or the long-term
+ * outlook flag, plus an optional `lookAheadSection` key allow-list.
+ *
+ * SQL inclusion ORs `isLongTermOutlook` so activities flagged long-term without
+ * a primary section still load for the long-term report section partitioner.
  */
 export function applyLookAheadReportInclusionFilters(
   filters: FilterActivitiesQueryParams,

@@ -61,4 +61,45 @@ describe('partitionActivitiesIntoReportSections', () => {
     expect(sections[0].activities.map((a) => a.id)).toEqual([1]);
     expect(sections[1].activities.map((a) => a.id)).toEqual([2]);
   });
+
+  it('places long-term flagged activities without a primary section in the long-term bucket', () => {
+    const report: ReportResponse = {
+      ...minimalReport(),
+      config: reportConfigSchema.parse({
+        fields: ['startDate', 'lookAheadSection', 'isLongTermOutlook'],
+        sections: [
+          {
+            id: 'events',
+            name: 'Events',
+            order: 1,
+            filter: { lookAheadSection: 'events' },
+          },
+          {
+            id: 'long-term-outlook',
+            name: 'Long-term',
+            order: 2,
+            filter: { longTermOutlook: true },
+          },
+        ],
+      }),
+    };
+
+    const longTermOnly = {
+      id: 9,
+      displayId: 'ACT-9',
+      lookAheadSection: null,
+      isLongTermOutlook: true,
+      startDate: '2026-04-01',
+      endDate: '2026-04-01',
+    } as ActivityListItem;
+
+    const sections = partitionActivitiesIntoReportSections(
+      report,
+      [activity(1, 'events'), longTermOnly],
+      { reportWindowStart: '2026-01-01' }
+    );
+
+    expect(sections[0].activities.map((a) => a.id)).toEqual([1]);
+    expect(sections[1].activities.map((a) => a.id)).toEqual([9]);
+  });
 });

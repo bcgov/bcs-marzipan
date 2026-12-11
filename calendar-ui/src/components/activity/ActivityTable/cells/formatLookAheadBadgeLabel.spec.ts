@@ -14,6 +14,7 @@ const sectionRows: LookAheadSectionRow[] = [
     legendColor: '#ff0000',
     printPerDayColumnHeaderRepeat: null,
     printOmitReleaseColumn: null,
+    isLongTermOutlookSection: false,
   },
 ];
 

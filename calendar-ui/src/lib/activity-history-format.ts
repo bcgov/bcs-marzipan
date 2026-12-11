@@ -407,6 +407,8 @@ const FIELDS_TO_COMPARE = [
   'translationsRequiredStatusId',
   'lookAheadStatus',
   'lookAheadSection',
+  'lookAheadSectionIsManual',
+  'isLongTermOutlook',
   'organizations',
   'leadTeamId',
   'eventPlanners',

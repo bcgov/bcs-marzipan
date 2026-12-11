@@ -45,6 +45,9 @@ export const activityListItemSchema = z.object({
   tags: activityComputedFieldsSchema.shape.tags,
   lookAheadStatus: activityDbFieldsSchema.shape.lookAheadStatus,
   lookAheadSection: activityDbFieldsSchema.shape.lookAheadSection,
+  lookAheadSectionIsManual:
+    activityDbFieldsSchema.shape.lookAheadSectionIsManual,
+  isLongTermOutlook: activityDbFieldsSchema.shape.isLongTermOutlook,
   isAllDay: activityDbFieldsSchema.shape.isAllDay,
   startDate: activityDbFieldsSchema.shape.startDate,
   endDate: activityDbFieldsSchema.shape.endDate,
@@ -147,6 +150,8 @@ export function activityResponseToListItem(
     tags: activity.tags,
     lookAheadStatus: activity.lookAheadStatus ?? null,
     lookAheadSection: activity.lookAheadSection ?? null,
+    lookAheadSectionIsManual: activity.lookAheadSectionIsManual ?? false,
+    isLongTermOutlook: activity.isLongTermOutlook ?? false,
     isAllDay: activity.isAllDay,
     startDate: activity.startDate,
     endDate: activity.endDate,

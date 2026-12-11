@@ -35,7 +35,7 @@ The Reports feature provides a flexible, config-driven system for generating, fi
 
 **Predefined Reports** (via database seeds)
 
-1. **Look Ahead** - Events and Issues by lookAheadSection
+1. **Look Ahead** - Events and Issues by `lookAheadSection` (primary bucket) and long-term by `isLongTermOutlook`; see [Look Ahead section automation (legacy vs CorpCal)](LOOK_AHEAD_SECTION_AUTOMATION.md)
 2. **30/60/90** - Activities grouped by date ranges (30, 60, 90 days)
 3. **Activity Status** - Activities grouped by activityStatus
 4. **Tag/Keyword** - Activities filtered by tags

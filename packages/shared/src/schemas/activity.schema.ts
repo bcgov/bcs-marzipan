@@ -220,6 +220,8 @@ const activityCoreFieldsSchema = z.object({
    * string so admin-defined keys flow through without code changes.
    */
   lookAheadSection: z.string().min(1).max(50).nullable().optional(),
+  lookAheadSectionIsManual: z.boolean().optional(),
+  isLongTermOutlook: z.boolean().optional(),
 
   newsReleaseOriginId: z.number().int().nullable().optional(),
   releaseSchedulingMode: z.enum(RELEASE_SCHEDULING_MODES).nullable().optional(),

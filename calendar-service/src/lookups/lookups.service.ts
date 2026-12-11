@@ -256,6 +256,7 @@ export class LookupsService {
         isActive: categories.isActive,
         visibility: categories.visibility,
         description: categories.description,
+        lookAheadSection: categories.lookAheadSection,
       })
       .from(categories)
       .where(includeAll ? undefined : eq(categories.isActive, true))
@@ -290,6 +291,7 @@ export class LookupsService {
         isActive: cat.isActive,
         visibility: cat.visibility as 'global' | 'team',
         description: cat.description,
+        lookAheadSection: cat.lookAheadSection,
         teamNames,
         teamIds,
       };

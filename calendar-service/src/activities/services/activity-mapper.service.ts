@@ -269,6 +269,8 @@ export class ActivityMapperService {
       // time against the report config allowlist via LookAheadPolicyService).
       // Pass through whatever the DB stored, normalizing nullish to null.
       lookAheadSection: activity.lookAheadSection ?? null,
+      lookAheadSectionIsManual: activity.lookAheadSectionIsManual ?? false,
+      isLongTermOutlook: activity.isLongTermOutlook ?? false,
 
       // Notes and additional fields
       notes: activity.notes ?? null,
@@ -360,6 +362,8 @@ export class ActivityMapperService {
         ? (activity.lookAheadStatus as LookAheadStatus)
         : (DEFAULT_LOOK_AHEAD_STATUS satisfies LookAheadStatus),
       lookAheadSection: activity.lookAheadSection ?? null,
+      lookAheadSectionIsManual: activity.lookAheadSectionIsManual ?? false,
+      isLongTermOutlook: activity.isLongTermOutlook ?? false,
       isAllDay: activity.isAllDay ?? false,
       startDate: formatDate(activity.startDate),
       endDate: formatDate(activity.endDate),

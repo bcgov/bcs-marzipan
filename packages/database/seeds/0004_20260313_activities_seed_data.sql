@@ -273,6 +273,42 @@ VALUES
   (94, 2, true, TIMESTAMPTZ '2026-11-20 14:00:00.000-08'),
   (94, 1, true, TIMESTAMPTZ '2026-11-20 14:00:00.000-08');
 
+-- Match look_ahead_section to client/server automation for non-manual rows.
+WITH primary_category AS (
+  SELECT DISTINCT ON (ac.activity_id)
+    ac.activity_id,
+    c.look_ahead_section AS category_look_ahead_section
+  FROM activity_categories ac
+  INNER JOIN categories c ON c.id = ac.category_id
+  WHERE ac.is_active = true
+    AND ac.activity_id BETWEEN 1 AND 94
+  ORDER BY ac.activity_id, ac.category_id
+),
+computed AS (
+  SELECT
+    a.id,
+    CASE
+      WHEN a.is_confidential THEN a.look_ahead_section
+      WHEN a.is_issue
+        AND COALESCE(pc.category_look_ahead_section, '') <> 'events'
+        THEN 'issues'
+      WHEN ds.name = 'confirmed'
+        AND pc.category_look_ahead_section IS NOT NULL
+        THEN pc.category_look_ahead_section
+      ELSE NULL
+    END AS automated_section
+  FROM activities a
+  LEFT JOIN primary_category pc ON pc.activity_id = a.id
+  INNER JOIN date_statuses ds ON ds.id = a.date_status_id
+  WHERE a.id BETWEEN 1 AND 94
+    AND a.look_ahead_section_is_manual = false
+)
+UPDATE activities a
+SET look_ahead_section = c.automated_section
+FROM computed c
+WHERE a.id = c.id
+  AND a.look_ahead_section IS DISTINCT FROM c.automated_section;
+
 DELETE FROM activity_representatives WHERE activity_id BETWEEN 1 AND 94;
 
 INSERT INTO activity_representatives (activity_id, representative_id, representative_name, is_active, timestamp) VALUES
