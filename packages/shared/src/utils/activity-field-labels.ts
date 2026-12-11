@@ -88,6 +88,8 @@ export const ACTIVITY_FIELD_LABELS: Partial<
   schedulingNotes: 'Scheduling and approval notes',
   lookAheadStatus: 'Look Ahead status',
   lookAheadSection: 'Look Ahead section',
+  lookAheadSectionIsManual: 'Look Ahead section manual override',
+  isLongTermOutlook: 'Long-term outlook',
   translationsRequiredStatusId: 'Translations',
   releaseSchedulingMode: 'Release scheduling',
   releaseTimeOffsetMinutes: 'Release time',

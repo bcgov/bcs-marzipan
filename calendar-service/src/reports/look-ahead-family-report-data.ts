@@ -108,7 +108,8 @@ export async function buildLookAheadFamilyReportData(
 
   const lookAheadSections = partitionActivitiesIntoReportSections(
     lookAheadReport,
-    activities
+    activities,
+    { reportWindowStart: reportLevelDateWindow.start }
   );
 
   let lookAheadData: ReportDataResponse = withReportMeta(
@@ -128,18 +129,20 @@ export async function buildLookAheadFamilyReportData(
   };
 
   if (execReport?.config) {
+    const execDateWindow = resolveReportActivityDateWindow({
+      reportName: EXEC_LOOK_AHEAD_REPORT_NAME,
+      startDateFrom: query.startDateFrom,
+      startDateTo: query.startDateTo,
+    });
     const execSections = partitionActivitiesIntoReportSections(
       execReport,
-      activities
+      activities,
+      { reportWindowStart: execDateWindow.start }
     );
     let execData: ReportDataResponse = withReportMeta(
       EXEC_LOOK_AHEAD_REPORT_NAME,
       { report: execReport, sections: execSections },
-      resolveReportActivityDateWindow({
-        reportName: EXEC_LOOK_AHEAD_REPORT_NAME,
-        startDateFrom: query.startDateFrom,
-        startDateTo: query.startDateTo,
-      })
+      execDateWindow
     );
     execData = applyLookAheadFamilyReportOpenables(
       EXEC_LOOK_AHEAD_REPORT_NAME,

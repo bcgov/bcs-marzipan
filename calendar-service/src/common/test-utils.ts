@@ -103,6 +103,8 @@ export const createMockActivity = (overrides?: Partial<Activity>): Activity => {
     executiveSummary: null,
     lookAheadStatus: 'none',
     lookAheadSection: 'events',
+    lookAheadSectionIsManual: false,
+    isLongTermOutlook: false,
     notes: null,
     translationsRequiredStatusId: null,
     premierRequestedId: null,

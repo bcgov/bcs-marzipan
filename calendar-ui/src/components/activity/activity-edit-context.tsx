@@ -31,6 +31,16 @@ export type ActivityEditContextValue = {
   canViewFieldScope?: (scope: ActivityFieldScope) => boolean;
   /** When omitted, scoped fields fail closed. */
   canEditFieldScope?: (scope: ActivityFieldScope) => boolean;
+  /**
+   * Edit page: false until server activity + lookups have hydrated the form.
+   * Omitted on create (treated as hydrated).
+   */
+  activityFormHydrated?: boolean;
+  /**
+   * Edit page: increments on each `form.reset` from server data. Used to suppress
+   * spurious Look Ahead automation toasts during hydration.
+   */
+  activityFormHydrationGeneration?: number;
 };
 
 const defaultValue: ActivityEditContextValue = {

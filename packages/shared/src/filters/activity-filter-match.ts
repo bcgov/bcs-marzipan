@@ -1,4 +1,5 @@
 import type { ActivityFilterState } from '../activity-filter-state';
+import { LONG_TERM_LOOK_AHEAD_FILTER_KEY } from '../look-ahead/look-ahead-section-rules';
 import { normalizeLanguageTagForCompare } from '../utils/bcp47-language-tag';
 import {
   activityScheduledRangeOverlaps,
@@ -76,10 +77,13 @@ export function activityMatchesFilterState(
     }
   }
   if (filterState.lookAheadSectionValues.length > 0) {
-    if (
-      input.lookAheadSection == null ||
-      !filterState.lookAheadSectionValues.includes(input.lookAheadSection)
-    ) {
+    const matchesSection = filterState.lookAheadSectionValues.some((value) => {
+      if (value === LONG_TERM_LOOK_AHEAD_FILTER_KEY) {
+        return input.isLongTermOutlook;
+      }
+      return input.lookAheadSection === value;
+    });
+    if (!matchesSection) {
       return false;
     }
   }

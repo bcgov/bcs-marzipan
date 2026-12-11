@@ -12,6 +12,7 @@ import type {
   LegacyActivity,
   LegacyActivityDetails as LegacyActivityDetailsContract,
 } from '@corpcal/shared/api/types';
+import { mapLegacyHqSection } from '@corpcal/shared/reports/look-ahead';
 
 import { DatabaseService } from '../database/database.service';
 
@@ -58,10 +59,7 @@ function readLegacyBoolean(value: unknown): boolean | null {
 }
 
 function readLegacySection(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value)) {
-    return String(value);
-  }
-  return readLegacyText(value);
+  return mapLegacyHqSection(value).lookAheadSection;
 }
 
 function readLegacyDateTime(

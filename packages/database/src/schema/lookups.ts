@@ -69,6 +69,8 @@ export const categories = pgTable(
       .default('global'), // 'global' or 'team'
     isActive: boolean('is_active').notNull().default(true),
     description: text('description'),
+    /** Default Look Ahead section bucket when date is confirmed (automation). */
+    lookAheadSection: varchar('look_ahead_section', { length: 50 }),
     createdDateTime: timestamp('created_date_time', { withTimezone: true })
       .notNull()
       .defaultNow(),

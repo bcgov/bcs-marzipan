@@ -80,6 +80,7 @@ function activityTableRowToFilterMatchInput(
     activityStatusId: row.activityStatusId,
     lookAheadStatus: row.lookAheadStatus,
     lookAheadSection: row.lookAheadSection,
+    isLongTermOutlook: row.isLongTermOutlook,
     dateStatusName: row.dateStatus,
     timeStatusName: row.timeStatus,
     tagIds: row.tags.map((t) => t.id),

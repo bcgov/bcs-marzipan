@@ -878,9 +878,12 @@ describe('ActivityPage optimistic inline edit', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).getByRole('heading', { name: /Discard 1 change\?/i })
+      within(dialog).getByRole('heading', { name: /Discard 2 changes\?/i })
     ).toBeInTheDocument();
     expect(within(dialog).getByText(/Issue:/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Look Ahead section:/i)
+    ).toBeInTheDocument();
 
     await user.click(
       within(dialog).getByRole('button', { name: /^Discard$/i })

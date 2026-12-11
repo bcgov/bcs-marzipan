@@ -79,6 +79,8 @@ export const activityDbFieldsSchema = z.object({
   lookAheadStatus: z.enum(LOOK_AHEAD_STATUS).nullable().optional(), // Omitted when user lacks lookAhead view
   /** Bucket key driven by report admin configuration; see activity.schema.ts. Omitted when user lacks lookAhead view. */
   lookAheadSection: z.string().min(1).max(50).nullable().optional(),
+  lookAheadSectionIsManual: z.boolean().optional(),
+  isLongTermOutlook: z.boolean().optional(),
 
   /** Omitted when user lacks notes view permission. */
   notes: z.string().nullable().optional(),

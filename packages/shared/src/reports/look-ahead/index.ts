@@ -45,3 +45,23 @@ export {
   pacificCalendarDateFromInstant,
   type CalendarDateString,
 } from '../../datetime';
+export {
+  activityQualifiesForLongTermOutlookSection,
+  LONG_TERM_LOOK_AHEAD_FILTER_KEY,
+  LONG_TERM_OUTLOOK_WINDOW_DAYS,
+  LOOK_AHEAD_AWARENESS_SECTION_KEY,
+  LOOK_AHEAD_EVENTS_SECTION_KEY,
+  LOOK_AHEAD_ISSUES_SECTION_KEY,
+  resolveAutomaticLookAheadSection,
+  type AutomaticLookAheadSection,
+  type LookAheadSectionRule,
+  type LookAheadSectionRuleInput,
+} from '../../look-ahead/look-ahead-section-rules';
+export {
+  canSkipLookAheadAutomationLookups,
+  mergeLookAheadSectionPersistence,
+  type MergeLookAheadSectionPersistenceInput,
+  type MergeLookAheadSectionPersistenceResult,
+} from '../../look-ahead/merge-look-ahead-section-persistence';
+export { isConfirmedStatusLabel } from '../../filters/confirmed-status-names';
+export { mapLegacyHqSection } from '../../look-ahead/map-legacy-hq-section';

@@ -37,6 +37,11 @@ export const reportFilterConfigSchema = z.object({
    * forwards it to the activity finder via `FilterActivitiesQueryParams.lookAheadSectionValues`.
    */
   lookAheadSection: z.string().optional(),
+  /**
+   * When true, section buckets activities with `isLongTermOutlook` that qualify
+   * for the report long-term window (not stored as `lookAheadSection`).
+   */
+  longTermOutlook: z.boolean().optional(),
 });
 
 /**
@@ -159,5 +164,7 @@ export function mergeReportFilters(
     dateRange: sectionFilter.dateRange ?? globalFilter.dateRange,
     lookAheadSection:
       sectionFilter.lookAheadSection ?? globalFilter.lookAheadSection,
+    longTermOutlook:
+      sectionFilter.longTermOutlook ?? globalFilter.longTermOutlook,
   };
 }
