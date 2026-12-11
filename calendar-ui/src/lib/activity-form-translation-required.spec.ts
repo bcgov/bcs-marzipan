@@ -35,9 +35,21 @@ describe('translationFieldsToComboboxValues', () => {
 });
 
 describe('normalizeTranslationComboboxValues', () => {
-  it('keeps no translations exclusive', () => {
+  it('drops no translations when a language is added from that-only state', () => {
     expect(
-      normalizeTranslationComboboxValues([TRANSLATION_COMBO_SENTINEL_NONE, '1'])
+      normalizeTranslationComboboxValues(
+        [TRANSLATION_COMBO_SENTINEL_NONE, '1'],
+        [TRANSLATION_COMBO_SENTINEL_NONE]
+      )
+    ).toEqual(['1']);
+  });
+
+  it('keeps no translations when chosen while languages were selected', () => {
+    expect(
+      normalizeTranslationComboboxValues(
+        [TRANSLATION_COMBO_SENTINEL_NONE, '1', '2'],
+        ['1', '2']
+      )
     ).toEqual([TRANSLATION_COMBO_SENTINEL_NONE]);
   });
 

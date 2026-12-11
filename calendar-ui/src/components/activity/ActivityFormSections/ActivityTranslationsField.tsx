@@ -125,7 +125,8 @@ export function ActivityTranslationsField({
               onValueChange={(selected) => {
                 if (lookupIds == null) return;
                 const normalized = normalizeTranslationComboboxValues(
-                  selected.map((o) => o.value)
+                  selected.map((o) => o.value),
+                  selectedValues
                 );
                 const fields = comboboxValuesToTranslationFields(
                   normalized,
