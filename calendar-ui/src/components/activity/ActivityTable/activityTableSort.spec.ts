@@ -36,6 +36,7 @@ const mockRow = (overrides: Partial<ActivityTableRow>): ActivityTableRow => ({
   eventPlannerLeadIds: [],
   leadTeamId: null,
   leadOrganizationId: null,
+  leadOrganizationIsFreeform: true,
   commsContactLeadUserId: null,
   commsContactUserIds: [],
   translationsRequired: [],

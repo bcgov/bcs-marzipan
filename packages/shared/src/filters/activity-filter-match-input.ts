@@ -31,6 +31,11 @@ export interface ActivityFilterMatchInput {
   /** Lead organization id (legacy filters used ministry ids; same integer for ministry orgs). */
   leadOrganizationId: number | null;
   leadOrgId: number | null;
+  /** True when lead org is freeform or missing (matches {@link LEAD_ORG_FILTER_OTHER_ID}). */
+  leadOrganizationIsFreeform: boolean;
+  createdDateTime: string | null;
+  /** Client-visible last update instant (public last updated). */
+  lastUpdatedDateTime: string | null;
   commsContactLeadUserId: number | null;
   eventPlannerLeadIds: number[];
   translationsRequiredStatusId: number | null;
@@ -51,6 +56,20 @@ export interface ActivityFilterMatchInput {
 /** Activity list/report row or full response — fields needed for filter matching. */
 export type ActivityFilterSource = ActivityListItem | ActivityResponse;
 
+function resolveLeadOrganizationFromDetails(
+  organizationDetails: ActivityFilterSource['organizationDetails']
+): { catalogId: number | null; isFreeform: boolean } {
+  const lead = organizationDetails?.find((o) => o.isLead);
+  if (!lead) {
+    return { catalogId: null, isFreeform: true };
+  }
+  const orgId = lead.organizationId;
+  if (typeof orgId === 'number' && Number.isFinite(orgId) && orgId > 0) {
+    return { catalogId: orgId, isFreeform: false };
+  }
+  return { catalogId: null, isFreeform: true };
+}
+
 /**
  * Maps an activity list/report row or full response to the shared filter-match input.
  * Used by the Reports server path and any consumer holding the API response.
@@ -59,6 +78,9 @@ export function activityResponseToFilterMatchInput(
   activity: ActivityFilterSource
 ): ActivityFilterMatchInput {
   const commsLead = activity.commsContacts.find((c) => c.isLead);
+  const leadOrg = resolveLeadOrganizationFromDetails(
+    activity.organizationDetails
+  );
   return {
     id: activity.id,
     startDate: activity.startDate,
@@ -71,12 +93,11 @@ export function activityResponseToFilterMatchInput(
     timeStatusName: activity.timeStatus ?? '',
     tagIds: activity.tags.map((t) => t.id),
     leadTeamId: activity.leadTeamId ?? null,
-    leadOrganizationId:
-      activity.organizationDetails?.find((o) => o.isLead)?.organizationId ??
-      null,
-    leadOrgId:
-      activity.organizationDetails?.find((o) => o.isLead)?.organizationId ??
-      null,
+    leadOrganizationId: leadOrg.catalogId,
+    leadOrgId: leadOrg.catalogId,
+    leadOrganizationIsFreeform: leadOrg.isFreeform,
+    createdDateTime: activity.createdDateTime ?? null,
+    lastUpdatedDateTime: activity.publicLastUpdatedDateTime ?? null,
     commsContactLeadUserId: commsLead?.userId ?? null,
     eventPlannerLeadIds: activity.eventPlannerLeadIds ?? [],
     translationsRequiredStatusId: activity.translationsRequiredStatusId ?? null,

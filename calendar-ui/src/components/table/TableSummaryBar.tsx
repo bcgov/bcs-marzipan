@@ -200,11 +200,13 @@ function FilterSummaryWithPopover({
   filterDetailLines,
   filterPopoverScrollClassName,
   ariaLabel,
+  collapseSummaryOnNarrow = false,
 }: {
   summaryText: string;
   filterDetailLines: TableSummaryFilterDetailLine[];
   filterPopoverScrollClassName: string;
   ariaLabel: string;
+  collapseSummaryOnNarrow?: boolean;
 }) {
   return (
     <span
@@ -216,7 +218,16 @@ function FilterSummaryWithPopover({
         scrollClassName={filterPopoverScrollClassName}
         ariaLabel={ariaLabel}
       />
-      <span className="min-w-0 wrap-break-word">{summaryText}</span>
+      {collapseSummaryOnNarrow ? (
+        <>
+          <span className="min-w-0 wrap-break-word md:hidden">Filtering</span>
+          <span className="hidden min-w-0 wrap-break-word md:inline">
+            {summaryText}
+          </span>
+        </>
+      ) : (
+        <span className="min-w-0 wrap-break-word">{summaryText}</span>
+      )}
     </span>
   );
 }
@@ -231,6 +242,7 @@ function FilterSummaryContent({
   appliedSavedFilterName,
   onClearFilters,
   filterExpandedToggle,
+  collapseSummaryOnNarrow = false,
 }: {
   filterParenthetical: string;
   savedFilterParenthetical: string;
@@ -241,6 +253,7 @@ function FilterSummaryContent({
   appliedSavedFilterName: string | null;
   onClearFilters?: () => void;
   filterExpandedToggle?: TableFilterSummaryExpandedToggle;
+  collapseSummaryOnNarrow?: boolean;
 }) {
   const showFilterRow =
     showSavedFilterSummary ||
@@ -269,6 +282,7 @@ function FilterSummaryContent({
               ? `Filtering by ${appliedSavedFilterName}. Show filter details.`
               : `${filterParenthetical} Show filter details.`
           }
+          collapseSummaryOnNarrow={collapseSummaryOnNarrow}
         />
       ) : null}
       {filterExpandedToggle ? (
@@ -329,6 +343,8 @@ export interface TableFilterSummaryProps {
   supplementalAppliedFilterTypeLabels?: string[];
   /** Report dialogs: show/hide filter controls in the summary row (before Reset all). */
   filterExpandedToggle?: TableFilterSummaryExpandedToggle;
+  /** On small viewports, show info + “Filtering” instead of the full parenthetical. */
+  collapseSummaryOnNarrow?: boolean;
   className?: string;
 }
 
@@ -340,6 +356,7 @@ export function TableFilterSummary({
   filterDetailLines = [],
   supplementalAppliedFilterTypeLabels = [],
   filterExpandedToggle,
+  collapseSummaryOnNarrow = false,
   className,
 }: TableFilterSummaryProps) {
   const {
@@ -378,6 +395,7 @@ export function TableFilterSummary({
         appliedSavedFilterName={appliedSavedFilterName}
         onClearFilters={onClearFilters}
         filterExpandedToggle={filterExpandedToggle}
+        collapseSummaryOnNarrow={collapseSummaryOnNarrow}
       />
     </div>
   );

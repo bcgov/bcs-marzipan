@@ -119,6 +119,7 @@ export function ActivityTableFrame({
     statusOptions,
     tagOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationOptions,
@@ -144,6 +145,7 @@ export function ActivityTableFrame({
       translationStatusOptions={translationStatusOptions}
       translationOptions={translationOptions}
       leadTeamOptions={leadTeamOptions}
+      leadOrganizationOptions={leadOrganizationOptions}
       commsContactOptions={commsContactOptions}
       eventPlannerOptions={eventPlannerOptions}
       savedFilters={savedFiltersHook}
@@ -160,15 +162,12 @@ export function ActivityTableFrame({
       appliedFilterTypeLabels={appliedFilterTypeLabels}
       filterDetailLines={filterDetailLines}
       onClearFilters={tableSummaryOnClearFilters}
+      collapseSummaryOnNarrow
+      className="min-w-0"
     />
   );
 
-  const filterSection = (
-    <FilterSection>
-      {filterBar}
-      {filterSummary}
-    </FilterSection>
-  );
+  const filterSection = <FilterSection>{filterBar}</FilterSection>;
 
   const bulkTargetCount =
     bulkDialog != null
@@ -287,8 +286,17 @@ export function ActivityTableFrame({
       count={sortedData.length}
       singularLabel="activity"
       pluralLabel="activities"
-      showCount={bulkSelectionLeading == null}
-      leading={bulkSelectionLeading}
+      showCount={false}
+      leading={
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          {bulkSelectionLeading ?? (
+            <span className="shrink-0 leading-normal font-medium">
+              Showing {sortedData.length} activities
+            </span>
+          )}
+          {filterSummary}
+        </span>
+      }
       filters={booleanFilters}
       actions={columnsMenu}
     />
