@@ -33,6 +33,7 @@ vi.mock('@/hooks/useLookups', () => ({
   useUsers: () => ({ data: [] }),
   useEventPlanners: () => ({ data: [] }),
   useTeams: () => ({ data: [] }),
+  useOrganizations: () => ({ data: [] }),
   useTranslationLanguages: () => ({ data: [], isLoading: false }),
   useTranslationRequiredStatuses: () => ({ data: [] }),
   useReports: () => ({

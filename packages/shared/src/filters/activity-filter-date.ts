@@ -1,4 +1,7 @@
-import type { DateRangeValue } from '../activity-filter-state';
+import type {
+  BoundedCalendarDateRange,
+  DateRangeValue,
+} from '../activity-filter-state';
 import { pacificDayKey } from '../datetime/calendar';
 import type { CalendarDateString } from '../datetime/types';
 
@@ -151,6 +154,44 @@ export function activityReportDisplayDayKey(
   }
   const key = span.start < reportRange.start ? reportRange.start : span.start;
   return key as CalendarDateString;
+}
+
+/** True when a bounded audit date range has at least one bound set. */
+export function isBoundedCalendarDateRangeActive(
+  range: BoundedCalendarDateRange
+): boolean {
+  return range.startDate.trim() !== '' || range.endDate.trim() !== '';
+}
+
+/**
+ * True when a UTC instant's Pacific calendar day falls within `range` (inclusive).
+ * Missing or unparseable instants do not match when the range is active.
+ */
+export function pacificDayInstantInBoundedRange(
+  isoUtc: string | null | undefined,
+  range: BoundedCalendarDateRange
+): boolean {
+  if (!isBoundedCalendarDateRangeActive(range)) return true;
+  const day = pacificDayKey(isoUtc);
+  if (day == null) return false;
+  if (range.startDate !== '' && day < range.startDate) return false;
+  if (range.endDate !== '' && day > range.endDate) return false;
+  return true;
+}
+
+/**
+ * True when a bounded range could include calendar days before `todayPacific`
+ * (used to decide whether to load legacy list rows alongside CorpCal activities).
+ */
+export function boundedCalendarDateRangeReachesPast(
+  range: BoundedCalendarDateRange,
+  todayPacific: string | null = pacificDayKey(new Date())
+): boolean {
+  if (!isBoundedCalendarDateRangeActive(range) || todayPacific == null) {
+    return false;
+  }
+  const lowerOpen = range.startDate === '';
+  return lowerOpen || range.startDate < todayPacific;
 }
 
 /**

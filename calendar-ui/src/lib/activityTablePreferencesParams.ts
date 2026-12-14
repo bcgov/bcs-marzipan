@@ -1,4 +1,5 @@
 import {
+  coerceActivityFilterStateFromRecord,
   DEFAULT_ACTIVITY_FILTER_STATE,
   type ActivityFilterState,
 } from '@corpcal/shared';
@@ -189,6 +190,11 @@ function parseFromSearchParams(
     eventPlannerLeadIds,
     translationRequiredStatusIds,
     translationLanguageIds,
+    leadOrganizationIds: [],
+    createdDateRange: { ...DEFAULT_ACTIVITY_FILTER_STATE.createdDateRange },
+    lastUpdatedDateRange: {
+      ...DEFAULT_ACTIVITY_FILTER_STATE.lastUpdatedDateRange,
+    },
   };
 
   return {
@@ -324,6 +330,12 @@ function parseFromStorage(): ActivityTablePreferences | null {
           eventPlannerLeadIds,
           translationRequiredStatusIds,
           translationLanguageIds,
+          leadOrganizationIds:
+            coerceActivityFilterStateFromRecord(rawFilter).leadOrganizationIds,
+          createdDateRange:
+            coerceActivityFilterStateFromRecord(rawFilter).createdDateRange,
+          lastUpdatedDateRange:
+            coerceActivityFilterStateFromRecord(rawFilter).lastUpdatedDateRange,
         };
       }
     }

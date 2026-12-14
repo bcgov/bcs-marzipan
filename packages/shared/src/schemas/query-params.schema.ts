@@ -79,6 +79,14 @@ export const filterActivitiesQuerySchema = z.object({
   activityStatusIds: commaSeparatedIntArray(),
   activityIds: commaSeparatedIntArrayPreserveEmpty(),
   leadTeamIds: commaSeparatedIntArray(),
+  leadOrganizationIds: commaSeparatedIntArray(),
+  /** Freeform or missing lead org (OR with catalog ids in `leadOrganizationIds`). */
+  leadOrganizationIncludesOther: z
+    .string()
+    .optional()
+    .transform((val): boolean | undefined =>
+      val === undefined ? undefined : val === 'true'
+    ),
   commsContactLeadUserIds: commaSeparatedIntArray(),
   flagAssigneeUserIds: commaSeparatedIntArray(),
   sharedWithTeamIds: commaSeparatedIntArray(),
@@ -91,6 +99,10 @@ export const filterActivitiesQuerySchema = z.object({
   lookAheadSectionValues: commaSeparatedStringArray(),
   dateConfirmedFilter: confirmedFilterEnum.optional(),
   timeConfirmedFilter: confirmedFilterEnum.optional(),
+  createdDateFrom: z.string().date().optional(),
+  createdDateTo: z.string().date().optional(),
+  lastUpdatedDateFrom: z.string().date().optional(),
+  lastUpdatedDateTo: z.string().date().optional(),
   search: z.string().optional(),
   city: z.string().optional(),
   isIssue: z
@@ -146,6 +158,7 @@ export const FILTER_ACTIVITIES_INT_ARRAY_KEYS = [
   'activityStatusIds',
   'activityIds',
   'leadTeamIds',
+  'leadOrganizationIds',
   'commsContactLeadUserIds',
   'flagAssigneeUserIds',
   'sharedWithTeamIds',

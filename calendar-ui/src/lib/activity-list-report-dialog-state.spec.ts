@@ -20,6 +20,7 @@ const emptyContext = {
   statusOptions: [],
   tagOptions: [],
   leadTeamOptions: [],
+  leadOrganizationOptions: [],
   commsContactOptions: [],
   eventPlannerOptions: [],
   translationOptions: [],

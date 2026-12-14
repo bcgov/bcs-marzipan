@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
+import {
+  DEFAULT_ACTIVITY_FILTER_STATE,
+  LEAD_ORG_FILTER_OTHER_ID,
+} from '@corpcal/shared';
 import type { ActivityListItem } from '@corpcal/shared/api/types';
 import type { UpdateActivityRequest } from '@corpcal/shared/schemas';
 import { createMockActivityListItem } from '@corpcal/shared/test-utils';
@@ -50,6 +53,7 @@ function makeRow(overrides: Partial<ActivityTableRow> = {}): ActivityTableRow {
     eventPlannerLeadIds: [],
     leadTeamId: null,
     leadOrganizationId: null,
+    leadOrganizationIsFreeform: true,
     commsContactLeadUserId: null,
     commsContactUserIds: [],
     translationsRequired: [],
@@ -514,6 +518,43 @@ describe('filterActivityRowsByFilters', () => {
       translationRequiredStatusIds: [2],
     });
     expect(result.map((r) => r.id)).toEqual([1, 4]);
+  });
+
+  it('includes legacy rows without lead org when filtering Lead org Other', () => {
+    const legacyRow = mapLegacyActivityToTableRow({
+      id: 1,
+      displayId: 'LEG-1',
+      title: 'Legacy',
+      summary: null,
+      startDate: null,
+      endDate: null,
+      activityStatusId: 1,
+      activityStatus: 'Archived',
+      lookAheadStatus: null,
+      leadOrgName: null,
+      ministryName: null,
+      locationName: null,
+      commsMaterials: [],
+      translations: [],
+      commsContactName: null,
+      categories: [],
+      tags: [],
+      createdDateTime: null,
+      importedAt: null,
+    });
+    expect(legacyRow.leadOrganizationIsFreeform).toBe(true);
+
+    const corpRow = makeRow({
+      id: 2,
+      leadOrganizationId: 100,
+      leadOrganizationIsFreeform: false,
+    });
+
+    const result = filterActivityRowsByFilters([legacyRow, corpRow], {
+      ...DEFAULT_ACTIVITY_FILTER_STATE,
+      leadOrganizationIds: [LEAD_ORG_FILTER_OTHER_ID],
+    });
+    expect(result.map((r) => r.id)).toEqual([-1]);
   });
 });
 

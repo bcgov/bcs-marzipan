@@ -5,6 +5,7 @@ import {
   type ActivityFilterState,
 } from '../activity-filter-state';
 import { activityFilterStateToQueryParams } from './activityFilterStateToQueryParams';
+import { LEAD_ORG_FILTER_OTHER_ID } from './lead-org-filter';
 
 const pastRange = {
   startDate: '2020-01-01',
@@ -110,5 +111,54 @@ describe('activityFilterStateToQueryParams', () => {
     expect(result.tagIds).toEqual([1, 2]);
     expect(result.categoryIds).toEqual([1, 2]);
     expect(result.leadTeamIds).toEqual([10]);
+  });
+
+  it('maps lead organization Other to leadOrganizationIncludesOther without -1 on the wire', () => {
+    const onlyOther = activityFilterStateToQueryParams(
+      {
+        filterState: {
+          ...DEFAULT_ACTIVITY_FILTER_STATE,
+          leadOrganizationIds: [LEAD_ORG_FILTER_OTHER_ID],
+        },
+      },
+      {},
+      false
+    );
+    expect(onlyOther.leadOrganizationIds).toBeUndefined();
+    expect(onlyOther.leadOrganizationIncludesOther).toBe(true);
+
+    const mixed = activityFilterStateToQueryParams(
+      {
+        filterState: {
+          ...DEFAULT_ACTIVITY_FILTER_STATE,
+          leadOrganizationIds: [7, LEAD_ORG_FILTER_OTHER_ID],
+        },
+      },
+      {},
+      false
+    );
+    expect(mixed.leadOrganizationIds).toEqual([7]);
+    expect(mixed.leadOrganizationIncludesOther).toBe(true);
+  });
+
+  it('maps audit date ranges to created/lastUpdated query bounds', () => {
+    const result = activityFilterStateToQueryParams(
+      {
+        filterState: {
+          ...DEFAULT_ACTIVITY_FILTER_STATE,
+          createdDateRange: { startDate: '2025-01-01', endDate: '2025-01-31' },
+          lastUpdatedDateRange: {
+            startDate: '2025-02-01',
+            endDate: '',
+          },
+        },
+      },
+      {},
+      false
+    );
+    expect(result.createdDateFrom).toBe('2025-01-01');
+    expect(result.createdDateTo).toBe('2025-01-31');
+    expect(result.lastUpdatedDateFrom).toBe('2025-02-01');
+    expect(result.lastUpdatedDateTo).toBeUndefined();
   });
 });

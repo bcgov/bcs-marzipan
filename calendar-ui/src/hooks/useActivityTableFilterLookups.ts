@@ -4,11 +4,13 @@ import {
   formatLanguageTagForDisplay,
   type ActivityStatusArchiveIds,
 } from '@corpcal/shared';
+import type { LeadOrgFilterOption } from '@/components/activity/ActivityTable/LeadOrgFilterPanel';
 import type { LeadTeamFilterOption } from '@/components/activity/ActivityTable/LeadTeamFilterPanel';
 import {
   useActivityStatuses,
   useCategories,
   useEventPlanners,
+  useOrganizations,
   useTags,
   useTeams,
   useTranslationLanguages,
@@ -27,6 +29,7 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
   statusOptions: { value: string; label: string }[];
   tagOptions: { value: string; label: string }[];
   leadTeamOptions: LeadTeamFilterOption[];
+  leadOrganizationOptions: LeadOrgFilterOption[];
   commsContactOptions: { value: string; label: string }[];
   eventPlannerOptions: { value: string; label: string }[];
   translationOptions: { value: string; label: string }[];
@@ -41,6 +44,7 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
   const { data: usersForFilter = [] } = useUsers();
   const { data: eventPlannersForFilter = [] } = useEventPlanners();
   const { data: teamsForFilter = [] } = useTeams();
+  const { data: organizationsForFilter = [] } = useOrganizations();
   const { data: translationLanguagesForFilter = [] } =
     useTranslationLanguages();
   const { data: translationRequiredStatusesForFilter = [] } =
@@ -86,6 +90,25 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
           label: c.displayName ?? c.name,
         })),
     [categoriesForFilter]
+  );
+
+  const leadOrganizationOptions = useMemo((): LeadOrgFilterOption[] => {
+    return organizationsForFilter.map((item) => ({
+      value: item.value,
+      label: item.label,
+      organizationTypeId: item.organizationTypeId,
+      organizationTypeDisplayName: item.organizationTypeDisplayName,
+      organizationTypeSortOrder: item.organizationTypeSortOrder,
+    }));
+  }, [organizationsForFilter]);
+
+  const leadOrganizationSummaryOptions = useMemo(
+    () =>
+      leadOrganizationOptions.map((o) => ({
+        value: String(o.value),
+        label: o.label,
+      })),
+    [leadOrganizationOptions]
   );
 
   const leadTeamOptions = useMemo((): LeadTeamFilterOption[] => {
@@ -145,6 +168,7 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
       categoryOptions,
       tagOptions,
       leadTeamOptions,
+      leadOrganizationOptions: leadOrganizationSummaryOptions,
       commsContactOptions,
       eventPlannerOptions,
       translationStatusOptions,
@@ -155,6 +179,7 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
       categoryOptions,
       tagOptions,
       leadTeamOptions,
+      leadOrganizationSummaryOptions,
       commsContactOptions,
       eventPlannerOptions,
       translationStatusOptions,
@@ -168,6 +193,7 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
     tagOptions,
     categoryOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationOptions,

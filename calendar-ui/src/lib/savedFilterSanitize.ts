@@ -4,6 +4,8 @@ import {
   hasDisallowedActivityFilterStateKeys,
   isCommitableActivityListDateRange,
   isDateRangeActive,
+  isLeadOrgFilterOtherId,
+  LEAD_ORG_FILTER_OTHER_ID,
   type ActivityFilterState,
 } from '@corpcal/shared';
 import { normalizeActivityListDateRange } from '@/lib/activity-list-date-range';
@@ -71,6 +73,7 @@ export interface ValidFilterLookups {
   teamIdsByMinistryId?: ReadonlyMap<number, readonly number[]>;
   translationStatusIds?: ReadonlySet<number>;
   translationLanguageIds?: ReadonlySet<number>;
+  organizationIds?: ReadonlySet<number>;
 }
 
 /**
@@ -148,6 +151,17 @@ export function sanitizeSavedFilterPayload(
   );
   if (translationLangResult.removed) hadInvalid = true;
 
+  const rawLeadOrgIds = sanitizeIdArray(record.leadOrganizationIds, undefined);
+  const wantsOther = rawLeadOrgIds.ids.some((id) => isLeadOrgFilterOtherId(id));
+  const catalogLeadOrgResult = sanitizeIdArray(
+    rawLeadOrgIds.ids.filter((id) => !isLeadOrgFilterOtherId(id)),
+    lookups?.organizationIds
+  );
+  if (catalogLeadOrgResult.removed) hadInvalid = true;
+  const leadOrganizationIds = wantsOther
+    ? [...catalogLeadOrgResult.ids, LEAD_ORG_FILTER_OTHER_ID]
+    : catalogLeadOrgResult.ids;
+
   const dateRange = normalizeActivityListDateRange(base.dateRange);
   if (
     !isCommitableActivityListDateRange(base.dateRange) &&
@@ -168,6 +182,9 @@ export function sanitizeSavedFilterPayload(
       leadTeamIds: teamResult.ids,
       translationRequiredStatusIds: translationStatusResult.ids,
       translationLanguageIds: translationLangResult.ids,
+      leadOrganizationIds,
+      createdDateRange: base.createdDateRange,
+      lastUpdatedDateRange: base.lastUpdatedDateRange,
     },
     searchKeyword: payload.searchKeyword ?? '',
     hadInvalidValues: hadInvalid,

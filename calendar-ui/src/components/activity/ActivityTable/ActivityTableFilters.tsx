@@ -2,7 +2,9 @@ import { Search, X } from 'lucide-react';
 import { useCallback, useMemo, type ReactNode } from 'react';
 
 import {
+  EMPTY_BOUNDED_CALENDAR_DATE_RANGE,
   hasActivityFilterCriteria,
+  isBoundedCalendarDateRangeActive,
   isCommitableActivityListDateRange,
   type ActivityFilterState,
 } from '@corpcal/shared';
@@ -27,6 +29,7 @@ import {
 } from '@/lib/savedFilterSanitize';
 import type { OptionItem } from '@/schemas/types';
 
+import { AuditDateRangeFilterPanel } from './AuditDateRangeFilterPanel';
 import {
   CategoriesFilterPanel,
   type CategoryFilterOption,
@@ -35,6 +38,10 @@ import {
   IdSearchableFilterPanel,
   type IdSearchableFilterOption,
 } from './IdSearchableFilterPanel';
+import {
+  LeadOrgFilterPanel,
+  type LeadOrgFilterOption,
+} from './LeadOrgFilterPanel';
 import {
   LeadTeamFilterPanel,
   type LeadTeamFilterOption,
@@ -96,6 +103,7 @@ export interface ActivityTableFiltersProps {
   statusOptions: OptionItem[];
   tagOptions: TagFilterOption[];
   leadTeamOptions: LeadTeamFilterOption[];
+  leadOrganizationOptions: LeadOrgFilterOption[];
   commsContactOptions: LeadFilterOption[];
   eventPlannerOptions: LeadFilterOption[];
   translationStatusOptions: TranslationStatusFilterOption[];
@@ -107,6 +115,11 @@ export interface ActivityTableFiltersProps {
     appliedFrom: { id: number; name: string }
   ) => void;
   activeSavedFilterId?: number | null;
+  /** Overrides default saved-filter parsing (e.g. Look Ahead projection). */
+  parseSavedFilterForDraft?: (savedFilter: SavedFilterResponse) => {
+    filterState: ActivityFilterState;
+    searchKeyword: string;
+  };
   /** Resets search, saved filter selection, and filter state to the view baseline. */
   onResetAll?: () => void;
   /** When true, overflow filter trigger shows a clear-all control wired to `onResetAll`. */
@@ -135,6 +148,7 @@ export function ActivityTableFilters({
   statusOptions,
   tagOptions,
   leadTeamOptions,
+  leadOrganizationOptions,
   commsContactOptions,
   eventPlannerOptions,
   translationStatusOptions,
@@ -142,6 +156,7 @@ export function ActivityTableFilters({
   savedFilters,
   onApplySavedFilter,
   activeSavedFilterId = null,
+  parseSavedFilterForDraft: parseSavedFilterForDraftOverride,
   onResetAll,
   hasClearableFilters = false,
   includeScheduledDateFilter = true,
@@ -161,6 +176,10 @@ export function ActivityTableFilters({
       categoryOptions,
       tagOptions,
       leadTeamOptions,
+      leadOrganizationOptions: leadOrganizationOptions.map((o) => ({
+        value: String(o.value),
+        label: o.label,
+      })),
       commsContactOptions,
       eventPlannerOptions,
       translationStatusOptions,
@@ -172,6 +191,7 @@ export function ActivityTableFilters({
     categoryOptions,
     tagOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationStatusOptions,
@@ -188,6 +208,10 @@ export function ActivityTableFilters({
         commsContactOptions,
         eventPlannerOptions,
         leadTeamOptions,
+        leadOrganizationOptions: leadOrganizationOptions.map((o) => ({
+          value: String(o.value),
+          label: o.label,
+        })),
         translationStatusOptions,
         translationOptions,
       }),
@@ -198,12 +222,13 @@ export function ActivityTableFilters({
       commsContactOptions,
       eventPlannerOptions,
       leadTeamOptions,
+      leadOrganizationOptions,
       translationStatusOptions,
       translationOptions,
     ]
   );
 
-  const parseSavedFilterForDraft = useCallback(
+  const parseSavedFilterForDraftDefault = useCallback(
     (sf: SavedFilterResponse) => {
       const { filterState: parsed, searchKeyword: sk } =
         sanitizeSavedFilterPayload(
@@ -217,6 +242,9 @@ export function ActivityTableFilters({
     },
     [validFilterLookupsForPreview]
   );
+
+  const parseSavedFilterForDraft =
+    parseSavedFilterForDraftOverride ?? parseSavedFilterForDraftDefault;
 
   const onCommitDateRange = useCallback(
     (dateRange: ActivityFilterState['dateRange']) => {
@@ -372,7 +400,7 @@ export function ActivityTableFilters({
       },
       {
         key: 'lead',
-        label: 'Lead',
+        label: 'Team/ministry',
         panel: (
           <LeadTeamFilterPanel
             teamOptions={leadTeamOptions}
@@ -387,7 +415,7 @@ export function ActivityTableFilters({
           count: filterState.leadTeamIds.length,
           onClear: () =>
             onFilterStateChange({ ...filterState, leadTeamIds: [] }),
-          clearAriaLabel: 'Clear Lead filter',
+          clearAriaLabel: 'Clear Team/ministry filter',
         },
       },
       buildIdArrayFilterSlot(
@@ -489,6 +517,26 @@ export function ActivityTableFilters({
           clearAriaLabel: 'Clear Translations filter',
         },
       },
+      {
+        key: 'leadOrganization',
+        label: 'Lead org',
+        panel: (
+          <LeadOrgFilterPanel
+            organizationOptions={leadOrganizationOptions}
+            selectedIds={filterState.leadOrganizationIds}
+            onSelectedIdsChange={(leadOrganizationIds) =>
+              onFilterStateChange({ ...filterState, leadOrganizationIds })
+            }
+          />
+        ),
+        triggerProps: {
+          active: filterState.leadOrganizationIds.length > 0,
+          count: filterState.leadOrganizationIds.length,
+          onClear: () =>
+            onFilterStateChange({ ...filterState, leadOrganizationIds: [] }),
+          clearAriaLabel: 'Clear Lead org filter',
+        },
+      },
       buildIdArrayFilterSlot(
         'eventPlanner',
         'Event planner',
@@ -499,6 +547,62 @@ export function ActivityTableFilters({
         'Search event planners...',
         'Search event planners'
       ),
+      {
+        key: 'createdDate',
+        label: 'Created',
+        panel: (
+          <AuditDateRangeFilterPanel
+            title="Created date"
+            value={filterState.createdDateRange}
+            onChange={(createdDateRange) =>
+              onFilterStateChange({ ...filterState, createdDateRange })
+            }
+          />
+        ),
+        triggerProps: {
+          active: isBoundedCalendarDateRangeActive(
+            filterState.createdDateRange
+          ),
+          count: isBoundedCalendarDateRangeActive(filterState.createdDateRange)
+            ? 1
+            : 0,
+          onClear: () =>
+            onFilterStateChange({
+              ...filterState,
+              createdDateRange: { ...EMPTY_BOUNDED_CALENDAR_DATE_RANGE },
+            }),
+          clearAriaLabel: 'Clear Created filter',
+        },
+      },
+      {
+        key: 'lastUpdatedDate',
+        label: 'Last updated',
+        panel: (
+          <AuditDateRangeFilterPanel
+            title="Last updated date"
+            value={filterState.lastUpdatedDateRange}
+            onChange={(lastUpdatedDateRange) =>
+              onFilterStateChange({ ...filterState, lastUpdatedDateRange })
+            }
+          />
+        ),
+        triggerProps: {
+          active: isBoundedCalendarDateRangeActive(
+            filterState.lastUpdatedDateRange
+          ),
+          count: isBoundedCalendarDateRangeActive(
+            filterState.lastUpdatedDateRange
+          )
+            ? 1
+            : 0,
+          onClear: () =>
+            onFilterStateChange({
+              ...filterState,
+              lastUpdatedDateRange: { ...EMPTY_BOUNDED_CALENDAR_DATE_RANGE },
+            }),
+          clearAriaLabel: 'Clear Last updated filter',
+        },
+      },
     ],
     [
       filterState,
@@ -518,6 +622,7 @@ export function ActivityTableFilters({
       translationStatusOptions,
       translationOptions,
       leadTeamOptions,
+      leadOrganizationOptions,
       commsContactOptions,
       eventPlannerOptions,
     ]
@@ -527,7 +632,7 @@ export function ActivityTableFilters({
     <div
       className="flex flex-nowrap items-center gap-2"
       role="search"
-      aria-label="Filter activities by date, category, lead team, comms contact, status, Look Ahead, tags, translations, event planner, and keyword"
+      aria-label="Filter activities by date, category, team, comms contact, status, Look Ahead, tags, translations, lead org, event planner, created, last updated, and keyword"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="relative max-w-md min-w-[240px] shrink-0">
