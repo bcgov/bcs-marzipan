@@ -34,6 +34,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SettingsSectionId } from '@/contexts/SettingsSectionContext';
 import { useLookupReorderInteraction } from '@/hooks/useLookupReorderInteraction';
+import { useReorderRowHighlight } from '@/hooks/useReorderRowHighlight';
 import {
   ClientValidationError,
   showErrorToast,
@@ -305,6 +306,13 @@ export function GenericLookupAdmin<T extends BaseLookupItem>({
     return matched;
   }, [data, filter, getItemName, search, showStatusFilter]);
 
+  const {
+    highlightedRowIds,
+    highlightTicks,
+    flashReorderedRows,
+    clearHighlight,
+  } = useReorderRowHighlight();
+
   const reorderMutation = useMutation({
     mutationFn: async (ids: number[]) => {
       await api.put(`${apiEndpoint}/order`, { ids });
@@ -313,12 +321,15 @@ export function GenericLookupAdmin<T extends BaseLookupItem>({
       invalidateReorderCaches();
     },
     onError: (error: unknown) => {
+      clearHighlight();
       invalidateReorderCaches();
       showErrorToast(error);
     },
   });
 
   const saveOrder = (orderedIds: number[]) => {
+    const beforeIds = filteredData.map((item) => item.id);
+    flashReorderedRows(beforeIds, orderedIds);
     const position = new Map(orderedIds.map((id, index) => [id, index + 1]));
     queryClient.setQueryData<T[]>(queryKey, (old) =>
       old?.map((item) => ({
@@ -640,6 +651,8 @@ export function GenericLookupAdmin<T extends BaseLookupItem>({
                     ? (rowId) => handleMoveRow(rowId, 'down')
                     : undefined
                 }
+                highlightedRowIds={highlightedRowIds}
+                highlightTicks={highlightTicks}
               />
             </div>
           </div>
