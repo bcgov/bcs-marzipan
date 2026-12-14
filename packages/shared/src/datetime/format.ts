@@ -12,6 +12,7 @@
  *    CORP_PACIFIC_TIME_ZONE` so output is independent of `process.env.TZ`.
  */
 
+import { collapseWhitespaceRuns } from '../utils/collapseWhitespaceRuns';
 import { pacificCalendarDateFromInstant, pacificDayKey } from './calendar';
 import {
   CORP_PACIFIC_ABBREV,
@@ -225,9 +226,10 @@ export function formatInstantInPacific(
   const d = toDate(instant);
   if (d == null) return '';
   const datePart = CALENDAR_SHORT_FORMATTER.format(d);
-  const timePart = PACIFIC_TIME_FORMATTER.format(d)
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
+  const timePart = collapseWhitespaceRuns(
+    PACIFIC_TIME_FORMATTER.format(d).toLowerCase(),
+    ' '
+  );
   return `${datePart} ${timePart}`;
 }
 
@@ -246,7 +248,10 @@ export function formatInstantPacificTime(
 ): string {
   const d = toDate(instant);
   if (d == null) return '';
-  return PACIFIC_TIME_FORMATTER.format(d).toLowerCase().replace(/\s+/g, ' ');
+  return collapseWhitespaceRuns(
+    PACIFIC_TIME_FORMATTER.format(d).toLowerCase(),
+    ' '
+  );
 }
 
 /**
@@ -259,9 +264,10 @@ export function formatInstantPacificReleasePreview(
   const d = toDate(instant);
   if (d == null) return '';
   const referenceYear = pacificReferenceYear(options?.referenceInstant);
-  const time = PACIFIC_TIME_FORMATTER.format(d)
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
+  const time = collapseWhitespaceRuns(
+    PACIFIC_TIME_FORMATTER.format(d).toLowerCase(),
+    ' '
+  );
   const dateSuffix = formatReleasePreviewDateSuffixFromInstant(
     d,
     referenceYear
@@ -313,9 +319,10 @@ export function formatPacificFooterTimestamp(
   const weekday = PACIFIC_WEEKDAY_FORMATTER.format(d);
   const month = PACIFIC_MONTH_SHORT_FORMATTER.format(d);
   const day = PACIFIC_DAY_FORMATTER.format(d);
-  const time = PACIFIC_TIME_FORMATTER.format(d)
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
+  const time = collapseWhitespaceRuns(
+    PACIFIC_TIME_FORMATTER.format(d).toLowerCase(),
+    ' '
+  );
   return `${weekday} ${month} ${day}, ${time}`;
 }
 

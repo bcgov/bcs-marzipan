@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { removeWhitespace } from '../utils/collapseWhitespaceRuns';
+
 /**
  * Team API Schemas
  *
@@ -11,7 +13,7 @@ import { z } from 'zod';
 /** Matches `teams.abbreviation` in DB: trim, strip spaces, 1–6 chars. */
 const teamAbbreviationValueSchema = z
   .string()
-  .transform((s) => s.trim().replace(/\s+/g, ''))
+  .transform((s) => removeWhitespace(s.trim()))
   .pipe(
     z
       .string()
