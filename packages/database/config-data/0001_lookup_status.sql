@@ -172,19 +172,21 @@ ON CONFLICT (id) DO UPDATE SET
 
 INSERT INTO categories (id, name, display_name, sort_order, visibility, is_active, description, created_by, last_updated_by)
 VALUES
-  (1, 'event', 'Event', 1, 'global', true, 'Event category', 999, 999),
-  (2, 'release', 'Release', 2, 'global', true, 'Release category', 999, 999),
-  (3, 'awareness', 'Awareness date', 3, 'global', true, 'Awareness category', 999, 999),
-  (4, 'conference', 'Conference / AGM / Forum', 4, 'global', true, 'Conference / AGM / Forum category', 999, 999),
-  (5, 'fyi', 'FYI', 5, 'global', true, 'FYI category (use for internal awareness)', 999, 999),
-  (6, 'social media', 'Social media', 6, 'global', true, 'Social media category', 999, 999),
-  (7, 'speech', 'Speech', 7, 'global', true, 'Speech category', 999, 999),
-  (8, 'tv radio', 'TV/Radio', 8, 'global', true, 'TV/Radio category', 999, 999),
-  (9, 'hq placeholder', 'HQ Placeholder', 9, 'team', true, 'HQ Placeholder category (CCHQ)', 999, 999),
-  (10, 'igrs event', 'IGRS Event', 10, 'team', true, 'IGRS event category', 999, 999),
-  (11, 'half-masting', 'Half-masting', 11, 'team', true, 'Half-masting category', 999, 999),
-  (12, 'national day', 'National day', 12, 'team', true, 'National day category', 999, 999),
-  (13, 'visit', 'Visit', 13, 'team', true, 'Visit category', 999, 999)
+  (1, 'approved event', 'Approved event', 3, 'global', true, 'Approved event category', 999, 999),
+  (2, 'approved release', 'Approved release', 4, 'global', true, 'Approved release category', 999, 999),
+  (14, 'proposed event', 'Proposed event', 1, 'global', true, 'Proposed event category', 999, 999),
+  (15, 'proposed release', 'Proposed release', 2, 'global', true, 'Proposed release category', 999, 999),
+  (3, 'awareness', 'Awareness date', 5, 'global', true, 'Awareness category', 999, 999),
+  (4, 'conference', 'Conference / AGM / Forum', 6, 'global', true, 'Conference / AGM / Forum category', 999, 999),
+  (5, 'fyi', 'FYI', 7, 'global', true, 'FYI category (use for internal awareness)', 999, 999),
+  (6, 'social media', 'Social media', 8, 'global', true, 'Social media category', 999, 999),
+  (7, 'speech', 'Speech', 9, 'global', true, 'Speech category', 999, 999),
+  (8, 'tv radio', 'TV/Radio', 10, 'global', true, 'TV/Radio category', 999, 999),
+  (9, 'hq placeholder', 'HQ Placeholder', 11, 'team', true, 'HQ Placeholder category (CCHQ)', 999, 999),
+  (10, 'igrs event', 'IGRS Event', 12, 'team', true, 'IGRS event category', 999, 999),
+  (11, 'half-masting', 'Half-masting', 13, 'team', true, 'Half-masting category', 999, 999),
+  (12, 'national day', 'National day', 14, 'team', true, 'National day category', 999, 999),
+  (13, 'visit', 'Visit', 15, 'team', true, 'Visit category', 999, 999)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   display_name = EXCLUDED.display_name,
