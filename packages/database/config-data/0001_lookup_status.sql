@@ -213,7 +213,7 @@ VALUES
   (4, 'news release', 'News release', 4, 'NR', 1, 'public', true, true, 'Sister-app news release', 999, 999),
   (6, 'opinion editorial', 'Opinion editorial', 6, 'OP-ED', 6, 'public', true, true, 'Sister-app opinion editorial', 999, 999),
   (7, 'statement', 'Statement', 7, 'STMT', 2, 'public', true, true, 'Sister-app statement', 999, 999),
-  (8, 'report', 'Report', 8, 'RPRT', 8, 'public', true, true, 'Sister-app report', 999, 999)
+  (8, 'report', 'Report', 8, 'REPORT', 8, 'public', true, true, 'Sister-app report', 999, 999)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   display_name = EXCLUDED.display_name,
