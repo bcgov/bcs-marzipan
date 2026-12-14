@@ -1,10 +1,15 @@
 import type { ReportDataResponse } from '../../api/report-data';
 import type { ReportActivityRow } from '../../api/types';
+import type { CalendarDateString } from '../../datetime/types';
 import {
   activityOverlapDayKeysInReportRange,
   activityReportDisplayDayKey,
   type CalendarDateBounds,
 } from '../../filters/activity-filter-date';
+import {
+  compareActivitiesForReport,
+  createCompareActivitiesForReportInDayBucket,
+} from '../compareActivitiesForReport';
 import { resolveLookAheadSectionRows } from '../look-ahead';
 import type { ReportDateRange } from '../normalizeReportActivityDateRange';
 
@@ -21,7 +26,25 @@ export interface PrintReportSortedSection {
   activitiesByKey: Map<string, ReportActivityRow[]>;
 }
 
-/** Buckets by day; preserves chronological order from pre-sorted section activities. */
+function sortReportActivityBuckets(
+  byKey: Map<string, ReportActivityRow[]>,
+  repeatPerOverlappingDay: boolean
+): Map<string, ReportActivityRow[]> {
+  for (const [dayKey, bucket] of byKey) {
+    if (repeatPerOverlappingDay) {
+      bucket.sort(
+        createCompareActivitiesForReportInDayBucket(
+          dayKey as CalendarDateString
+        )
+      );
+    } else {
+      bucket.sort(compareActivitiesForReport);
+    }
+  }
+  return byKey;
+}
+
+/** Groups activities by calendar day; per-day chrome sections sort each bucket for print. */
 function indexActivitiesByDay(
   activities: ReportActivityRow[],
   resolvedDateRange: ReportDateRange | null | undefined,
@@ -67,7 +90,7 @@ function indexActivitiesByDay(
     pushToKey(key, activity);
   }
 
-  return byKey;
+  return sortReportActivityBuckets(byKey, repeatPerOverlappingDay);
 }
 
 export function collectPrintReportSections(

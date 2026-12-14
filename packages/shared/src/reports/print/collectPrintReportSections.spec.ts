@@ -121,7 +121,7 @@ describe('collectPrintReportSections', () => {
     expect(issues.activitiesByKey.size).toBe(1);
   });
 
-  it('preserves chronological section order within a day bucket', () => {
+  it('sorts within a per-day bucket by startTime, not span startDate', () => {
     const data: ReportDataResponse = {
       report: {
         id: 1,
@@ -152,17 +152,17 @@ describe('collectPrintReportSections', () => {
           activities: [
             createMockActivityListItem({
               id: 1,
-              startDate: '2025-06-10',
+              startDate: '2025-06-01',
               endDate: '2025-06-30',
-              startTime: null,
-              title: 'Earlier start',
+              startTime: '14:00',
+              title: 'Spanning afternoon',
             }),
             createMockActivityListItem({
               id: 2,
               startDate: '2025-06-16',
-              endDate: '2025-06-18',
-              startTime: null,
-              title: 'Later start',
+              endDate: '2025-06-16',
+              startTime: '09:00',
+              title: 'Same-day morning',
             }),
           ],
         },
@@ -181,7 +181,7 @@ describe('collectPrintReportSections', () => {
 
     const sections = collectPrintReportSections(data);
     const day = sections[0].activitiesByKey.get('2025-06-16') ?? [];
-    expect(day.map((a) => a.id)).toEqual([1, 2]);
+    expect(day.map((a) => a.id)).toEqual([2, 1]);
   });
 
   it('omits activities when resolvedDateRange is missing', () => {
