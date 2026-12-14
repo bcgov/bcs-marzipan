@@ -22,6 +22,7 @@ import { TeamManagementFilters } from '@/components/teams/TeamManagementFilters'
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useLookupReorderInteraction } from '@/hooks/useLookupReorderInteraction';
+import { useReorderRowHighlight } from '@/hooks/useReorderRowHighlight';
 import { showErrorToast } from '@/lib/error-toast';
 import { lookupQueryKeys } from '@/lib/lookupQueryKeys';
 import {
@@ -91,6 +92,13 @@ export function TeamsTabContent() {
     queryFn: () => fetchTeamsList(!showInactive),
   });
 
+  const {
+    highlightedRowIds,
+    highlightTicks,
+    flashReorderedRows,
+    clearHighlight,
+  } = useReorderRowHighlight();
+
   const reorderMutation = useMutation({
     mutationFn: reorderTeams,
     onSuccess: () => {
@@ -103,6 +111,7 @@ export function TeamsTabContent() {
       });
     },
     onError: (error: unknown) => {
+      clearHighlight();
       void queryClient.invalidateQueries({ queryKey: listQueryKey });
       showErrorToast(error);
     },
@@ -153,6 +162,8 @@ export function TeamsTabContent() {
     isFetchedAfterMount && !reorderMutation.isPending && !isLoading;
 
   const saveOrder = (orderedIds: number[]) => {
+    const beforeIds = sortedTeams.map((item) => item.id);
+    flashReorderedRows(beforeIds, orderedIds);
     const position = new Map(orderedIds.map((id, index) => [id, index + 1]));
     queryClient.setQueryData<TeamListItem[]>(listQueryKey, (old) =>
       old?.map((item) => ({
@@ -392,6 +403,8 @@ export function TeamsTabContent() {
               onMoveDown={
                 canReorder ? (rowId) => handleMoveRow(rowId, 'down') : undefined
               }
+              highlightedRowIds={highlightedRowIds}
+              highlightTicks={highlightTicks}
             />
           )}
         </TableScrollContainer>

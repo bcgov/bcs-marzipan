@@ -25,7 +25,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 
 import { SortIndicator } from '@/components/table/SortIndicator';
 import {
@@ -35,6 +35,7 @@ import {
   tableTh,
   tableThead,
 } from '@/components/table/tableConstants';
+import { useReorderHighlightRow } from '@/hooks/useReorderHighlightRow';
 import type { LookupReorderInteraction } from '@/lib/lookupReorderUiPreferences';
 import { cn } from '@/lib/utils';
 
@@ -71,6 +72,21 @@ interface GenericDataTableProps<T extends object> {
   /** When set with {@link showOrderColumn}, shown in the Order column (e.g. sort index). */
   getOrderDisplayValue?: (row: T) => ReactNode;
   orderColumnClassName?: string;
+  /** Brief yellow row flash after reorder (`live-row-highlight`). */
+  highlightedRowIds?: ReadonlySet<string>;
+  /** Per-row version counter to restart highlight CSS without remounting the row. */
+  highlightTicks?: ReadonlyMap<string, number>;
+}
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value);
+  else if (ref) ref.current = value;
+}
+
+function mergeRefs<T>(...refs: Array<Ref<T> | undefined>) {
+  return (value: T | null) => {
+    for (const ref of refs) assignRef(ref, value);
+  };
 }
 
 function columnLayoutClasses<T extends object>(
@@ -133,12 +149,21 @@ function SortableRow<T extends object>({
   reorderDisabled,
   orderDisplay,
   orderColClassName,
+  highlightedRowIds,
+  highlightTicks,
 }: {
   row: Row<T>;
   reorderDisabled: boolean;
   orderDisplay?: ReactNode;
   orderColClassName: string;
+  highlightedRowIds?: ReadonlySet<string>;
+  highlightTicks?: ReadonlyMap<string, number>;
 }) {
+  const { rowRef, isHighlighted, highlightClass } = useReorderHighlightRow(
+    row.id,
+    highlightedRowIds,
+    highlightTicks
+  );
   const {
     attributes,
     listeners,
@@ -151,14 +176,18 @@ function SortableRow<T extends object>({
 
   return (
     <tr
-      ref={setNodeRef}
+      ref={mergeRefs(setNodeRef, rowRef)}
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
         position: 'relative',
         zIndex: isDragging ? 1 : undefined,
       }}
-      className={cn(tableBodyRow, isDragging && 'bg-slate-100 opacity-80')}
+      className={cn(
+        tableBodyRow,
+        isDragging && 'bg-slate-100 opacity-80',
+        isHighlighted && highlightClass
+      )}
     >
       {row.getVisibleCells().map((cell) => (
         <td
@@ -208,6 +237,8 @@ function StepRowWithOrder<T extends object>({
   onMoveDown,
   orderDisplay,
   orderColClassName,
+  highlightedRowIds,
+  highlightTicks,
 }: {
   row: Row<T>;
   rowIndex: number;
@@ -217,9 +248,20 @@ function StepRowWithOrder<T extends object>({
   onMoveDown?: (rowId: string) => void;
   orderDisplay?: ReactNode;
   orderColClassName: string;
+  highlightedRowIds?: ReadonlySet<string>;
+  highlightTicks?: ReadonlyMap<string, number>;
 }) {
+  const { rowRef, isHighlighted, highlightClass } = useReorderHighlightRow(
+    row.id,
+    highlightedRowIds,
+    highlightTicks
+  );
+
   return (
-    <tr className={tableBodyRow}>
+    <tr
+      ref={rowRef}
+      className={cn(tableBodyRow, isHighlighted && highlightClass)}
+    >
       {row.getVisibleCells().map((cell) => (
         <td
           key={cell.id}
@@ -264,6 +306,8 @@ export function GenericDataTable<T extends object>({
   tableClassName,
   getOrderDisplayValue,
   orderColumnClassName = DEFAULT_ORDER_COL_WIDTH,
+  highlightedRowIds,
+  highlightTicks,
 }: GenericDataTableProps<T>) {
   const orderColClassName = orderColumnClasses(orderColumnClassName);
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -388,6 +432,8 @@ export function GenericDataTable<T extends object>({
                 reorderDisabled={reorderDisabled}
                 orderColClassName={orderColClassName}
                 orderDisplay={getOrderDisplayValue?.(row.original)}
+                highlightedRowIds={highlightedRowIds}
+                highlightTicks={highlightTicks}
               />
             ))}
           </tbody>
@@ -406,6 +452,8 @@ export function GenericDataTable<T extends object>({
                 onMoveDown={onMoveDown}
                 orderColClassName={orderColClassName}
                 orderDisplay={getOrderDisplayValue?.(row.original)}
+                highlightedRowIds={highlightedRowIds}
+                highlightTicks={highlightTicks}
               />
             ) : orderColumnVisible && getOrderDisplayValue ? (
               <tr key={row.id} className={tableBodyRow}>
