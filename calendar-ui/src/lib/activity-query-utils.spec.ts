@@ -33,6 +33,7 @@ function makeRow(overrides: Partial<ActivityTableRow> = {}): ActivityTableRow {
     tags: [],
     lookAheadStatus: null,
     lookAheadSection: null,
+    isLongTermOutlook: false,
     allDay: false,
     startDate: null,
     endDate: null,

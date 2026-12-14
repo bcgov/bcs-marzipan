@@ -8,6 +8,7 @@ import {
   isCommitableActivityListDateRange,
   type ActivityFilterState,
 } from '@corpcal/shared';
+import { LONG_TERM_LOOK_AHEAD_FILTER_KEY } from '@corpcal/shared/reports/look-ahead';
 import type { SavedFilterResponse } from '@corpcal/shared/schemas';
 import {
   ResponsiveFilterRow,
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { FilterCheckboxDropdownPanel } from '@/components/users/FilterCheckboxDropdown';
 import { useActivityListCommittedDateRange } from '@/hooks/useActivityListCommittedDateRange';
 import {
+  findLongTermOutlookSectionRow,
   getLookAheadSectionLabelFromRows,
   useLookAheadSectionRows,
 } from '@/hooks/useLookAheadSectionRows';
@@ -165,8 +167,14 @@ export function ActivityTableFilters({
 }: ActivityTableFiltersProps) {
   const { rows: lookAheadSectionRows } = useLookAheadSectionRows();
   const getLookAheadSectionLabel = useCallback(
-    (value: string) =>
-      getLookAheadSectionLabelFromRows(lookAheadSectionRows, value),
+    (value: string) => {
+      if (value === LONG_TERM_LOOK_AHEAD_FILTER_KEY) {
+        return (
+          findLongTermOutlookSectionRow(lookAheadSectionRows)?.uiLabel ?? value
+        );
+      }
+      return getLookAheadSectionLabelFromRows(lookAheadSectionRows, value);
+    },
     [lookAheadSectionRows]
   );
 

@@ -2048,6 +2048,8 @@ export function ActivityPage({
             commsContactCandidates={commsContactCandidates}
             activityId={id}
             readOnly={readOnly}
+            activityFormHydrated={isFormHydrated}
+            activityFormHydrationGeneration={hydrationGeneration}
             showFieldChangeHighlights={canReviewActivities}
             reviewerChangedPaths={reviewerChangedPaths}
             leadTeamField={{

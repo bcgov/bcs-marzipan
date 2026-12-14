@@ -406,7 +406,7 @@ describe('LegacyActivitiesService', () => {
       sharing: { leadTeam: null, sharedWith: ['Team One', 'Team Two'] },
     });
     expect(await service.getById(2, false, true)).toMatchObject({
-      lookAhead: { executiveSummary: null, section: '3' },
+      lookAhead: { executiveSummary: null, section: 'news' },
     });
   });
 

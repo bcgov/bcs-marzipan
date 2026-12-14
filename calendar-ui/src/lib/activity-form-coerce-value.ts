@@ -1,5 +1,6 @@
 import { LOOK_AHEAD_STATUS } from '@corpcal/shared/constants/constants';
 import type { ActivityFormData } from '@corpcal/shared/schemas';
+import { LOOK_AHEAD_SECTION_NONE_RADIO_VALUE } from '@/constants/form-options';
 
 /**
  * Radix Select emits `''` when cleared. Map to `undefined` for optional lookup ID fields.
@@ -33,11 +34,25 @@ export function lookAheadStatusFormValue(
 
 /**
  * Look Ahead section radios use dynamic lookup keys; store non-empty strings as-is.
+ * Cleared selection maps to `null` so RHF persists the clear (not an undefined no-op).
  */
 export function lookAheadSectionFormValue(
   value: string
 ): ActivityFormData['lookAheadSection'] {
-  return value === '' ? undefined : value;
+  if (value === LOOK_AHEAD_SECTION_NONE_RADIO_VALUE || value === '') {
+    return null;
+  }
+  return value;
+}
+
+/** Radix RadioGroup `value` for Look Ahead section (never pass `''` to the group). */
+export function lookAheadSectionRadioDisplayValue(
+  value: string | null | undefined
+): string {
+  if (value == null || value === '') {
+    return LOOK_AHEAD_SECTION_NONE_RADIO_VALUE;
+  }
+  return value;
 }
 
 /** Display value for optional numeric Select fields (`undefined` → `''`). */

@@ -108,7 +108,27 @@ describe('resolveLookAheadSectionRows', () => {
       legendColor: null,
       printPerDayColumnHeaderRepeat: null,
       printOmitReleaseColumn: null,
+      isLongTermOutlookSection: false,
     });
+  });
+
+  it('marks long-term outlook sections and keeps them when requireLookAheadKey is set', () => {
+    const config = buildConfig({
+      sections: [
+        {
+          id: 'longTerm',
+          name: 'Long-term',
+          order: 5,
+          filter: { longTermOutlook: true },
+        },
+      ],
+    });
+    const rows = resolveLookAheadSectionRows(config, {
+      requireLookAheadKey: true,
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].isLongTermOutlookSection).toBe(true);
+    expect(rows[0].lookAheadKey).toBeNull();
   });
 
   it('falls back to name when uiDisplayName / reportDisplayName missing', () => {

@@ -9,6 +9,8 @@ export function getDefaultFormValues(): Partial<ActivityFormData> {
     isAllDay: false,
     isIssue: false,
     isConfidential: false,
+    lookAheadSectionIsManual: false,
+    isLongTermOutlook: false,
     visibility: 'global',
     categoryIds: [],
     tagIds: [],

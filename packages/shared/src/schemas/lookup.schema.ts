@@ -86,6 +86,7 @@ export const categoryResponseSchema = z.object({
   isActive: z.boolean(),
   description: z.string().nullable(),
   visibility: z.enum(VISIBILITY),
+  lookAheadSection: z.string().min(1).max(50).nullable().optional(),
 });
 
 export const categoryLookupItemSchema = lookupItemSchema.extend({
@@ -95,6 +96,7 @@ export const categoryLookupItemSchema = lookupItemSchema.extend({
   isActive: z.boolean(),
   visibility: z.enum(VISIBILITY),
   description: z.string().nullable().optional(),
+  lookAheadSection: z.string().min(1).max(50).nullable().optional(),
   /** Team display names for team-scoped categories. */
   teamNames: z.array(z.string()).optional(),
   /** Team IDs for team-scoped categories. */

@@ -34,6 +34,7 @@ export interface ActivityTableRow {
   tags: Array<{ id: number; text: string }>;
   lookAheadStatus: string | null;
   lookAheadSection: string | null;
+  isLongTermOutlook: boolean;
 
   // Scheduling column
   allDay: boolean;
@@ -189,6 +190,7 @@ export function mapActivityToTableRow(
     tags: activity.tags,
     lookAheadStatus: activity.lookAheadStatus ?? null,
     lookAheadSection: activity.lookAheadSection ?? null,
+    isLongTermOutlook: activity.isLongTermOutlook ?? false,
 
     // Scheduling
     allDay: activity.isAllDay,
@@ -283,6 +285,7 @@ export function mapLegacyActivityToTableRow(
     })),
     lookAheadStatus: legacy.lookAheadStatus,
     lookAheadSection: null,
+    isLongTermOutlook: false,
 
     allDay: false,
     startDate: legacy.startDate,

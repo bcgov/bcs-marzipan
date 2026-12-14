@@ -51,6 +51,9 @@ type ActivityFormBodyProps = {
   /** Persisted activity ID (edit/view only). Enables the unshare-own-team action. */
   activityId?: number;
   readOnly?: boolean;
+  /** Edit page only — gates side effects until {@link useActivityEditFormHydration} finishes. */
+  activityFormHydrated?: boolean;
+  activityFormHydrationGeneration?: number;
   /** When false, field change label highlights are hidden (e.g. on create form). */
   showFieldChangeHighlights?: boolean;
   /** Dotted field paths changed since last review (reviewer-only). */
@@ -66,6 +69,8 @@ export function ActivityFormBody({
   commsContactCandidates,
   activityId: _activityId,
   readOnly = false,
+  activityFormHydrated,
+  activityFormHydrationGeneration,
   showFieldChangeHighlights = true,
   reviewerChangedPaths,
   leadTeamField: leadTeamFieldProp,
@@ -134,8 +139,16 @@ export function ActivityFormBody({
       readOnly,
       canViewFieldScope: canViewScope,
       canEditFieldScope: canEditScope,
+      activityFormHydrated,
+      activityFormHydrationGeneration,
     }),
-    [readOnly, canViewScope, canEditScope]
+    [
+      readOnly,
+      canViewScope,
+      canEditScope,
+      activityFormHydrated,
+      activityFormHydrationGeneration,
+    ]
   );
 
   const teamMinistryRefs = useMemo(() => {

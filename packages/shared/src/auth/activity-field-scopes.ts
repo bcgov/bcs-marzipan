@@ -43,8 +43,20 @@ export const ACTIVITY_FIELD_SCOPE_CONFIG: Record<
   lookAhead: {
     viewKey: PERMISSIONS.ACTIVITIES.LOOK_AHEAD_VIEW,
     editKey: PERMISSIONS.ACTIVITIES.LOOK_AHEAD_EDIT,
-    responseFields: ['executiveSummary', 'lookAheadStatus', 'lookAheadSection'],
-    requestFields: ['executiveSummary', 'lookAheadStatus', 'lookAheadSection'],
+    responseFields: [
+      'executiveSummary',
+      'lookAheadStatus',
+      'lookAheadSection',
+      'lookAheadSectionIsManual',
+      'isLongTermOutlook',
+    ],
+    requestFields: [
+      'executiveSummary',
+      'lookAheadStatus',
+      'lookAheadSection',
+      'lookAheadSectionIsManual',
+      'isLongTermOutlook',
+    ],
   },
   releaseTime: {
     viewKey: null,

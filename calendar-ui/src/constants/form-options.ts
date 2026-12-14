@@ -24,8 +24,12 @@ export const lookAheadStatusOptions = LOOK_AHEAD_STATUS.map((value) => ({
   label: getLookAheadStatusLabel(value),
 }));
 
-/** RadioGroup value when no Look Ahead section is selected (clears DB column). */
-export const LOOK_AHEAD_SECTION_NONE_RADIO_VALUE = '';
+/**
+ * Radix RadioGroup item value for clearing Look Ahead section.
+ * Must be a non-empty string so controlled `value` never uses `''` (breaks Radix focus/selection).
+ */
+export const LOOK_AHEAD_SECTION_NONE_RADIO_VALUE =
+  '__look_ahead_section_none__';
 
 /** Clear option label for Look Ahead section radios (no LA/Exec bucket). */
 export const LOOK_AHEAD_SECTION_NONE_LABEL = 'None';

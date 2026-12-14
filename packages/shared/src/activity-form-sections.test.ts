@@ -116,7 +116,13 @@ describe('activity-form-sections', () => {
         'newsReleaseOriginId',
         'newsReleaseDistributionId',
       ],
-      lookAhead: ['executiveSummary', 'lookAheadStatus', 'lookAheadSection'],
+      lookAhead: [
+        'executiveSummary',
+        'lookAheadStatus',
+        'lookAheadSection',
+        'lookAheadSectionIsManual',
+        'isLongTermOutlook',
+      ],
       schedule: ['schedulingNotes'],
       event: [
         'premierRequestedId',

@@ -208,6 +208,110 @@ function createHistoryRequestContext(
 describe('ActivitiesService', () => {
   let service: ActivitiesService;
 
+  type ActivityServiceObjectSelectRouteOptions = {
+    statusName?: string;
+    statusId?: number;
+  };
+
+  const createLimitSelectChain = (limitRows: unknown[]) => {
+    const chain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue(limitRows),
+    };
+    const joinChain = { ...chain, where: vi.fn().mockReturnThis() };
+    chain.innerJoin.mockReturnValue(joinChain);
+    chain.leftJoin.mockReturnValue(joinChain);
+    return chain;
+  };
+
+  const createJunctionFetchSelectChain = () => createLimitSelectChain([]);
+
+  const createWhereResolveSelectChain = (rows: unknown[]) => {
+    const chain = createJunctionFetchSelectChain();
+    chain.where = vi.fn().mockResolvedValue(rows);
+    return chain;
+  };
+
+  /** `activityCategories` selects share `{ categoryId }` but may end at `.where()` or `.limit(1)`. */
+  const createCategoryIdSelectChain = (
+    rows: Array<{ categoryId: number }> = [{ categoryId: 1 }]
+  ) => {
+    const chain: {
+      from: ReturnType<typeof vi.fn>;
+      where: ReturnType<typeof vi.fn>;
+      limit: ReturnType<typeof vi.fn>;
+      leftJoin: ReturnType<typeof vi.fn>;
+      innerJoin: ReturnType<typeof vi.fn>;
+    } = {
+      from: vi.fn(),
+      where: vi.fn(),
+      limit: vi.fn().mockResolvedValue(rows),
+      leftJoin: vi.fn(),
+      innerJoin: vi.fn(),
+    };
+    chain.from.mockReturnValue(chain);
+    chain.leftJoin.mockReturnValue(chain);
+    chain.innerJoin.mockReturnValue(chain);
+    chain.where.mockImplementation(() => ({
+      ...chain,
+      then: (
+        resolve: (value: unknown) => void,
+        reject?: (reason: unknown) => void
+      ) => Promise.resolve(rows).then(resolve, reject),
+    }));
+    return chain;
+  };
+
+  /** Routes object-shaped `db.select({ ... })` calls (update flow, look-ahead automation, junction fetches). */
+  const routeActivityServiceObjectSelect = (
+    selectArg: unknown,
+    options: ActivityServiceObjectSelectRouteOptions = {}
+  ) => {
+    const statusName = options.statusName ?? 'changed';
+    const statusId = options.statusId ?? 1;
+
+    if (!selectArg || typeof selectArg !== 'object') {
+      return createJunctionFetchSelectChain();
+    }
+
+    const selectRecord = selectArg as Record<string, unknown>;
+    const keys = Object.keys(selectRecord);
+
+    if (keys.length >= 2 && 'id' in selectRecord && 'name' in selectRecord) {
+      return createWhereResolveSelectChain([]);
+    }
+
+    if (keys.length === 1 && keys[0] === 'categoryId') {
+      return createCategoryIdSelectChain();
+    }
+
+    if (keys.length === 1 && keys[0] === 'lookAheadSection') {
+      return createLimitSelectChain([{ lookAheadSection: 'events' }]);
+    }
+
+    if (keys.length === 1 && keys[0] === 'tagId') {
+      return createWhereResolveSelectChain([]);
+    }
+
+    if (keys.length === 1 && keys[0] === 'teamId') {
+      return createWhereResolveSelectChain([]);
+    }
+
+    if (keys.length === 1 && keys[0] === 'name') {
+      return createLimitSelectChain([{ name: statusName }]);
+    }
+
+    if (keys.length === 1 && keys[0] === 'id') {
+      return createLimitSelectChain([{ id: statusId }]);
+    }
+
+    return createJunctionFetchSelectChain();
+  };
+
   // Helper to create a mock query chain that supports all methods
   const createMockQueryChain = (finalValue: any) => {
     const chain = {
@@ -237,22 +341,7 @@ describe('ActivitiesService', () => {
         // Main query: select().from().where().limit()
         return createMockQueryChain(mainQueryResult);
       }
-      // For fetch methods (select with object), where() should return a promise
-      const fetchChain = {
-        from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockResolvedValue([]),
-        leftJoin: vi.fn().mockReturnThis(),
-        innerJoin: vi.fn().mockReturnThis(),
-        orderBy: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue([]),
-      };
-      const joinChain = {
-        ...fetchChain,
-        where: vi.fn().mockResolvedValue([]),
-      };
-      fetchChain.innerJoin.mockReturnValue(joinChain);
-      fetchChain.leftJoin.mockReturnValue(joinChain);
-      return fetchChain;
+      return routeActivityServiceObjectSelect(args[0]);
     });
   };
 
@@ -1823,7 +1912,6 @@ describe('ActivitiesService', () => {
       });
 
       let noArgsCallCount = 0;
-      let withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCallCount++;
@@ -1831,31 +1919,7 @@ describe('ActivitiesService', () => {
             noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withObjCallCount++;
-        if (withObjCallCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withObjCallCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       await service.update(
@@ -1928,7 +1992,6 @@ describe('ActivitiesService', () => {
       });
 
       let noArgsCallCount = 0;
-      let withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCallCount++;
@@ -1936,31 +1999,7 @@ describe('ActivitiesService', () => {
             noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withObjCallCount++;
-        if (withObjCallCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withObjCallCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       await service.update(
@@ -2019,7 +2058,6 @@ describe('ActivitiesService', () => {
 
       // Mock select: no-args = existence check then updated activity; with-object = status name then status id then fetch methods
       let noArgsCallCount = 0;
-      let withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCallCount++;
@@ -2027,31 +2065,7 @@ describe('ActivitiesService', () => {
             noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withObjCallCount++;
-        if (withObjCallCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withObjCallCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       const updateDto = createMockUpdateRequest({
@@ -2138,7 +2152,6 @@ describe('ActivitiesService', () => {
       });
 
       let noArgsCallCount = 0;
-      let withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCallCount++;
@@ -2146,31 +2159,7 @@ describe('ActivitiesService', () => {
             noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withObjCallCount++;
-        if (withObjCallCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withObjCallCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       const updateDto = createMockUpdateRequest({ title: 'Updated Activity' });
@@ -2588,40 +2577,10 @@ describe('ActivitiesService', () => {
               noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
             );
           }
-          const selectArg = (args[0] ?? {}) as Record<string, unknown>;
-          const keys = Object.keys(selectArg);
-          const isLookupQuery =
-            keys.length >= 2 && 'id' in selectArg && 'name' in selectArg;
-          if (isLookupQuery) {
-            return {
-              from: vi.fn().mockReturnThis(),
-              where: vi.fn().mockResolvedValue([]),
-              leftJoin: vi.fn().mockReturnThis(),
-              innerJoin: vi.fn().mockReturnThis(),
-            };
-          }
-          const isSharedWithTeamQuery =
-            keys.length === 1 && 'teamId' in selectArg;
-          if (isSharedWithTeamQuery) {
-            return {
-              from: vi.fn().mockReturnThis(),
-              where: vi.fn().mockResolvedValue([]),
-              leftJoin: vi.fn().mockReturnThis(),
-              innerJoin: vi.fn().mockReturnThis(),
-            };
-          }
-          const isStatusNameQuery = keys.length === 1 && 'name' in selectArg;
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi
-              .fn()
-              .mockResolvedValue(
-                isStatusNameQuery
-                  ? [{ name: currentStatusName }]
-                  : [{ id: targetStatusId }]
-              ),
-          };
+          return routeActivityServiceObjectSelect(args[0], {
+            statusName: currentStatusName,
+            statusId: targetStatusId,
+          });
         });
       };
 
@@ -2923,17 +2882,13 @@ describe('ActivitiesService', () => {
         activityStatusId: 5,
       });
       mockDatabaseService.db.transaction = vi.fn();
-      let _withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           return createMockQueryChain([existingActivity]);
         }
-        _withObjCallCount++;
-        return {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([{ name: 'delete_requested' }]),
-        };
+        return routeActivityServiceObjectSelect(args[0], {
+          statusName: 'delete_requested',
+        });
       });
 
       const updateDto = createMockUpdateRequest({ title: 'Updated' });
@@ -2994,7 +2949,6 @@ describe('ActivitiesService', () => {
       });
 
       let noArgsCallCount = 0;
-      let withObjCallCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCallCount++;
@@ -3002,31 +2956,10 @@ describe('ActivitiesService', () => {
             noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withObjCallCount++;
-        if (withObjCallCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'delete_requested' }]),
-          };
-        }
-        if (withObjCallCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: deleteRequestedStatusId }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0], {
+          statusName: 'delete_requested',
+          statusId: deleteRequestedStatusId,
+        });
       });
 
       const updateDto = createMockUpdateRequest({ title: 'After' });
@@ -3053,11 +2986,9 @@ describe('ActivitiesService', () => {
         if (args.length === 0) {
           return createMockQueryChain([existingActivity]);
         }
-        return {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([{ name: 'deleted' }]),
-        };
+        return routeActivityServiceObjectSelect(args[0], {
+          statusName: 'deleted',
+        });
       });
 
       const updateDto = createMockUpdateRequest({ title: 'Updated' });
@@ -3426,7 +3357,6 @@ describe('ActivitiesService', () => {
     const setupUpdateSelectMock = () => {
       const existingActivity = createMockActivity({ id: 1 });
       let noArgsCount = 0;
-      let withArgsCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCount++;
@@ -3434,32 +3364,7 @@ describe('ActivitiesService', () => {
             noArgsCount === 1 ? [existingActivity] : []
           );
         }
-        withArgsCount++;
-        if (withArgsCount === 1) {
-          // getActivityStatusNameById
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withArgsCount === 2) {
-          // getActivityStatusIdByName
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        // existingComms, existingRepresentatives, existingReportSettings
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
     };
 
@@ -3537,7 +3442,6 @@ describe('ActivitiesService', () => {
       });
 
       let noArgsCount = 0;
-      let withArgsCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           noArgsCount++;
@@ -3545,31 +3449,7 @@ describe('ActivitiesService', () => {
             noArgsCount === 1 ? [existingActivity] : [updatedActivity]
           );
         }
-        withArgsCount++;
-        if (withArgsCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withArgsCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        fetchChain.innerJoin.mockReturnValue(fetchChain);
-        fetchChain.leftJoin.mockReturnValue(fetchChain);
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       await service.update(1, updateDto, 1, {
@@ -3615,7 +3495,6 @@ describe('ActivitiesService', () => {
         return Promise.resolve(callback(tx));
       });
 
-      let withArgsCount = 0;
       mockDatabaseService.db.select = createSelectMock((...args) => {
         if (args.length === 0) {
           return createMockQueryChain([existingActivity]);
@@ -3623,41 +3502,10 @@ describe('ActivitiesService', () => {
         if (args.length > 0 && typeof args[0] === 'object') {
           const sel = args[0] as Record<string, unknown>;
           if ('tagId' in sel) {
-            return {
-              from: vi.fn().mockReturnThis(),
-              where: vi.fn().mockResolvedValue([{ tagId: 99 }]),
-            };
-          }
-          if ('categoryId' in sel) {
-            return {
-              from: vi.fn().mockReturnThis(),
-              where: vi.fn().mockResolvedValue([]),
-            };
+            return createWhereResolveSelectChain([{ tagId: 99 }]);
           }
         }
-        withArgsCount++;
-        if (withArgsCount === 1) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ name: 'changed' }]),
-          };
-        }
-        if (withArgsCount === 2) {
-          return {
-            from: vi.fn().mockReturnThis(),
-            where: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockResolvedValue([{ id: 1 }]),
-          };
-        }
-        const fetchChain = {
-          from: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([]),
-          leftJoin: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          limit: vi.fn().mockResolvedValue([]),
-        };
-        return fetchChain;
+        return routeActivityServiceObjectSelect(args[0]);
       });
 
       await expect(

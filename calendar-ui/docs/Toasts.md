@@ -24,7 +24,8 @@ Standard durations live in [src/lib/toast-durations.ts](src/lib/toast-durations.
 
 - `TOAST_DURATION_MS.success` / `.info` — 5s
 - `TOAST_DURATION_MS.error` — 7s (errors and actionable warnings)
-- `TOAST_DURATION_MS.actionable` — 15s (success toasts with an action, e.g. Undo)
+- `TOAST_DURATION_MS.actionable` — 15s (major success toasts with an action, e.g. activity-list filter Undo)
+- Inline form undo toasts (e.g. Look Ahead section automation) use `TOAST_DURATION_MS.info` (5s).
 
 Countdown toasts, long-lived lock notices, and other special cases keep local durations (e.g. `Infinity`, `60_000`).
 

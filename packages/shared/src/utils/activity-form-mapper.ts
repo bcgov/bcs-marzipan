@@ -148,6 +148,8 @@ export function mapResponseToFormData(
     executiveSummary: response.executiveSummary ?? undefined,
     lookAheadStatus: response.lookAheadStatus ?? undefined,
     lookAheadSection: response.lookAheadSection ?? undefined,
+    lookAheadSectionIsManual: response.lookAheadSectionIsManual ?? false,
+    isLongTermOutlook: response.isLongTermOutlook ?? false,
     organizations: normalizeOrganizationFormEntries(organizations),
     releaseSchedulingMode: response.releaseSchedulingMode ?? undefined,
     releaseTimeOffsetMinutes: response.releaseTimeOffsetMinutes ?? undefined,
