@@ -1,4 +1,5 @@
 import type { OrganizationDetail } from '../schemas/activity-response.schema';
+import { stripSuffixAfterWhitespace } from '../utils/stripSuffixAfterWhitespace';
 import { NEWS_RELEASE_ORIGIN_NAMES } from './constants';
 import { organizationDetailToken } from './org-token';
 import {
@@ -45,10 +46,11 @@ function jointOriginLabelPlaceholders(displayName: string): {
     };
   }
   const lead = trimmed.slice(jointPrefix.length, slash).trim();
-  const afterSlash = trimmed
-    .slice(slash + 3)
-    .replace(/\s+release$/i, '')
-    .trim();
+  const afterSlash = stripSuffixAfterWhitespace(
+    trimmed.slice(slash + 3),
+    'release',
+    { ignoreCase: true }
+  );
   return {
     lead: lead || trimmed,
     joint: afterSlash || trimmed,

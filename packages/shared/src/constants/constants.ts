@@ -5,6 +5,11 @@
  * This file consolidates constants from multiple files for easier maintenance.
  */
 
+import {
+  collapseWhitespaceRuns,
+  removeWhitespace,
+} from '../utils/collapseWhitespaceRuns';
+
 // ============================================================================
 // Common Enum Constants
 // ============================================================================
@@ -76,7 +81,7 @@ export type ActivityStatusName = (typeof ACTIVITY_STATUS)[number];
  * Matches calendar-ui badge normalization for consistent behavior across client and server.
  */
 export function normalizeActivityStatusLabel(status: string): string {
-  return status.toLowerCase().trim().replace(/\s+/g, '_');
+  return collapseWhitespaceRuns(status.toLowerCase().trim(), '_');
 }
 
 /**
@@ -104,7 +109,7 @@ export const TEAM_PREFIX_FALLBACK = 'TEAM' as const;
 export function normalizeTeamAbbreviationForActivityDisplayId(
   abbreviation: string | null | undefined
 ): string {
-  const cleaned = (abbreviation ?? '').trim().replace(/\s+/g, '').toUpperCase();
+  const cleaned = removeWhitespace((abbreviation ?? '').trim()).toUpperCase();
   if (cleaned.length === 0) {
     return TEAM_PREFIX_FALLBACK;
   }
@@ -118,7 +123,7 @@ export function normalizeTeamAbbreviationForActivityDisplayId(
 export function normalizeMinistryAbbreviationForActivityDisplayId(
   abbreviation: string | null | undefined
 ): string {
-  return (abbreviation ?? '').trim().replace(/\s+/g, '').toUpperCase();
+  return removeWhitespace((abbreviation ?? '').trim()).toUpperCase();
 }
 
 /**

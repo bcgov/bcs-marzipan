@@ -3,6 +3,8 @@
  * Tip Tap / ProseMirror JSON documents, or legacy markdown/plain text during migration.
  */
 
+import { collapseWhitespaceRuns } from './collapseWhitespaceRuns';
+
 /** Max persisted size for rich text fields (request validation). */
 export const ACTIVITY_RICH_TEXT_MAX_BYTES = 500_000;
 
@@ -70,7 +72,7 @@ export function markdownLikeToPlainTextFallback(value: string): string {
   s = s.replace(/\*([^*\n]+)\*/g, '$1');
   s = s.replace(/(^|\s)_([^_\n]+)_(\s|$)/g, '$1$2$3');
   s = s.replace(/^#{1,6}\s+/gm, '');
-  return s.replace(/\s+/g, ' ').trim();
+  return collapseWhitespaceRuns(s, ' ').trim();
 }
 
 /**

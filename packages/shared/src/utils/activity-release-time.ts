@@ -5,6 +5,7 @@ import {
   formatTimeTbdPacificReleasePreview,
 } from '../datetime/format';
 import type { CommsMaterialReleaseFlagsById } from './comms-material-form-rules';
+import { stripSuffixAfterWhitespace } from './stripSuffixAfterWhitespace';
 
 /** Date suffix when schedule start date is not set (release preview copy). */
 export const RELEASE_TIME_PREVIEW_DATE_TBD = 'Date TBD';
@@ -287,8 +288,11 @@ export function formatReleaseTimePreviewTriggerClock(
   const commaIdx = preview.label.indexOf(',');
   const timePart =
     commaIdx >= 0 ? preview.label.slice(0, commaIdx) : preview.label;
-  const withoutPt = timePart.replace(/\s+(PT|PCT)$/i, '').trim();
-  return withoutPt.length > 0 ? withoutPt : null;
+  let clock = stripSuffixAfterWhitespace(timePart, 'PCT', {
+    ignoreCase: true,
+  });
+  clock = stripSuffixAfterWhitespace(clock, 'PT', { ignoreCase: true });
+  return clock.length > 0 ? clock : null;
 }
 
 function canComputeReleaseInstant(
