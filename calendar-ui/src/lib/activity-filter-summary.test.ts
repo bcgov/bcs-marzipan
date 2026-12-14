@@ -15,6 +15,7 @@ const emptyCtx: ActivityFilterSummaryContext = {
   statusOptions: [],
   tagOptions: [],
   leadTeamOptions: [],
+  leadOrganizationOptions: [],
   commsContactOptions: [],
   eventPlannerOptions: [],
   translationStatusOptions: [],

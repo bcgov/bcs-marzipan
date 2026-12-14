@@ -24,6 +24,7 @@ export interface FilterSearchableListOption {
 }
 
 export interface FilterSearchableListSection {
+  id?: string;
   heading: string;
   options: FilterSearchableListOption[];
 }
@@ -114,6 +115,7 @@ export function FilterSearchableList({
     if (sections != null && sections.length > 0) {
       return sections
         .map((section) => ({
+          id: section.id,
           heading: section.heading,
           options: filterOptionsBySearch(section.options, searchTerm),
         }))
@@ -201,31 +203,7 @@ export function FilterSearchableList({
           </div>
         </div>
       ) : null}
-      <div
-        className="overflow-y-auto py-1"
-        style={{ maxHeight }}
-        tabIndex={0}
-        onFocus={(e) => {
-          if (e.target !== e.currentTarget || filteredOptions.length === 0) {
-            return;
-          }
-          if (renderOption) {
-            const firstFocusable =
-              firstCustomRowRef.current?.querySelector<HTMLElement>(
-                'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-              );
-            requestAnimationFrame(() => firstFocusable?.focus());
-            return;
-          }
-          const firstCheckbox =
-            firstItemRef.current?.querySelector<HTMLButtonElement>(
-              'button[role="checkbox"]'
-            );
-          requestAnimationFrame(
-            () => firstCheckbox?.focus() ?? firstItemRef.current?.focus()
-          );
-        }}
-      >
+      <div className="overflow-y-auto py-1" style={{ maxHeight }}>
         {filteredOptions.length === 0 ? (
           <div className="text-muted-foreground px-3 py-2 text-center text-sm">
             {emptyMessage}
@@ -244,8 +222,15 @@ export function FilterSearchableList({
             );
           })
         ) : (
-          filteredSections.map((section) => (
-            <div key={section.heading || '_flat'}>
+          filteredSections.map((section, sectionIndex) => (
+            <div
+              key={
+                section.id ??
+                (section.heading
+                  ? `${section.heading}-${sectionIndex}`
+                  : '_flat')
+              }
+            >
               {useSectionHeadings && section.heading ? (
                 <PopoverListSectionHeading>
                   {section.heading}

@@ -62,6 +62,7 @@ export function ActivityListReportFilters({
     tagOptions,
     categoryOptions,
     leadTeamOptions,
+    leadOrganizationOptions,
     commsContactOptions,
     eventPlannerOptions,
     translationOptions,
@@ -146,6 +147,7 @@ export function ActivityListReportFilters({
             statusOptions={statusOptions}
             tagOptions={tagOptions}
             leadTeamOptions={leadTeamOptions}
+            leadOrganizationOptions={leadOrganizationOptions}
             commsContactOptions={commsContactOptions}
             eventPlannerOptions={eventPlannerOptions}
             translationStatusOptions={translationStatusOptions}

@@ -169,6 +169,10 @@ describe('hasActivityFindAllFilterFields', () => {
     ['dateConfirmedFilter', { dateConfirmedFilter: 'confirmed' }],
     ['includeCompleted', { includeCompleted: false }],
     ['includeDeleted', { includeDeleted: true }],
+    ['leadOrganizationIncludesOther', { leadOrganizationIncludesOther: true }],
+    ['leadOrganizationIds', { leadOrganizationIds: [10] }],
+    ['createdDateFrom', { createdDateFrom: '2026-01-01' }],
+    ['lastUpdatedDateTo', { lastUpdatedDateTo: '2026-01-31' }],
   ] as const)('returns true when %s is set', (_label, query) => {
     expect(
       hasActivityFindAllFilterFields(
@@ -427,6 +431,53 @@ describe('buildActivityFindAllConditions', () => {
       dataScope: BYPASS_DATA_SCOPE,
     });
     expect(select).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds exists subqueries for lead organization catalog ids', () => {
+    const { select, db } = createMockDb();
+    buildActivityFindAllConditions({
+      filters: baseFilters({ leadOrganizationIds: [100, 200] }),
+      deletedStatusId: DELETED_STATUS_ID,
+      completedStatusId: COMPLETED_STATUS_ID,
+      allowIncludeDeleted: false,
+      canViewDeleted: false,
+      db,
+      dataScope: BYPASS_DATA_SCOPE,
+    });
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds exists / notExists subqueries for lead organization Other only', () => {
+    const { select, db } = createMockDb();
+    buildActivityFindAllConditions({
+      filters: baseFilters({ leadOrganizationIncludesOther: true }),
+      deletedStatusId: DELETED_STATUS_ID,
+      completedStatusId: COMPLETED_STATUS_ID,
+      allowIncludeDeleted: false,
+      canViewDeleted: false,
+      db,
+      dataScope: BYPASS_DATA_SCOPE,
+    });
+    expect(select).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds created and last-updated audit bounds without extra subqueries', () => {
+    const { select, db } = createMockDb();
+    const conditions = buildActivityFindAllConditions({
+      filters: baseFilters({
+        createdDateFrom: '2026-01-01',
+        createdDateTo: '2026-01-31',
+        lastUpdatedDateFrom: '2026-02-01',
+      }),
+      deletedStatusId: DELETED_STATUS_ID,
+      completedStatusId: COMPLETED_STATUS_ID,
+      allowIncludeDeleted: false,
+      canViewDeleted: false,
+      db,
+      dataScope: BYPASS_DATA_SCOPE,
+    });
+    expect(conditions).toHaveLength(5);
+    expect(select).not.toHaveBeenCalled();
   });
 
   it('builds an exists subquery for event planner lead filter', () => {

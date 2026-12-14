@@ -120,6 +120,47 @@ describe('filterActivitiesQuerySchema', () => {
         .includeDeleted
     ).toBe(true);
   });
+
+  it('parses leadOrganizationIncludesOther and rejects -1 in leadOrganizationIds', () => {
+    expect(
+      filterActivitiesQuerySchema.parse({
+        leadOrganizationIncludesOther: 'true',
+      })
+    ).toEqual(expect.objectContaining({ leadOrganizationIncludesOther: true }));
+    expect(
+      filterActivitiesQuerySchema.parse({
+        leadOrganizationIds: '7,12',
+        leadOrganizationIncludesOther: 'true',
+      })
+    ).toEqual(
+      expect.objectContaining({
+        leadOrganizationIds: [7, 12],
+        leadOrganizationIncludesOther: true,
+      })
+    );
+    expect(() =>
+      filterActivitiesQuerySchema.parse({ leadOrganizationIds: '-1' })
+    ).toThrow();
+    expect(() =>
+      filterActivitiesQuerySchema.parse({ leadOrganizationIds: '7,-1' })
+    ).toThrow();
+  });
+
+  it('parses created and lastUpdated audit date bounds', () => {
+    expect(
+      filterActivitiesQuerySchema.parse({
+        createdDateFrom: '2025-01-01',
+        createdDateTo: '2025-01-31',
+        lastUpdatedDateFrom: '2025-02-01',
+      })
+    ).toEqual(
+      expect.objectContaining({
+        createdDateFrom: '2025-01-01',
+        createdDateTo: '2025-01-31',
+        lastUpdatedDateFrom: '2025-02-01',
+      })
+    );
+  });
 });
 
 describe('serializeFilterActivitiesQueryParams', () => {
@@ -135,6 +176,23 @@ describe('serializeFilterActivitiesQueryParams', () => {
       sharedWithTeamIds: '3',
       includeCompleted: true,
     });
+  });
+
+  it('serializes lead org Other via leadOrganizationIncludesOther', () => {
+    const serialized = serializeFilterActivitiesQueryParams({
+      leadOrganizationIds: [7],
+      leadOrganizationIncludesOther: true,
+    });
+    expect(serialized).toEqual({
+      leadOrganizationIds: '7',
+      leadOrganizationIncludesOther: true,
+    });
+    const parsed = filterActivitiesQuerySchema.parse({
+      leadOrganizationIds: String(serialized.leadOrganizationIds),
+      leadOrganizationIncludesOther: 'true',
+    });
+    expect(parsed.leadOrganizationIds).toEqual([7]);
+    expect(parsed.leadOrganizationIncludesOther).toBe(true);
   });
 });
 

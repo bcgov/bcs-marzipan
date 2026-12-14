@@ -24,6 +24,7 @@ export function buildValidFilterLookupsFromOptions(options: {
   commsContactOptions: OptionItem[];
   eventPlannerOptions: OptionItem[];
   leadTeamOptions: LeadTeamFilterOption[];
+  leadOrganizationOptions?: OptionItem[];
   translationStatusOptions: OptionItem[];
   translationOptions: OptionItem[];
 }): ValidFilterLookups {
@@ -43,5 +44,8 @@ export function buildValidFilterLookupsFromOptions(options: {
     teamIdsByMinistryId: buildTeamIdsByMinistryIdMap(options.leadTeamOptions),
     translationStatusIds: nums(options.translationStatusOptions),
     translationLanguageIds: nums(options.translationOptions),
+    organizationIds: options.leadOrganizationOptions
+      ? nums(options.leadOrganizationOptions)
+      : undefined,
   };
 }

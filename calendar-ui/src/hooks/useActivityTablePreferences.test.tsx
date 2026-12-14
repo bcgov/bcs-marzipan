@@ -2,6 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
+import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
+
 import {
   ActivityTablePreferencesProvider,
   getStoredActivityListSearch,
@@ -211,6 +213,7 @@ describe('useActivityTablePreferences', () => {
         pageSize: 25,
         searchKeyword: 'stored search',
         filterState: {
+          ...DEFAULT_ACTIVITY_FILTER_STATE,
           dateRange: {
             startDate: '2025-02-01',
             endDate: '2025-02-28',
@@ -219,16 +222,6 @@ describe('useActivityTablePreferences', () => {
           },
           categoryIds: [1],
           activityStatusIds: [1],
-          lookAheadStatusValues: [],
-          lookAheadSectionValues: [],
-          dateConfirmedFilter: 'any',
-          timeConfirmedFilter: 'any',
-          tagIds: [],
-          leadTeamIds: [],
-          commsContactLeadUserIds: [],
-          eventPlannerLeadIds: [],
-          translationRequiredStatusIds: [],
-          translationLanguageIds: [],
         },
       };
       sessionStorageGet.mockImplementation((key: string) =>
