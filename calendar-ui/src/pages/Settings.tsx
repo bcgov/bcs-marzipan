@@ -73,6 +73,9 @@ type Section = SettingsSectionId;
 export function Settings() {
   const { user } = useAuth();
   const isSystemAdmin = user?.roleId === SYSTEM_ROLE_IDS.SYSTEM_ADMIN;
+  const canManageSystemBanner = Boolean(
+    user?.permissions?.includes(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)
+  );
   const canManageRecurringLockout = Boolean(
     user?.permissions?.includes(PERMISSIONS.SETTINGS.MANAGE_RECURRING_LOCKOUT)
   );
@@ -88,7 +91,7 @@ export function Settings() {
       id: 'banner' as Section,
       label: 'System banner',
       icon: Megaphone,
-      show: isSystemAdmin,
+      show: canManageSystemBanner,
     },
     {
       id: 'recurring-lockout-banner' as Section,

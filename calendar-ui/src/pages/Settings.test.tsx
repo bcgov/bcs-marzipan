@@ -131,6 +131,7 @@ describe('Settings quick navigation', () => {
           roleId: SYSTEM_ADMIN_ROLE_ID,
           permissions: [
             PERMISSIONS.SYSTEM.MANAGE_PERMISSIONS,
+            PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER,
             ...SCOPED_LOOKUP_PERMISSIONS,
           ],
         },

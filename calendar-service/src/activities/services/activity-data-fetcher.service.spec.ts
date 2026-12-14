@@ -108,6 +108,7 @@ describe('ActivityDataFetcherService', () => {
             reportAbbrev: 'NR',
             reportSortOrder: 1,
             allowsTranslation: true,
+            audience: 'public',
           },
           {
             activityId: 10,
@@ -115,6 +116,7 @@ describe('ActivityDataFetcherService', () => {
             reportAbbrev: '   ',
             reportSortOrder: 2,
             allowsTranslation: false,
+            audience: 'public',
           },
         ]),
       });
@@ -129,6 +131,7 @@ describe('ActivityDataFetcherService', () => {
           reportAbbrev: 'NR',
           reportSortOrder: 1,
           allowsTranslation: true,
+          audience: 'public',
         },
       ]);
     });

@@ -141,6 +141,7 @@ export const commsMaterialReleaseSummarySchema = z.object({
   reportAbbrev: z.string(),
   reportSortOrder: z.number().int(),
   allowsTranslation: z.boolean(),
+  audience: z.enum(['media', 'public']),
 });
 
 export type CommsMaterialReleaseSummary = z.infer<

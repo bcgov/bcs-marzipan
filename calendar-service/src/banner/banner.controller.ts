@@ -1,15 +1,8 @@
-import {
-  Body,
-  Controller,
-  ForbiddenException,
-  Get,
-  Patch,
-} from '@nestjs/common';
+import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import {
   PERMISSIONS,
-  SYSTEM_ROLE_IDS,
   type AuthUser,
   type ResponseWrapper,
 } from '@corpcal/shared';
@@ -35,20 +28,19 @@ import {
 } from '../common/dto';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { RequirePermission } from '../policy/decorators/require-permission.decorator';
+import { assertSystemBannerCustomPresetAllowed } from './banner-custom-preset.guard';
 import { BannerService } from './banner.service';
+
+const BANNER_SETTINGS_READ_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission.';
+
+const BANNER_SETTINGS_WRITE_FORBIDDEN_DESCRIPTION =
+  'Caller lacks settings.manage.system_banner permission, or non-system administrators cannot use the custom appearance preset.';
 
 @ApiTags('banner')
 @Controller('banner')
 export class BannerController {
   constructor(private readonly bannerService: BannerService) {}
-
-  private ensureSystemAdmin(user: AuthUser): void {
-    if (user.roleId !== SYSTEM_ROLE_IDS.SYSTEM_ADMIN) {
-      throw new ForbiddenException(
-        'Only System Admin users can manage system banners.'
-      );
-    }
-  }
 
   @ApiOperation({
     summary: 'Get active banner',
@@ -91,7 +83,11 @@ export class BannerController {
     description: 'Current banner settings retrieved successfully',
     type: BannerSettingsNullableResponseWrapperDto,
   })
-  @RequirePermission(PERMISSIONS.SETTINGS.VIEW)
+  @ApiResponse({
+    status: 403,
+    description: BANNER_SETTINGS_READ_FORBIDDEN_DESCRIPTION,
+  })
+  @RequirePermission(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)
   @Get('settings')
   async getBannerSettings(): Promise<ResponseWrapper<BannerSettings | null>> {
     const data = await this.bannerService.getCurrentBannerSettings();
@@ -120,16 +116,19 @@ export class BannerController {
     description: 'Banner settings saved successfully',
     type: BannerSettingsResponseWrapperDto,
   })
+  @ApiResponse({
+    status: 403,
+    description: BANNER_SETTINGS_WRITE_FORBIDDEN_DESCRIPTION,
+  })
   @ApiBody({ type: UpsertBannerSettingsDto })
-  @RequirePermission(PERMISSIONS.SETTINGS.MANAGE)
+  @RequirePermission(PERMISSIONS.SETTINGS.MANAGE_SYSTEM_BANNER)
   @Patch('settings')
   async upsertBannerSettings(
     @Body(new ZodValidationPipe(upsertBannerSettingsRequestSchema))
     body: UpsertBannerSettingsDto,
     @CurrentUser() user: AuthUser
   ): Promise<ResponseWrapper<BannerSettings>> {
-    this.ensureSystemAdmin(user);
-
+    assertSystemBannerCustomPresetAllowed(user, body.appearancePreset);
     const data = await this.bannerService.upsertBannerSettings(body, user.id);
     return { success: true, data };
   }

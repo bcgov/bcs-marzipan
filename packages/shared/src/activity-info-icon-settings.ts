@@ -1,7 +1,7 @@
 export const ACTIVITY_INFO_ICON_SETTINGS_KEY =
   'activity_info_icon_settings' as const;
 
-export const ACTIVITY_INFO_ICON_TEXT_MAX_LENGTH = 500 as const;
+export const ACTIVITY_INFO_ICON_TEXT_MAX_LENGTH = 1000 as const;
 
 export const ACTIVITY_INFO_ICON_FIELD_KEYS = [
   'categoryIds',

@@ -5,6 +5,16 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { createAuthRequest, e2eLogin } from './test-helpers';
 
+const SAMPLE_BODY_RICH_TEXT = JSON.stringify({
+  type: 'doc',
+  content: [
+    {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'system admin test' }],
+    },
+  ],
+});
+
 describe('BannerController (API integration)', () => {
   let app: INestApplication;
   let nonAdminToken: string;
@@ -29,15 +39,21 @@ describe('BannerController (API integration)', () => {
     await app.close();
   });
 
-  it('returns 403 when non-system-admin attempts to upsert banner settings', async () => {
+  it('returns 403 when user without system banner permission upserts', async () => {
     const body = {
       isActive: true,
-      content: '<p>test</p>',
-      backgroundColor: '#ffffff',
-      textColor: '#000000',
+      bodyRichText: SAMPLE_BODY_RICH_TEXT,
+      appearancePreset: 'brand',
+      icon: 'info',
+      customBackgroundColor: null,
+      primaryAction: null,
+      secondaryAction: null,
       isDismissible: true,
-      startDateTime: null,
-      endDateTime: null,
+      scheduleKind: 'none',
+      scheduleStartDate: null,
+      scheduleEndDate: null,
+      dailyStartTimeOfDay: null,
+      dailyEndTimeOfDay: null,
     };
 
     await createAuthRequest(app, nonAdminToken)
@@ -49,12 +65,18 @@ describe('BannerController (API integration)', () => {
   it('allows system admin to upsert banner settings', async () => {
     const body = {
       isActive: true,
-      content: '<p>system admin test</p>',
-      backgroundColor: '#ffffff',
-      textColor: '#000000',
+      bodyRichText: SAMPLE_BODY_RICH_TEXT,
+      appearancePreset: 'brand',
+      icon: 'info',
+      customBackgroundColor: null,
+      primaryAction: null,
+      secondaryAction: null,
       isDismissible: true,
-      startDateTime: null,
-      endDateTime: null,
+      scheduleKind: 'none',
+      scheduleStartDate: null,
+      scheduleEndDate: null,
+      dailyStartTimeOfDay: null,
+      dailyEndTimeOfDay: null,
     };
 
     const res = await createAuthRequest(app, systemAdminToken)
@@ -64,6 +86,6 @@ describe('BannerController (API integration)', () => {
 
     expect(res.body).toHaveProperty('success', true);
     expect(res.body).toHaveProperty('data');
-    expect(res.body.data).toHaveProperty('content', body.content);
+    expect(res.body.data).toHaveProperty('bodyRichText', body.bodyRichText);
   });
 });

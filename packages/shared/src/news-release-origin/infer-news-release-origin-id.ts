@@ -1,8 +1,11 @@
 import { NEWS_RELEASE_ORIGIN_IDS } from './constants';
+import {
+  isBcgovMinistryOrg,
+  isFederalJurisdiction,
+  isFreeformOrg,
+  isLocalGovernmentJurisdiction,
+} from './origin-org-predicates';
 import type { NewsReleaseOriginInferenceOrg } from './resolve-form-organizations';
-
-/** Matches `organization_types` seed id for ministry (see database schema). */
-const ORGANIZATION_TYPE_MINISTRY_ID = 1;
 
 function leadOrg(
   orgs: readonly NewsReleaseOriginInferenceOrg[]
@@ -14,28 +17,6 @@ function jointOrgs(
   orgs: readonly NewsReleaseOriginInferenceOrg[]
 ): NewsReleaseOriginInferenceOrg[] {
   return orgs.filter((o) => !o.isLead);
-}
-
-function isFreeformLead(lead: NewsReleaseOriginInferenceOrg): boolean {
-  return (
-    lead.organizationId == null &&
-    (lead.organizationName?.trim().length ?? 0) > 0
-  );
-}
-
-function isFederalOrg(org: NewsReleaseOriginInferenceOrg): boolean {
-  return org.jurisdiction === 'federal';
-}
-
-function isLocalGovernmentLead(lead: NewsReleaseOriginInferenceOrg): boolean {
-  return lead.jurisdiction === 'local_government';
-}
-
-function isBcgovMinistryLead(lead: NewsReleaseOriginInferenceOrg): boolean {
-  return (
-    lead.jurisdiction === 'bcgov' &&
-    lead.organizationTypeId === ORGANIZATION_TYPE_MINISTRY_ID
-  );
 }
 
 /**
@@ -53,26 +34,27 @@ export function inferNewsReleaseOriginId(
 
   if (joints.length > 0) {
     const federalInvolved =
-      isFederalOrg(lead) || joints.some((j) => isFederalOrg(j));
+      isFederalJurisdiction(lead) ||
+      joints.some((j) => isFederalJurisdiction(j));
     if (federalInvolved) {
       return NEWS_RELEASE_ORIGIN_IDS.jointMinistryFederal;
     }
     return NEWS_RELEASE_ORIGIN_IDS.jointMinistry3rdParty;
   }
 
-  if (isFreeformLead(lead)) {
+  if (isFreeformOrg(lead)) {
     return NEWS_RELEASE_ORIGIN_IDS.thirdParty;
   }
 
-  if (isFederalOrg(lead)) {
+  if (isFederalJurisdiction(lead)) {
     return NEWS_RELEASE_ORIGIN_IDS.federal;
   }
 
-  if (isLocalGovernmentLead(lead)) {
+  if (isLocalGovernmentJurisdiction(lead)) {
     return NEWS_RELEASE_ORIGIN_IDS.localGovernment;
   }
 
-  if (isBcgovMinistryLead(lead)) {
+  if (isBcgovMinistryOrg(lead)) {
     return NEWS_RELEASE_ORIGIN_IDS.ministryRelease;
   }
 

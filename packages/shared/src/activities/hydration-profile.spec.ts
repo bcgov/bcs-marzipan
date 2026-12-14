@@ -32,6 +32,13 @@ describe('activity-relation-registry', () => {
     expect(relations.has('leadMinistryAbbreviation')).toBe(true);
   });
 
+  it('loads translation languages when news release origin is on the report', () => {
+    const relations = relationsForReportFieldKeys(['newsReleaseOrigin']);
+    expect(relations.has('commsMaterialReleases')).toBe(true);
+    expect(relations.has('translationsRequired')).toBe(true);
+    expect(relations.has('translationsRequiredStatus')).toBe(true);
+  });
+
   it('maps active query filters to relations', () => {
     const relations = relationsForQueryFilters({
       tagIds: [1],

@@ -157,14 +157,17 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
      last activity row closes it with bottom radius.
    - Flat days: top edge + top radius sit on thead column header (th); bottom
      radius on the single tbody's last row. */
-.corpcal-print-section-rollup-table:has(.corpcal-print-rollup-thead-column-header-row) thead tr.corpcal-print-rollup-thead-column-header-row th {
+.corpcal-print-section-rollup-table tr.corpcal-print-rollup-thead-column-header-row th,
+.corpcal-print-section-rollup-table tr.corpcal-print-per-day-column-header-row th {
   border-top: 1px solid var(--corpcal-table-border);
 }
-.corpcal-print-section-rollup-table:has(.corpcal-print-rollup-thead-column-header-row) thead tr.corpcal-print-rollup-thead-column-header-row th:first-child {
+.corpcal-print-section-rollup-table tr.corpcal-print-rollup-thead-column-header-row th:first-child,
+.corpcal-print-section-rollup-table tr.corpcal-print-per-day-column-header-row th:first-child {
   border-top-left-radius: var(--corpcal-table-radius);
   border-left: 1px solid var(--corpcal-table-border);
 }
-.corpcal-print-section-rollup-table:has(.corpcal-print-rollup-thead-column-header-row) thead tr.corpcal-print-rollup-thead-column-header-row th:last-child {
+.corpcal-print-section-rollup-table tr.corpcal-print-rollup-thead-column-header-row th:last-child,
+.corpcal-print-section-rollup-table tr.corpcal-print-per-day-column-header-row th:last-child {
   border-top-right-radius: var(--corpcal-table-radius);
   border-right: 1px solid var(--corpcal-table-border);
 }
@@ -201,20 +204,6 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   margin: 0;
   padding: 16px 0 0;
 }
-/* Per-day column header band: starts the bordered panel (top edge + radius).
-   Legend swatch fill uses inline styles on PrintSectionColumnHeaderRow. */
-.corpcal-print-section-rollup-table tbody tr.corpcal-print-per-day-column-header-row th {
-  border-top: 1px solid var(--corpcal-table-border);
-}
-.corpcal-print-section-rollup-table tbody tr.corpcal-print-per-day-column-header-row th:first-child {
-  border-top-left-radius: var(--corpcal-table-radius);
-  border-left: 1px solid var(--corpcal-table-border);
-}
-.corpcal-print-section-rollup-table tbody tr.corpcal-print-per-day-column-header-row th:last-child {
-  border-top-right-radius: var(--corpcal-table-radius);
-  border-right: 1px solid var(--corpcal-table-border);
-}
-
 .corpcal-print-table {
   width: 100%;
   border-collapse: separate;
@@ -275,9 +264,13 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
 }
 
 /* Look Ahead section legend fill on thead cells: preserve in PDF/export (Chrome). */
-.corpcal-print-table thead th.corpcal-print-section-thead-cell {
+.corpcal-print-table th.corpcal-print-section-thead-cell {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+  border-top-color: var(--corpcal-print-section-thead-line);
+  border-bottom-color: var(--corpcal-print-section-thead-line);
+  border-left-color: var(--corpcal-print-section-thead-line);
+  border-right-color: var(--corpcal-print-section-thead-line);
 }
 
 .corpcal-print-stack > * + * { margin-top: 4px; }
@@ -343,13 +336,7 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
   gap: 0.35em 0.5em;
 }
 .corpcal-print-activity-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-}
-.corpcal-print-activity-link-icon {
-  flex: 0 0 auto;
-  color: var(--corpcal-link);
+  display: inline-block;
 }
 .corpcal-print-activity-id-stacked {
   text-align: left;
@@ -703,8 +690,7 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
    sticky offsets aligned so content does not show between bands.
    --corpcal-print-sticky-section-band / --corpcal-print-sticky-day-band must
    match min-heights on the sticky cells below (16px heading + 1.4 line-height +
-   preview padding). Slight upward box-shadow on lower bands covers sub-pixel
-   slits when scrolling. */
+   preview padding). */
 .corpcal-print-preview-shell {
   --corpcal-print-sticky-section-band: 39px;
   --corpcal-print-sticky-day-band: 42px;
@@ -731,8 +717,6 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
 .corpcal-print-preview-shell .corpcal-print-section-rollup-table thead tr.corpcal-print-rollup-thead-column-header-row th:not(.corpcal-print-section-thead-cell) {
   background: var(--corpcal-table-header-bg);
   color: var(--corpcal-table-header-fg);
-  box-shadow: 0 calc(-1 * var(--corpcal-print-sticky-band-overpaint)) 0 0
-    var(--corpcal-table-header-bg);
 }
 .corpcal-print-preview-shell .corpcal-print-section-rollup-table .corpcal-print-day-heading-cell {
   position: sticky;
@@ -753,66 +737,6 @@ export const PRINT_STYLES = `${CORPCAL_SEMANTIC_TOKEN_CSS}
 .corpcal-print-preview-shell .corpcal-print-section-rollup-table tbody tr.corpcal-print-per-day-column-header-row th:not(.corpcal-print-section-thead-cell) {
   background: var(--corpcal-table-header-bg);
   color: var(--corpcal-table-header-fg);
-  box-shadow: 0 calc(-1 * var(--corpcal-print-sticky-band-overpaint)) 0 0
-    var(--corpcal-table-header-bg);
-}
-/* Rounded sticky header corners: body rows can show through the arc when scrolling
-   (table cell + border-radius + sticky). Extra inherited fill + clip on corner cells. */
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  thead tr.corpcal-print-rollup-thead-column-header-row
-  th:first-child,
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  thead tr.corpcal-print-rollup-thead-column-header-row
-  th:last-child,
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  tbody tr.corpcal-print-per-day-column-header-row
-  th:first-child,
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  tbody tr.corpcal-print-per-day-column-header-row
-  th:last-child {
-  overflow: hidden;
-  isolation: isolate;
-  z-index: 5;
-}
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  thead tr.corpcal-print-rollup-thead-column-header-row
-  th:first-child::before,
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  tbody tr.corpcal-print-per-day-column-header-row
-  th:first-child::before {
-  content: '';
-  position: absolute;
-  top: -12px;
-  right: 0;
-  bottom: 0;
-  left: -1px;
-  border-top-left-radius: var(--corpcal-table-radius);
-  background-color: inherit;
-  z-index: -1;
-}
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  thead tr.corpcal-print-rollup-thead-column-header-row
-  th:last-child::before,
-.corpcal-print-preview-shell
-  .corpcal-print-section-rollup-table
-  tbody tr.corpcal-print-per-day-column-header-row
-  th:last-child::before {
-  content: '';
-  position: absolute;
-  top: -12px;
-  right: -1px;
-  bottom: 0;
-  left: 0;
-  border-top-right-radius: var(--corpcal-table-radius);
-  background-color: inherit;
-  z-index: -1;
 }
 @media print {
   @page {

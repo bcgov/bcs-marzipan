@@ -3,6 +3,7 @@ import { FormSectionDivider } from '@/components/ui/form-section-divider';
 import {
   CORP_PACIFIC_TIME_ZONE,
   formatExactDate,
+  formatTime12h,
   parseDateOnlyString,
 } from '@/lib/datetime-utils';
 
@@ -29,7 +30,7 @@ function formatDate(value: string | null): string {
     : formatExactDate(date, { includeYear: true });
 }
 
-function formatCreatedAt(value: string | null): string {
+function formatTimestamp(value: string | null | undefined): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -64,6 +65,10 @@ function toLegacySections(
         },
         { label: 'Title', value: toDisplayValue(activity.title) },
         {
+          label: 'Last Updated',
+          value: formatTimestamp(activity.lastUpdatedDateTime),
+        },
+        {
           label: 'Confidential',
           value: toBooleanDisplayValue(activity.overview.confidential),
         },
@@ -73,6 +78,10 @@ function toLegacySections(
         },
         { label: 'Summary', value: toDisplayValue(activity.summary) },
         {
+          label: 'Significance',
+          value: toDisplayValue(activity.overview.significance),
+        },
+        {
           label: 'Lead Organization',
           value: toDisplayValue(activity.leadOrgName),
         },
@@ -80,10 +89,6 @@ function toLegacySections(
         {
           label: 'Tags',
           value: toDisplayValue(activity.overview.tags.join(', ')),
-        },
-        {
-          label: 'Significance',
-          value: toDisplayValue(activity.overview.significance),
         },
         ...('notes' in activity.overview
           ? [{ label: 'Notes', value: toDisplayValue(activity.overview.notes) }]
@@ -103,6 +108,10 @@ function toLegacySections(
                 label: 'Look Ahead Status',
                 value: toDisplayValue(activity.lookAheadStatus),
               },
+              {
+                label: 'Look Ahead Section',
+                value: toDisplayValue(activity.lookAhead.section),
+              },
             ],
           },
         ]
@@ -112,6 +121,26 @@ function toLegacySections(
       fields: [
         { label: 'Start Date', value: formatDate(activity.startDate) },
         { label: 'End Date', value: formatDate(activity.endDate) },
+        {
+          label: 'Date Status',
+          value: toDisplayValue(activity.schedule.dateStatus),
+        },
+        {
+          label: 'Start Time',
+          value: activity.schedule.startTime
+            ? formatTime12h(activity.schedule.startTime)
+            : '-',
+        },
+        {
+          label: 'End Time',
+          value: activity.schedule.endTime
+            ? formatTime12h(activity.schedule.endTime)
+            : '-',
+        },
+        {
+          label: 'Scheduling and approval notes',
+          value: toDisplayValue(activity.schedule.schedulingNotes),
+        },
       ],
     },
     {
@@ -122,11 +151,17 @@ function toLegacySections(
           value: toDisplayValue(activity.comms.materials.join(', ')),
         },
         {
+          label: 'News Release Date and Time',
+          value: activity.comms.newsReleaseDateTime
+            ? `${formatDate(activity.comms.newsReleaseDateTime.date)} at ${formatTime12h(activity.comms.newsReleaseDateTime.time)}`
+            : '-',
+        },
+        {
           label: 'News Release Origin',
           value: toDisplayValue(activity.comms.newsReleaseOrigin),
         },
         {
-          label: 'News Release Distribution',
+          label: 'Distribution',
           value: toDisplayValue(activity.comms.newsReleaseDistribution),
         },
         {
@@ -152,10 +187,6 @@ function toLegacySections(
           label: 'Event Planners',
           value: toDisplayValue(activity.event.eventPlanners.join(', ')),
         },
-        {
-          label: 'Created At',
-          value: formatCreatedAt(activity.createdDateTime),
-        },
       ],
       locationFields: [
         {
@@ -168,8 +199,16 @@ function toLegacySections(
       title: 'Sharing',
       fields: [
         {
+          label: 'Lead Team',
+          value: toDisplayValue(activity.sharing.leadTeam),
+        },
+        {
+          label: 'Comms Contact',
+          value: toDisplayValue(activity.commsContactName),
+        },
+        {
           label: 'Shared With',
-          value: 'No legacy sharing metadata available.',
+          value: toDisplayValue(activity.sharing.sharedWith.join(', ')),
         },
       ],
     },

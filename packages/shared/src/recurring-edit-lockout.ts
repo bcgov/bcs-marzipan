@@ -63,7 +63,7 @@ function pacificMinuteOfDayToUtcMs(
   );
 }
 
-function msUntilPacificMinuteOfDay(
+export function msUntilPacificMinuteOfDay(
   nowMs: number,
   targetMinuteOfDay: number,
   options?: { forceNextCalendarDay?: boolean }

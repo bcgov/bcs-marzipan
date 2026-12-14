@@ -1,10 +1,14 @@
 import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
 
 import {
   activeRecurringLockoutBannerResponseSchema,
   bannerSettingsSchema,
   createResponseWrapperSchema,
+  createSystemBannerTemplateRequestSchema,
   recurringLockoutBannerSettingsSchema,
+  systemBannerTemplateSchema,
+  updateSystemBannerTemplateRequestSchema,
   upsertBannerSettingsRequestSchema,
   upsertRecurringLockoutBannerSettingsRequestSchema,
 } from '@corpcal/shared/schemas';
@@ -41,4 +45,20 @@ export class RecurringLockoutBannerSettingsNullableResponseWrapperDto extends cr
 
 export class ActiveRecurringLockoutBannerResponseWrapperDto extends createZodDto(
   createResponseWrapperSchema(activeRecurringLockoutBannerResponseSchema)
+) {}
+
+export class CreateSystemBannerTemplateDto extends createZodDto(
+  createSystemBannerTemplateRequestSchema
+) {}
+
+export class UpdateSystemBannerTemplateDto extends createZodDto(
+  updateSystemBannerTemplateRequestSchema
+) {}
+
+export class SystemBannerTemplateResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(systemBannerTemplateSchema)
+) {}
+
+export class SystemBannerTemplateListResponseWrapperDto extends createZodDto(
+  createResponseWrapperSchema(z.array(systemBannerTemplateSchema))
 ) {}

@@ -155,7 +155,7 @@ const ActivityLink = Link.extend({
   },
 });
 
-export type ActivityRichTextEditorProfile = 'full' | 'links';
+export type ActivityRichTextEditorProfile = 'full' | 'links' | 'banner';
 
 function starterKitForProfile(profile: ActivityRichTextEditorProfile) {
   return StarterKit.configure({
@@ -177,15 +177,29 @@ function starterKitForProfile(profile: ActivityRichTextEditorProfile) {
           listItem: false,
         }
       : {}),
+    ...(profile === 'banner'
+      ? {
+          bulletList: false,
+          orderedList: false,
+          listItem: false,
+        }
+      : {}),
   });
 }
 
-function linkMark() {
+const BANNER_INLINE_LINK_CLASS = 'underline underline-offset-2';
+
+function linkMark(profile: ActivityRichTextEditorProfile = 'full') {
+  const linkClass =
+    profile === 'banner'
+      ? BANNER_INLINE_LINK_CLASS
+      : 'text-primary underline underline-offset-2';
+
   return ActivityLink.configure({
     openOnClick: false,
     autolink: true,
     HTMLAttributes: {
-      class: 'text-primary underline underline-offset-2',
+      class: linkClass,
     },
   });
 }
@@ -197,6 +211,14 @@ export function getActivityRichTextHtmlExtensions(): Extensions {
   return [starterKitForProfile('full'), linkMark(), markdownExtension];
 }
 
+export function getBannerRichTextHtmlExtensions(): Extensions {
+  return [
+    starterKitForProfile('banner'),
+    linkMark('banner'),
+    markdownExtension,
+  ];
+}
+
 /** Editor extensions including placeholder. */
 export function getActivityRichTextEditorExtensions(options: {
   placeholder: string;
@@ -205,7 +227,7 @@ export function getActivityRichTextEditorExtensions(options: {
   const profile = options.profile ?? 'full';
   return [
     starterKitForProfile(profile),
-    linkMark(),
+    linkMark(profile),
     markdownExtension,
     Placeholder.configure({ placeholder: options.placeholder }),
   ];

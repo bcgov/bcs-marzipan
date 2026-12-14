@@ -892,9 +892,134 @@ Returns the currently active scheduled system banner, or `null`.
 ```json
 {
   "success": true,
-  "data": null
+  "data": {
+    "id": 1,
+    "isActive": true,
+    "bodyRichText": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Maintenance tonight.\"}]}]}",
+    "appearancePreset": "brand",
+    "icon": "info",
+    "customBackgroundColor": null,
+    "backgroundColor": "#003366",
+    "textColor": "#ffffff",
+    "primaryAction": {
+      "label": "Learn more",
+      "href": "/settings",
+      "linkKind": "internal"
+    },
+    "secondaryAction": null,
+    "isDismissible": true,
+    "scheduleKind": "none",
+    "scheduleStartDate": null,
+    "scheduleEndDate": null,
+    "dailyStartTimeOfDay": null,
+    "dailyEndTimeOfDay": null,
+    "createdDateTime": "2026-08-04T12:00:00.000Z",
+    "lastUpdatedDateTime": "2026-08-04T12:00:00.000Z"
+  }
 }
 ```
+
+When nothing is active or scheduled for display, `data` is `null`.
+
+---
+
+### Get System Banner Settings
+
+**GET** `/banner/settings`
+
+**Permission:** `settings.manage.system_banner`
+
+Returns the latest system banner configuration for administration, or `null` if never configured.
+
+---
+
+### Create or Update System Banner Settings
+
+**PATCH** `/banner/settings`
+
+**Permission:** `settings.manage.system_banner`
+
+**Request body:**
+
+```json
+{
+  "isActive": true,
+  "bodyRichText": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Maintenance tonight.\"}]}]}",
+  "appearancePreset": "brand",
+  "icon": "info",
+  "customBackgroundColor": null,
+  "primaryAction": {
+    "label": "Learn more",
+    "href": "/settings",
+    "linkKind": "internal"
+  },
+  "secondaryAction": null,
+  "isDismissible": true,
+  "scheduleKind": "none",
+  "scheduleStartDate": null,
+  "scheduleEndDate": null,
+  "dailyStartTimeOfDay": null,
+  "dailyEndTimeOfDay": null
+}
+```
+
+`appearancePreset` is one of: `brand` (Info), `attention`, `warning`, `success`, `critical`, `custom` (system administrators only). Legacy `info` is normalized to `brand` on read. When `appearancePreset` is `custom`, only `customBackgroundColor` may be set (default white); `textColor` is derived automatically. `bodyRichText` is TipTap JSON; plain-text length is limited.
+
+`scheduleKind`: `none` (always eligible while active), `date_range` (corp Pacific calendar dates, inclusive end day), or `daily` (time-of-day window with optional date bounds; end time exclusive). Action `linkKind` is derived from `href` on save: paths starting with `/` are `internal`; `https:` and `mailto:` are `external`. Dismissal is always persistent in `localStorage`.
+
+Saving settings broadcasts `systemBannerSettingsUpdated` over the activities WebSocket.
+
+---
+
+### List System Banner Templates
+
+**GET** `/banner/templates`
+
+**Permission:** `settings.manage.system_banner`
+
+Returns up to 10 saved banner templates (name A–Z). Templates store message, appearance, actions, and dismissal only — not schedule or active status.
+
+---
+
+### Get System Banner Template
+
+**GET** `/banner/templates/:id`
+
+**Permission:** `settings.manage.system_banner`
+
+Returns a single template or `404` when missing.
+
+---
+
+### Create System Banner Template
+
+**POST** `/banner/templates`
+
+**Permission:** `settings.manage.system_banner`
+
+**Request body:** `name` plus template content fields (message, appearance, actions, `isDismissible`) — excluding `isActive` and all schedule fields.
+
+Returns `409 Conflict` when the global cap (10) is reached or when a template name already exists (case-insensitive).
+
+---
+
+### Update System Banner Template
+
+**PATCH** `/banner/templates/:id`
+
+**Permission:** `settings.manage.system_banner`
+
+Full replace of `name` and template content fields.
+
+---
+
+### Delete System Banner Template
+
+**DELETE** `/banner/templates/:id`
+
+**Permission:** `settings.manage.system_banner`
+
+Hard-deletes the template. Does not change live banner settings.
 
 ---
 

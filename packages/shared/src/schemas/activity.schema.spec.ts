@@ -8,6 +8,8 @@ import {
 } from '../utils/activity-rich-text';
 import {
   ACTIVITY_BRIEF_RICH_TEXT_MAX_LENGTH,
+  ACTIVITY_OPTIONAL_TEXT_MAX_LENGTH,
+  ACTIVITY_SCHEDULING_NOTES_MAX_LENGTH,
   ACTIVITY_SUMMARY_MAX_LENGTH,
   createActivityRequestSchema,
   updateActivityRequestSchema,
@@ -208,16 +210,34 @@ describe('createActivityRequestSchema', () => {
     ).toThrow();
   });
 
-  it('enforces notes max length (2000)', () => {
+  it(`enforces notes max length (${ACTIVITY_OPTIONAL_TEXT_MAX_LENGTH})`, () => {
     createActivityRequestSchema.parse(
       minimalCreateRequest({
-        notes: 'b'.repeat(2000),
+        notes: 'b'.repeat(ACTIVITY_OPTIONAL_TEXT_MAX_LENGTH),
       })
     );
 
     expect(() =>
       createActivityRequestSchema.parse(
-        minimalCreateRequest({ notes: 'b'.repeat(2001) })
+        minimalCreateRequest({
+          notes: 'b'.repeat(ACTIVITY_OPTIONAL_TEXT_MAX_LENGTH + 1),
+        })
+      )
+    ).toThrow();
+  });
+
+  it(`enforces schedulingNotes max length (${ACTIVITY_SCHEDULING_NOTES_MAX_LENGTH})`, () => {
+    createActivityRequestSchema.parse(
+      minimalCreateRequest({
+        schedulingNotes: 's'.repeat(ACTIVITY_SCHEDULING_NOTES_MAX_LENGTH),
+      })
+    );
+
+    expect(() =>
+      createActivityRequestSchema.parse(
+        minimalCreateRequest({
+          schedulingNotes: 's'.repeat(ACTIVITY_SCHEDULING_NOTES_MAX_LENGTH + 1),
+        })
       )
     ).toThrow();
   });

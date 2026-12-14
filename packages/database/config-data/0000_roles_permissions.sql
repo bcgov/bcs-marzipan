@@ -92,6 +92,7 @@ INSERT INTO permissions (key, display_name, category, subcategory, description, 
   ('settings.manage.review_exempt_fields', 'Manage review-exempt activity fields', 'Settings', 'Admin', NULL, 'settings', NULL, 'manage', 64),
   ('settings.manage.activity_info_icons', 'Manage activity info icon text', 'Settings', 'Admin', NULL, 'settings', NULL, 'manage', 65),
   ('settings.manage.recurring_lockout', 'Manage recurring edit lockout', 'Settings', 'Admin', NULL, 'settings', NULL, 'manage', 66),
+  ('settings.manage.system_banner', 'Manage system banner', 'Settings', 'Admin', NULL, 'settings', NULL, 'manage', 69),
   ('activities.view.deleted', 'View deleted activities in lists and reports', 'Activities', 'Basic', 'Include deleted-status activities when selected in the status filter.', 'activities', 'deleted', 'view', 67),
   ('activities.bypass_recurring_lockout', 'Bypass recurring edit lockout', 'Activities', 'Edit lock', 'Edit activities during the recurring daily lockout window.', 'activities', 'lockout', 'bypass', 68),
   ('favourites.manage', 'Manage activity favourites', 'Favourites', 'Basic', NULL, 'favourites', NULL, 'manage', 80),
@@ -234,7 +235,8 @@ WHERE (
     'settings.manage.activity_complete',
     'settings.manage.look_ahead_reset',
     'settings.manage.review_exempt_fields',
-    'settings.manage.activity_info_icons'
+    'settings.manage.activity_info_icons',
+    'settings.manage.system_banner'
   )
 ) OR (
   r.name IN ('Admin', 'System Admin')

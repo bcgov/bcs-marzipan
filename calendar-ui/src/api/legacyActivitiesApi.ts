@@ -1,4 +1,14 @@
+import type {
+  LegacyActivity,
+  LegacyActivityDetails,
+} from '@corpcal/shared/api/types';
+
 import api from './axios';
+
+export type {
+  LegacyActivity,
+  LegacyActivityDetails,
+} from '@corpcal/shared/api/types';
 
 export type LegacyActivityListQuery = {
   search?: string;
@@ -8,54 +18,6 @@ export type LegacyActivityListQuery = {
   limit?: number;
   offset?: number;
   beforeId?: number;
-};
-
-export type LegacyActivity = {
-  id: number;
-  displayId: string;
-  title: string | null;
-  summary: string | null;
-  startDate: string | null;
-  endDate: string | null;
-  activityStatusId: number;
-  activityStatus: string;
-  lookAheadStatus: string | null;
-  leadOrgName: string | null;
-  ministryName: string | null;
-  locationName: string | null;
-  commsMaterials: string[];
-  translations: string[];
-  commsContactName: string | null;
-  categories: string[];
-  tags: string[];
-  createdDateTime: string | null;
-  importedAt: string | null;
-};
-
-export type LegacyActivityDetails = LegacyActivity & {
-  overview: {
-    category: string[];
-    confidential: boolean | null;
-    issue: boolean | null;
-    tags: string[];
-    significance: string | null;
-    notes?: string | null;
-  };
-  lookAhead?: {
-    executiveSummary: string | null;
-  };
-  comms: {
-    materials: string[];
-    newsReleaseOrigin: string | null;
-    newsReleaseDistribution: string | null;
-    translations: string[];
-  };
-  event: {
-    premierStatus: string | null;
-    governmentRepresentatives: string[];
-    eventPlanners: string[];
-    venueCity: string | null;
-  };
 };
 
 export async function fetchLegacyActivities(

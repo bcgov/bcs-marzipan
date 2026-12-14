@@ -431,7 +431,7 @@ export const ActivityCommsSection: React.FC<ActivityCommsSectionProps> = ({
             name="newsReleaseDistributionId"
             options={newsReleaseDistributionOptions}
             readOnly={readOnly}
-            infoAriaLabel="About news release distribution"
+            infoAriaLabel="About distribution"
           />
           {selectedFlags.allowsTranslation ? (
             <ActivityTranslationsField

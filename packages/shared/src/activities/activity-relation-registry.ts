@@ -122,7 +122,12 @@ const REPORT_FIELD_RELATIONS: Readonly<
   eventLead: ['eventPlannerDetails'],
   eventPlanners: ['eventPlannerDetails'],
   eventPlannerDetails: ['eventPlannerDetails'],
-  newsReleaseOrigin: ['newsReleaseOrigin', 'commsMaterialReleases'],
+  newsReleaseOrigin: [
+    'newsReleaseOrigin',
+    'commsMaterialReleases',
+    'translationsRequired',
+    'translationsRequiredStatus',
+  ],
   newsReleaseDistribution: ['newsReleaseDistribution'],
   premierRequested: ['premierRequested'],
   leadOrg: ['organizationDetails'],

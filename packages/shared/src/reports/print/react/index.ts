@@ -14,6 +14,12 @@ export {
 export { CUSTOM_REPORT_PRINT_STYLES } from './customReportPrintStyles';
 export { CORPCAL_PRINT_ROOT_CLASS, PRINT_STYLES } from './printStyles';
 export { PrintCustomReportDocument } from './PrintCustomReportDocument';
+export {
+  PrintPreviewUiProvider,
+  PrintTranslationsTooltipShell,
+  usePrintPreviewUi,
+  type PrintPreviewUiContextValue,
+} from './PrintPreviewUiContext';
 export { PrintReportDocument } from './PrintReportDocument';
 export { PrintRow } from './PrintRow';
 export { PrintSectionTable } from './PrintSectionTable';

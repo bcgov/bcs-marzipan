@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 import { contrastingBlackOrWhiteForegroundHex } from '../../../utils/wcagContrast';
 import { PrintRow } from './PrintRow';
 import type { PrintReportVariant, PrintRowViewModel } from './rowViewModel';
@@ -69,16 +71,9 @@ function safeSwatchColor(color: string | null | undefined): string | null {
   return HEX_COLOR_REGEX.test(color) ? color : null;
 }
 
-function theadHeaderLinesFromFg(fg: '#ffffff' | '#000000'): {
-  bottom: string;
-  innerDivider: string;
-} {
-  return fg === '#ffffff'
-    ? {
-        bottom: 'rgba(255,255,255,0.33)',
-        innerDivider: 'rgba(255,255,255,0.38)',
-      }
-    : { bottom: 'rgba(0,0,0,0.16)', innerDivider: 'rgba(0,0,0,0.14)' };
+/** Subtle divider on legend-filled section column headers (all sides). */
+function sectionTheadBorderColor(fg: '#ffffff' | '#000000'): string {
+  return fg === '#ffffff' ? 'rgba(255, 255, 255, 0.38)' : 'rgba(0, 0, 0, 0.14)';
 }
 
 /**
@@ -149,13 +144,23 @@ function PrintSectionColumnHeaderRow({
   const headers = printSectionColumnHeaders(omitReleaseColumn, variant);
   const bgHex = safeSwatchColor(sectionLegendColor);
   const foreground = bgHex ? contrastingBlackOrWhiteForegroundHex(bgHex) : null;
-  const lines = foreground ? theadHeaderLinesFromFg(foreground) : null;
+  const sectionTheadLineColor =
+    foreground !== null ? sectionTheadBorderColor(foreground) : null;
 
   return (
-    <tr className={rowClassName}>
+    <tr
+      className={rowClassName}
+      style={
+        sectionTheadLineColor
+          ? ({
+              '--corpcal-print-section-thead-line': sectionTheadLineColor,
+            } as CSSProperties)
+          : undefined
+      }
+    >
       {headers.map((label, i) => {
         const colClass = printSectionColumnClass(i, omitReleaseColumn);
-        if (!bgHex || foreground === null || !lines) {
+        if (!bgHex || foreground === null || !sectionTheadLineColor) {
           return (
             <th key={label} scope="col" className={colClass}>
               {label}
@@ -170,11 +175,6 @@ function PrintSectionColumnHeaderRow({
             style={{
               backgroundColor: bgHex,
               color: foreground,
-              borderBottomColor: lines.bottom,
-              boxShadow:
-                '0 calc(-1 * var(--corpcal-print-sticky-band-overpaint, 0px)) 0 0 ' +
-                bgHex,
-              ...(i > 0 ? { borderLeftColor: lines.innerDivider } : {}),
             }}
           >
             {label}

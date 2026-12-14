@@ -205,13 +205,13 @@ INSERT INTO release_types (
   created_by, last_updated_by
 )
 VALUES
-  (1, 'factsheet', 'Factsheet', 1, 'FS', 5, 'public', true, true, 'Sister-app factsheet', 999, 999),
+  (1, 'factsheet', 'Factsheet', 1, 'FACT', 5, 'public', true, true, 'Sister-app factsheet', 999, 999),
   (2, 'information bulletin', 'Information bulletin', 2, 'IB', 4, 'public', true, true, 'Sister-app information bulletin', 999, 999),
   (3, 'media advisory', 'Media advisory', 3, 'MA', 3, 'media', true, true, 'Sister-app media advisory', 999, 999),
   (4, 'news release', 'News release', 4, 'NR', 1, 'public', true, true, 'Sister-app news release', 999, 999),
-  (5, 'nycu news you can use', 'NYCU', 5, 'NYCU', 7, 'public', true, true, 'Sister-app NYCU', 999, 999),
-  (6, 'opinion editorial', 'Opinion editorial', 6, 'OE', 6, 'public', true, true, 'Sister-app opinion editorial', 999, 999),
-  (7, 'statement', 'Statement', 7, 'STMT', 2, 'public', true, true, 'Sister-app statement', 999, 999)
+  (6, 'opinion editorial', 'Opinion editorial', 6, 'OP-ED', 6, 'public', true, true, 'Sister-app opinion editorial', 999, 999),
+  (7, 'statement', 'Statement', 7, 'STMT', 2, 'public', true, true, 'Sister-app statement', 999, 999),
+  (8, 'report', 'Report', 8, 'RPRT', 8, 'public', true, true, 'Sister-app report', 999, 999)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   display_name = EXCLUDED.display_name,
@@ -224,6 +224,12 @@ ON CONFLICT (id) DO UPDATE SET
   description = EXCLUDED.description,
   last_updated_by = EXCLUDED.last_updated_by,
   last_updated_date_time = now();
+
+UPDATE release_types SET
+  is_active = false,
+  last_updated_by = 999,
+  last_updated_date_time = now()
+WHERE name = 'nycu news you can use';
 
 -- ============================================================================
 -- COMMS MATERIALS
@@ -247,12 +253,11 @@ VALUES
   (9, 'media advisory', 'Media advisory', 9, 'global', 3, true, 'Media advisory materials', 999, 999),
   (10, 'ministers message', 'Minister''s message', 10, 'global', NULL, true, 'Minister''s message materials', 999, 999),
   (11, 'news release', 'News release', 11, 'global', 4, true, 'News release materials', 999, 999),
-  (12, 'nycu news you can use', 'NYCU', 12, 'global', 5, true, 'NYCU (News You Can Use) materials', 999, 999),
   (13, 'opinion editorial', 'Opinion editorial', 13, 'global', 6, true, 'Opinion editorial materials', 999, 999),
   (14, 'press conference', 'Press conference', 14, 'global', NULL, true, 'Press conference materials', 999, 999),
   (15, 'q and a', 'Q&As', 15, 'global', NULL, true, 'Question and answer materials', 999, 999),
   (16, 'quote', 'Quote', 16, 'global', NULL, true, 'Quote materials', 999, 999),
-  (17, 'report', 'Report', 17, 'global', NULL, true, 'Report materials', 999, 999),
+  (17, 'report', 'Report', 17, 'global', 8, true, 'Report materials', 999, 999),
   (18, 'speaking notes', 'Speaking notes', 18, 'global', NULL, true, 'Speaking notes materials', 999, 999),
   (19, 'statement', 'Statement', 19, 'global', 7, true, 'Statement materials', 999, 999),
   (20, 'tech briefing', 'Tech briefing', 20, 'global', NULL, true, 'Technical briefing materials', 999, 999),
@@ -269,6 +274,13 @@ ON CONFLICT (id) DO UPDATE SET
   description = EXCLUDED.description,
   last_updated_by = EXCLUDED.last_updated_by,
   last_updated_date_time = now();
+
+UPDATE comms_materials SET
+  is_active = false,
+  release_type_id = NULL,
+  last_updated_by = 999,
+  last_updated_date_time = now()
+WHERE name = 'nycu news you can use';
 
 -- ============================================================================
 -- TRANSLATED LANGUAGES

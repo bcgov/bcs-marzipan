@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
 
 import { PERMISSIONS } from '@corpcal/shared';
 import { PageHeader } from '@/components/layout';
@@ -17,12 +17,36 @@ import { lookupQueryKeys } from '@/lib/lookupQueryKeys';
 export function Users() {
   const [activeTab, setActiveTab] = useState<'users' | 'teams'>('users');
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const tab = params.get('tab');
-    if (tab === 'teams' || tab === 'users') setActiveTab(tab);
+    if (tab === 'teams') {
+      setActiveTab('teams');
+    } else {
+      setActiveTab('users');
+    }
   }, [location.search]);
+
+  const handleTabChange = useCallback(
+    (value: string) => {
+      const tab = value === 'teams' ? 'teams' : 'users';
+      setActiveTab(tab);
+      const params = new URLSearchParams(location.search);
+      if (tab === 'teams') {
+        params.set('tab', 'teams');
+      } else {
+        params.delete('tab');
+      }
+      const search = params.toString();
+      void navigate(
+        { pathname: location.pathname, search: search ? `?${search}` : '' },
+        { replace: true }
+      );
+    },
+    [location.pathname, location.search, navigate]
+  );
   const [showCreateTeam, setShowCreateTeam] = useState(false);
   const [showCreateUser, setShowCreateUser] = useState(false);
 
@@ -51,10 +75,7 @@ export function Users() {
     <>
       <PageHeader title="User & Team Management" action={headerAction} />
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(v) => setActiveTab(v as 'users' | 'teams')}
-      >
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
         <div className="mb-0">
           <TabsList className="mb-0" variant="line" size="med">
             <TabsTrigger value="users">Users</TabsTrigger>

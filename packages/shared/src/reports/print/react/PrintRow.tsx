@@ -1,6 +1,7 @@
-import { ExternalLink, Languages, NotebookText } from 'lucide-react';
+import { Languages, NotebookText } from 'lucide-react';
 
 import { ActivityFlagChips } from '../../../activities/ActivityFlagChips';
+import { PrintTranslationsTooltipShell } from './PrintPreviewUiContext';
 import { PrintRichText } from './PrintRichText';
 import {
   isExecLikeRollupVariant,
@@ -42,7 +43,38 @@ function ActivityDetailBadges({ flags }: { flags: ColumnFlags }) {
   );
 }
 
-function ActivityIdLink({ href, label }: { href: string; label: string }) {
+function StackedActivityIdDisplay({
+  abbreviation,
+  idSegment,
+  linked = false,
+}: {
+  abbreviation: string;
+  idSegment: string;
+  linked?: boolean;
+}) {
+  const idClass = linked ? undefined : 'corpcal-print-meta-strong';
+
+  return (
+    <div className="corpcal-print-activity-id-stacked">
+      {abbreviation ? (
+        <div className="corpcal-print-activity-id-acronym">
+          <strong>{abbreviation}</strong>
+        </div>
+      ) : null}
+      <div className={idClass}>{idSegment}</div>
+    </div>
+  );
+}
+
+function ActivityIdLink({
+  href,
+  abbreviation,
+  idSegment,
+}: {
+  href: string;
+  abbreviation: string;
+  idSegment: string;
+}) {
   return (
     <a
       className="corpcal-print-link corpcal-print-activity-link"
@@ -50,12 +82,10 @@ function ActivityIdLink({ href, label }: { href: string; label: string }) {
       target="_blank"
       rel="noopener noreferrer"
     >
-      <span>{label}</span>
-      <ExternalLink
-        className="corpcal-print-activity-link-icon"
-        size={14}
-        strokeWidth={2}
-        aria-hidden
+      <StackedActivityIdDisplay
+        abbreviation={abbreviation}
+        idSegment={idSegment}
+        linked
       />
     </a>
   );
@@ -351,7 +381,10 @@ function CommsStrategyCell({ row }: { row: PrintRowViewModel }) {
         </div>
       ) : null}
       {hasTranslations ? (
-        <div className="corpcal-print-inline-row corpcal-print-translations-row">
+        <PrintTranslationsTooltipShell
+          className="corpcal-print-inline-row corpcal-print-translations-row"
+          tooltipText={row.release.translationsHoverTitle}
+        >
           <Languages
             className="corpcal-print-translations-icon"
             size={14}
@@ -361,7 +394,7 @@ function CommsStrategyCell({ row }: { row: PrintRowViewModel }) {
           <span className="corpcal-print-meta-look-ahead-green">
             {translationsLine}
           </span>
-        </div>
+        </PrintTranslationsTooltipShell>
       ) : null}
     </div>
   );
@@ -380,26 +413,25 @@ function ReleaseCell({
     : 'corpcal-print-release-value';
   const originLine = release.originLine?.trim() ?? '';
   const typesLine = release.releaseTypesLine?.trim() ?? '';
+  const originAndTypesLine = [originLine, typesLine].filter(Boolean).join(' ');
   const translationsLine = release.translationsLine?.trim() ?? '';
-  if (!originLine && !typesLine && !translationsLine) {
+  if (!originAndTypesLine && !translationsLine) {
     return <span className="corpcal-print-meta-faint">—</span>;
   }
 
   return (
     <div className="corpcal-print-stack">
-      {originLine ? (
-        <div className="corpcal-print-release-value">{originLine}</div>
-      ) : null}
-      {typesLine ? (
-        <div className="corpcal-print-release-value">{typesLine}</div>
+      {originAndTypesLine ? (
+        <div className="corpcal-print-release-value">{originAndTypesLine}</div>
       ) : null}
       {translationsLine ? (
-        <div
+        <PrintTranslationsTooltipShell
           className={
             isLookAheadRollupVariant(variant)
               ? 'corpcal-print-inline-row corpcal-print-translations-row'
               : 'corpcal-print-inline-row'
           }
+          tooltipText={release.translationsHoverTitle}
         >
           {isLookAheadRollupVariant(variant) ? (
             <Languages
@@ -410,7 +442,7 @@ function ReleaseCell({
             />
           ) : null}
           <span className={translationsClass}>{release.translationsLine}</span>
-        </div>
+        </PrintTranslationsTooltipShell>
       ) : null}
     </div>
   );
@@ -441,25 +473,18 @@ function ActivityCell({
     <div className="corpcal-print-stack">
       <div className="corpcal-print-meta">
         {splitId ? (
-          <div className="corpcal-print-activity-id-stacked">
-            {splitId.abbreviation ? (
-              <div className="corpcal-print-activity-id-acronym">
-                <strong>{splitId.abbreviation}</strong>
-              </div>
-            ) : null}
-            <div>
-              {activityLink.href ? (
-                <ActivityIdLink
-                  href={activityLink.href}
-                  label={splitId.idForLink}
-                />
-              ) : (
-                <span className="corpcal-print-meta-strong">
-                  {splitId.idForLink}
-                </span>
-              )}
-            </div>
-          </div>
+          activityLink.href ? (
+            <ActivityIdLink
+              href={activityLink.href}
+              abbreviation={splitId.abbreviation}
+              idSegment={splitId.idForLink}
+            />
+          ) : (
+            <StackedActivityIdDisplay
+              abbreviation={splitId.abbreviation}
+              idSegment={splitId.idForLink}
+            />
+          )
         ) : activityLink.href ? (
           <a
             className="corpcal-print-link"

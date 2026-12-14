@@ -34,6 +34,7 @@ describe('TeamsController', () => {
     getTeamHistory: vi.fn(),
     findLeadOptions: vi.fn(),
     findCommsContactCandidates: vi.fn(),
+    reorderTeams: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -197,6 +198,23 @@ describe('TeamsController', () => {
         99,
         [2],
         true
+      );
+    });
+  });
+
+  describe('reorderTeams', () => {
+    it('should persist team display order', async () => {
+      mockTeamsService.reorderTeams.mockResolvedValue(undefined);
+
+      const result = await controller.reorderTeams(
+        { ids: [3, 1, 2] },
+        mockUser
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockTeamsService.reorderTeams).toHaveBeenCalledWith(
+        [3, 1, 2],
+        mockUser.id
       );
     });
   });

@@ -1,38 +1,28 @@
-import { useQuery } from '@tanstack/react-query';
-import {
-  getCoreRowModel,
-  getPaginationRowModel,
-  useReactTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
-import { useNavigate } from 'react-router-dom';
+import { arrayMove } from '@dnd-kit/sortable';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { PERMISSIONS } from '@corpcal/shared';
 import type { TeamListItem } from '@corpcal/shared/api/types';
-import { fetchTeamsList } from '@/api/teamsApi';
+import { fetchTeamsList, reorderTeams } from '@/api/teamsApi';
+import { LookupReorderMenu } from '@/components/admin/LookupReorderMenu';
 import { ActiveInactiveBadge } from '@/components/shared/ActiveInactiveBadge';
 import { ContentSection } from '@/components/table/ContentSection';
 import { FilterSection } from '@/components/table/FilterSection';
-import { SortIndicator } from '@/components/table/SortIndicator';
-import {
-  tableBodyRow,
-  tableTable,
-  tableTd,
-  tableTh,
-  tableThead,
-} from '@/components/table/tableConstants';
-import { TablePagination } from '@/components/table/TablePagination';
-import {
-  handleTableRowClick,
-  handleTableRowKeyDown,
-} from '@/components/table/tableRowNavigation';
+import { GenericDataTable } from '@/components/table/GenericDataTable';
 import { TableScrollContainer } from '@/components/table/TableScrollContainer';
 import {
   TableContentSummary,
   TableFilterSummary,
+  TableSummaryBooleanFilters,
 } from '@/components/table/TableSummaryBar';
 import { TeamManagementFilters } from '@/components/teams/TeamManagementFilters';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/hooks/useAuth';
+import { useLookupReorderInteraction } from '@/hooks/useLookupReorderInteraction';
+import { showErrorToast } from '@/lib/error-toast';
 import { lookupQueryKeys } from '@/lib/lookupQueryKeys';
 import {
   buildTeamAppliedFilterTypeLabels,
@@ -42,13 +32,11 @@ import {
 
 const SKELETON_ROW_COUNT = 8;
 const SKELETON_DELAY_MS = 300;
-const TABLE_COLUMN_COUNT = 6;
 
-const DEFAULT_SORT_KEY = 'displayName';
+const DEFAULT_SORT_KEY = 'sortOrder';
 const DEFAULT_SORT_DIRECTION = 'asc' as const;
-const DEFAULT_PAGE_SIZE = 10;
 
-type TeamSortKey = 'displayName' | 'members';
+type TeamSortKey = 'sortOrder' | 'displayName' | 'members';
 
 function compareTeams(
   a: TeamListItem,
@@ -58,6 +46,14 @@ function compareTeams(
 ): number {
   const mult = direction === 'asc' ? 1 : -1;
   switch (sortKey) {
+    case 'sortOrder':
+      return (
+        mult *
+        (a.sortOrder - b.sortOrder ||
+          (a.displayName ?? a.name ?? '')
+            .toLowerCase()
+            .localeCompare((b.displayName ?? b.name ?? '').toLowerCase()))
+      );
     case 'displayName': {
       const na = (a.displayName ?? a.name ?? '').toLowerCase();
       const nb = (b.displayName ?? b.name ?? '').toLowerCase();
@@ -71,22 +67,45 @@ function compareTeams(
 }
 
 export function TeamsTabContent() {
-  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canEditTeams = hasPermission(PERMISSIONS.TEAMS.EDIT);
+  const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState('');
   const [sortKey, setSortKey] = useState<TeamSortKey | null>(DEFAULT_SORT_KEY);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(
     DEFAULT_SORT_DIRECTION
   );
   const [showInactive, setShowInactive] = useState(false);
-  const [pagination, setPagination] = useState({
-    pageIndex: 0,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const [reorderInteraction, setReorderInteraction] =
+    useLookupReorderInteraction();
   const tableScrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: teams = [], isLoading } = useQuery({
-    queryKey: lookupQueryKeys.teamsList(showInactive),
+  const listQueryKey = lookupQueryKeys.teamsList(showInactive);
+
+  const {
+    data: teams = [],
+    isLoading,
+    isFetchedAfterMount,
+  } = useQuery({
+    queryKey: listQueryKey,
     queryFn: () => fetchTeamsList(!showInactive),
+  });
+
+  const reorderMutation = useMutation({
+    mutationFn: reorderTeams,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: lookupQueryKeys.teams() });
+      void queryClient.invalidateQueries({
+        queryKey: lookupQueryKeys.activityTeamSharing(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: lookupQueryKeys.teamsLeadOptions(),
+      });
+    },
+    onError: (error: unknown) => {
+      void queryClient.invalidateQueries({ queryKey: listQueryKey });
+      showErrorToast(error);
+    },
   });
 
   const [showSkeleton, setShowSkeleton] = useState(false);
@@ -125,45 +144,144 @@ export function TeamsTabContent() {
     return [...filteredTeams].sort((a, b) => compareTeams(a, b, key, dir));
   }, [filteredTeams, sortKey, sortDirection]);
 
+  const canReorder =
+    canEditTeams &&
+    keyword.trim() === '' &&
+    (sortKey ?? DEFAULT_SORT_KEY) === 'sortOrder';
+
+  const orderControlsReady =
+    isFetchedAfterMount && !reorderMutation.isPending && !isLoading;
+
+  const saveOrder = (orderedIds: number[]) => {
+    const position = new Map(orderedIds.map((id, index) => [id, index + 1]));
+    queryClient.setQueryData<TeamListItem[]>(listQueryKey, (old) =>
+      old?.map((item) => ({
+        ...item,
+        sortOrder: position.get(item.id) ?? item.sortOrder,
+      }))
+    );
+    reorderMutation.mutate(orderedIds);
+  };
+
+  const handleReorder = (activeId: string, overId: string) => {
+    if (!orderControlsReady || !canReorder) return;
+    const from = sortedTeams.findIndex((i) => String(i.id) === activeId);
+    const to = sortedTeams.findIndex((i) => String(i.id) === overId);
+    if (from < 0 || to < 0) return;
+    saveOrder(arrayMove(sortedTeams, from, to).map((i) => i.id));
+  };
+
+  const handleMoveRow = (rowId: string, direction: 'up' | 'down') => {
+    if (!orderControlsReady || !canReorder) return;
+    const index = sortedTeams.findIndex((i) => String(i.id) === rowId);
+    if (index < 0) return;
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= sortedTeams.length) return;
+    saveOrder(arrayMove(sortedTeams, index, target).map((i) => i.id));
+  };
+
   const teamColumns = useMemo<ColumnDef<TeamListItem>[]>(
-    () => [{ id: '_', header: () => null, cell: () => null }],
+    () => [
+      {
+        accessorKey: 'displayName',
+        header: 'Display name',
+        enableSorting: false,
+        meta: {
+          colClassName: 'w-[14%]',
+          tdClassName: 'max-w-0 overflow-hidden',
+        },
+        cell: ({ row }) => {
+          const team = row.original;
+          const teamLabel = team.displayName ?? team.name ?? '-';
+          return (
+            <Link
+              to={`/teams/${team.id}`}
+              className="block truncate font-medium text-slate-900 hover:underline"
+              onClick={(e) => e.stopPropagation()}
+              title={teamLabel}
+            >
+              {teamLabel}
+            </Link>
+          );
+        },
+      },
+      {
+        accessorKey: 'abbreviation',
+        header: 'Abbr',
+        enableSorting: false,
+        meta: {
+          colClassName: 'w-[10ch]',
+          tdClassName: 'whitespace-nowrap',
+        },
+        cell: ({ row }) => (
+          <span className="text-slate-600 tabular-nums">
+            {row.original.abbreviation}
+          </span>
+        ),
+      },
+      {
+        id: 'ministry',
+        header: 'Ministry',
+        enableSorting: false,
+        meta: {
+          colClassName: 'w-[18%]',
+        },
+        cell: ({ row }) => (
+          <span className="block truncate text-slate-600">
+            {row.original.primaryOrganizationName ?? '-'}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'description',
+        header: 'Description',
+        enableSorting: false,
+        meta: {
+          tdClassName: 'max-w-0 overflow-hidden',
+        },
+        cell: ({ row }) => {
+          const text = row.original.description?.trim() || '-';
+          return (
+            <span
+              className="block truncate text-slate-600"
+              title={text !== '-' ? text : undefined}
+            >
+              {text}
+            </span>
+          );
+        },
+      },
+      {
+        id: 'members',
+        header: 'Members',
+        enableSorting: false,
+        meta: {
+          colClassName: 'w-32',
+          tdClassName: 'whitespace-nowrap',
+        },
+        cell: ({ row }) => {
+          const count = row.original.memberCount;
+          return (
+            <span className="text-slate-600">
+              {count} {count === 1 ? 'member' : 'members'}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'isActive',
+        header: 'Status',
+        enableSorting: false,
+        meta: {
+          colClassName: 'w-28',
+        },
+        cell: ({ row }) => (
+          <ActiveInactiveBadge isActive={row.original.isActive} />
+        ),
+      },
+    ],
     []
   );
-
-  const onPaginationChangeStable = useCallback(
-    (
-      updaterOrValue:
-        ((prev: typeof pagination) => typeof pagination) | typeof pagination
-    ) => {
-      setPagination((prev) => {
-        const next =
-          typeof updaterOrValue === 'function'
-            ? updaterOrValue(prev)
-            : updaterOrValue;
-        if (
-          next.pageIndex === prev.pageIndex &&
-          next.pageSize === prev.pageSize
-        ) {
-          return prev;
-        }
-        return next;
-      });
-    },
-    []
-  );
-
-  const table = useReactTable({
-    data: sortedTeams,
-    columns: teamColumns,
-    getRowId: (row) => String(row.id),
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    state: { pagination },
-    onPaginationChange: onPaginationChangeStable,
-    autoResetPageIndex: true,
-  });
-
-  const pageRows = table.getRowModel().rows.map((row) => row.original);
 
   const handleSortChange = (key: string | null, direction: 'asc' | 'desc') => {
     setSortKey(key as TeamSortKey | null);
@@ -206,172 +324,77 @@ export function TeamsTabContent() {
       </FilterSection>
 
       <ContentSection>
-        <TableContentSummary
-          count={sortedTeams.length}
-          singularLabel="team"
-          pluralLabel="teams"
-          filters={[
-            {
-              id: 'show-inactive',
-              label: 'Show inactive',
-              checked: showInactive,
-              onCheckedChange: setShowInactive,
-            },
-          ]}
-        />
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
+          <TableContentSummary
+            className="min-w-0 flex-1 gap-2"
+            count={sortedTeams.length}
+            singularLabel="team"
+            pluralLabel="teams"
+          />
+          <div className="inline-flex shrink-0 flex-wrap items-center gap-4">
+            <TableSummaryBooleanFilters
+              filters={[
+                {
+                  id: 'show-inactive',
+                  label: 'Show inactive',
+                  checked: showInactive,
+                  onCheckedChange: setShowInactive,
+                },
+              ]}
+            />
+            {canReorder ? (
+              <LookupReorderMenu
+                dragEnabled={reorderInteraction === 'drag'}
+                disabled={!orderControlsReady}
+                onDragEnabledChange={(drag) =>
+                  setReorderInteraction(drag ? 'drag' : 'step')
+                }
+              />
+            ) : null}
+          </div>
+        </div>
         <TableScrollContainer ref={tableScrollRef}>
-          <table
-            className={`${tableTable} min-w-[720px]`}
-            role="grid"
-            aria-colcount={TABLE_COLUMN_COUNT}
-          >
-            <colgroup>
-              <col style={{ width: '22%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '28%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '14%' }} />
-            </colgroup>
-            <thead className={tableThead}>
-              <tr>
-                <th className={tableTh}>
-                  <span className="inline-flex items-center gap-1">
-                    Display name
-                    <SortIndicator
-                      columnId="displayName"
-                      sortKey={sortKey}
-                      sortDirection={
-                        sortKey !== null
-                          ? sortDirection
-                          : DEFAULT_SORT_DIRECTION
-                      }
-                      className="h-4 w-4"
-                    />
-                  </span>
-                </th>
-                <th className={tableTh}>Abbr</th>
-                <th className={tableTh}>Description</th>
-                <th className={tableTh}>
-                  <span className="inline-flex items-center gap-1">
-                    Members
-                    <SortIndicator
-                      columnId="members"
-                      sortKey={sortKey}
-                      sortDirection={
-                        sortKey !== null
-                          ? sortDirection
-                          : DEFAULT_SORT_DIRECTION
-                      }
-                      className="h-4 w-4"
-                    />
-                  </span>
-                </th>
-                <th className={tableTh}>Ministry</th>
-                <th className={tableTh}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && showSkeleton ? (
-                Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => (
-                  <tr key={i} className={tableBodyRow} aria-hidden>
-                    <td className={tableTd}>
+          {isLoading && showSkeleton ? (
+            <table className="w-full min-w-[720px]" role="grid">
+              <tbody>
+                {Array.from({ length: SKELETON_ROW_COUNT }, (_, i) => (
+                  <tr key={i} aria-hidden>
+                    <td className="p-3">
                       <Skeleton className="h-5 w-32" />
                     </td>
-                    <td className={tableTd}>
-                      <Skeleton className="h-5 w-10" />
-                    </td>
-                    <td className={`${tableTd} max-w-[200px]`}>
-                      <Skeleton className="h-5 w-full max-w-[180px]" />
-                    </td>
-                    <td className={tableTd}>
-                      <Skeleton className="h-5 w-16" />
-                    </td>
-                    <td className={tableTd}>
-                      <Skeleton className="h-5 w-20" />
-                    </td>
-                    <td className={tableTd}>
-                      <Skeleton className="h-5 w-14" />
-                    </td>
                   </tr>
-                ))
-              ) : sortedTeams.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={TABLE_COLUMN_COUNT}
-                    className={`${tableTd} py-12 text-center text-slate-500`}
-                  >
-                    {keyword.trim()
-                      ? 'No teams match your search'
-                      : showInactive
-                        ? 'No teams found'
-                        : 'No active teams. Show inactive to see all.'}
-                  </td>
-                </tr>
-              ) : (
-                pageRows.map((team) => {
-                  const teamLabel = team.displayName ?? team.name ?? '-';
-                  return (
-                    <tr
-                      key={team.id}
-                      role="button"
-                      aria-label={`View team ${teamLabel}`}
-                      className={`${tableBodyRow} focus-visible:bg-accent/30 cursor-pointer focus-visible:outline-none`}
-                      tabIndex={0}
-                      onClick={(e) => {
-                        handleTableRowClick(e, () => {
-                          void navigate(`/teams/${team.id}`);
-                        });
-                      }}
-                      onKeyDown={(e) => {
-                        handleTableRowKeyDown(e, () => {
-                          void navigate(`/teams/${team.id}`);
-                        });
-                      }}
-                    >
-                      <td className={`${tableTd} font-medium text-slate-900`}>
-                        {teamLabel}
-                      </td>
-                      <td className={`${tableTd} text-slate-600`}>
-                        {team.abbreviation}
-                      </td>
-                      <td
-                        className={`${tableTd} max-w-[200px] truncate text-slate-600`}
-                      >
-                        {team.description ?? '-'}
-                      </td>
-                      <td className={`${tableTd} text-slate-600`}>
-                        {team.memberCount}{' '}
-                        {team.memberCount === 1 ? 'member' : 'members'}
-                      </td>
-                      <td className={`${tableTd} text-slate-600`}>
-                        {team.primaryOrganizationName ?? '-'}
-                      </td>
-                      <td className={tableTd}>
-                        <ActiveInactiveBadge isActive={team.isActive} />
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          ) : sortedTeams.length === 0 ? (
+            <div className="py-12 text-center text-slate-500">
+              {keyword.trim()
+                ? 'No teams match your search'
+                : showInactive
+                  ? 'No teams found'
+                  : 'No active teams. Show inactive to see all.'}
+            </div>
+          ) : (
+            <GenericDataTable
+              data={sortedTeams}
+              columns={teamColumns}
+              getRowId={(row) => String(row.id)}
+              tableClassName="min-w-[720px]"
+              showOrderColumn
+              getOrderDisplayValue={(row) => row.sortOrder}
+              orderColumnClassName="w-24 min-w-24 max-w-24"
+              reorderInteraction={reorderInteraction}
+              onReorder={canReorder ? handleReorder : undefined}
+              reorderDisabled={!orderControlsReady}
+              onMoveUp={
+                canReorder ? (rowId) => handleMoveRow(rowId, 'up') : undefined
+              }
+              onMoveDown={
+                canReorder ? (rowId) => handleMoveRow(rowId, 'down') : undefined
+              }
+            />
+          )}
         </TableScrollContainer>
-        {sortedTeams.length > 0 && (
-          <TablePagination
-            totalItems={sortedTeams.length}
-            page={pagination.pageIndex + 1}
-            pageSize={pagination.pageSize}
-            onPageChange={(p) =>
-              setPagination((prev) => ({ ...prev, pageIndex: p - 1 }))
-            }
-            onPageSizeChange={(ps) =>
-              setPagination((prev) => ({ ...prev, pageSize: ps, pageIndex: 0 }))
-            }
-            scrollContainerRef={tableScrollRef}
-            aria-label="Teams table pagination"
-          />
-        )}
       </ContentSection>
     </div>
   );

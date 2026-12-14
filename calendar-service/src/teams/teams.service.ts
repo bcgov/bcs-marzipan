@@ -671,4 +671,21 @@ export class TeamsService {
       changedByUserColourKey: colourKeyMap.get(e.changedByUserId),
     }));
   }
+
+  /** Sets sortOrder to 1..n following the given id order. */
+  async reorderTeams(ids: number[], currentUserId: number): Promise<void> {
+    if (ids.length === 0) return;
+    const positions = sql.join(
+      ids.map((id, index) => sql`when ${id}::int then ${index + 1}::int`),
+      sql` `
+    );
+    await this.databaseService.db
+      .update(teams)
+      .set({
+        sortOrder: sql`case ${teams.id} ${positions} end`,
+        lastUpdatedBy: currentUserId,
+        lastUpdatedDateTime: new Date(),
+      })
+      .where(inArray(teams.id, ids));
+  }
 }

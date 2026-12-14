@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthUser } from '@corpcal/shared';
@@ -7,10 +6,20 @@ import { UpsertBannerSettingsDto } from '../common/dto';
 import { BannerController } from './banner.controller';
 import { BannerService } from './banner.service';
 
+const SAMPLE_BODY_RICH_TEXT = JSON.stringify({
+  type: 'doc',
+  content: [
+    {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'Hello' }],
+    },
+  ],
+});
+
 describe('BannerController', () => {
   let controller: BannerController;
   const mockBannerService: Partial<BannerService> = {
-    upsertBannerSettings: vi.fn(),
+    upsertBannerSettings: vi.fn().mockResolvedValue({ id: 1 }),
   };
 
   beforeEach(() => {
@@ -20,30 +29,39 @@ describe('BannerController', () => {
     );
   });
 
-  it('throws ForbiddenException when non-System-Admin attempts to upsert banner', async () => {
+  it('delegates upsert to BannerService', async () => {
     const body: UpsertBannerSettingsDto = {
       isActive: true,
-      content: '<p>x</p>',
-      backgroundColor: '#fff',
-      textColor: '#000',
+      bodyRichText: SAMPLE_BODY_RICH_TEXT,
+      appearancePreset: 'brand',
+      icon: 'info',
+      customBackgroundColor: null,
+      primaryAction: null,
+      secondaryAction: null,
       isDismissible: true,
-      startDateTime: null,
-      endDateTime: null,
-    } as UpsertBannerSettingsDto;
+      scheduleKind: 'none',
+      scheduleStartDate: null,
+      scheduleEndDate: null,
+      dailyStartTimeOfDay: null,
+      dailyEndTimeOfDay: null,
+    };
 
-    const nonSystemAdminUser: AuthUser = {
+    const user: AuthUser = {
       id: 1,
       username: 'user1',
       displayName: 'User One',
       email: 'user1@example.com',
-      roleId: 5,
-      roleName: 'Editor',
-      permissions: [],
+      roleId: 6,
+      roleName: 'System Admin',
+      permissions: ['settings.manage.system_banner'],
       teamIds: [],
     };
 
-    await expect(
-      controller.upsertBannerSettings(body, nonSystemAdminUser)
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await controller.upsertBannerSettings(body, user);
+
+    expect(mockBannerService.upsertBannerSettings).toHaveBeenCalledWith(
+      body,
+      user.id
+    );
   });
 });

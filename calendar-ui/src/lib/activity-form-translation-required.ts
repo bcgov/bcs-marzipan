@@ -65,17 +65,36 @@ export function translationFieldsToComboboxValues(
 }
 
 export function normalizeTranslationComboboxValues(
-  selectedValues: string[]
+  selectedValues: string[],
+  previousValues: string[] = []
 ): string[] {
-  if (selectedValues.includes(TRANSLATION_COMBO_SENTINEL_NONE)) {
-    return [TRANSLATION_COMBO_SENTINEL_NONE];
-  }
   const languageValues = selectedValues.filter(
     (v) => !isTranslationComboboxSentinel(v)
   );
+  const hasNone = selectedValues.includes(TRANSLATION_COMBO_SENTINEL_NONE);
+
+  const prevLanguageValues = previousValues.filter(
+    (v) => !isTranslationComboboxSentinel(v)
+  );
+  const prevHadOnlyNone =
+    previousValues.includes(TRANSLATION_COMBO_SENTINEL_NONE) &&
+    prevLanguageValues.length === 0;
+
+  if (hasNone && languageValues.length > 0) {
+    if (prevHadOnlyNone) {
+      return languageValues;
+    }
+    return [TRANSLATION_COMBO_SENTINEL_NONE];
+  }
+
+  if (hasNone) {
+    return [TRANSLATION_COMBO_SENTINEL_NONE];
+  }
+
   if (languageValues.length > 0) {
     return languageValues;
   }
+
   return [];
 }
 
