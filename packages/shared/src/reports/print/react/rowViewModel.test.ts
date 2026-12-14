@@ -8,7 +8,6 @@ import type { ActivityResponse } from '../../../schemas/activity-response.schema
 import {
   buildTranslationsLine,
   compareActivitiesForPrint,
-  createCompareActivitiesForPrint,
   lookAheadExecutiveSummaryPlaceholder,
   resolveLeadOrgForPrint,
   splitActivityDisplayIdForPrint,
@@ -608,22 +607,25 @@ describe('splitActivityDisplayIdForPrint', () => {
 });
 
 describe('compareActivitiesForPrint', () => {
-  it('sorts by startTime then by title', () => {
+  it('sorts by startDate then startTime then title', () => {
     const a: ActivityListItem = {
       ...BASE_ACTIVITY,
       id: 1,
+      startDate: '2026-05-01',
       startTime: '09:00',
       title: 'Beta',
     };
     const b: ActivityListItem = {
       ...BASE_ACTIVITY,
       id: 2,
+      startDate: '2026-05-01',
       startTime: '08:00',
       title: 'Alpha',
     };
     const c: ActivityListItem = {
       ...BASE_ACTIVITY,
       id: 3,
+      startDate: '2026-05-01',
       startTime: '09:00',
       title: 'Alpha',
     };
@@ -676,31 +678,5 @@ describe('toPrintRowViewModel permissionAware links', () => {
       }
     );
     expect(row.activityLink.href).toBe('https://example.test/activity/42');
-  });
-});
-
-describe('createCompareActivitiesForPrint', () => {
-  it('sorts by Pacific day key before startTime when sortByDayKey is true', () => {
-    const compare = createCompareActivitiesForPrint({ sortByDayKey: true });
-    const a: ActivityListItem = {
-      ...BASE_ACTIVITY,
-      id: 1,
-      startDate: '2026-05-28',
-      startTime: '09:00',
-    };
-    const b: ActivityListItem = {
-      ...BASE_ACTIVITY,
-      id: 2,
-      startDate: '2026-05-01',
-      startTime: '10:00',
-    };
-    const c: ActivityListItem = {
-      ...BASE_ACTIVITY,
-      id: 3,
-      startDate: '2026-05-01',
-      startTime: '08:00',
-    };
-    const sorted = [a, b, c].sort(compare);
-    expect(sorted.map((s) => s.id)).toEqual([3, 2, 1]);
   });
 });

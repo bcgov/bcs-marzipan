@@ -4,6 +4,7 @@ import type { DateRangeValue } from '../activity-filter-state';
 import { toCalendarDateString } from '../datetime/types';
 import {
   activityDateSpanOverlapsRange,
+  activityOverlapDayKeysInReportRange,
   activityReportDisplayDayKey,
   activityReportDisplayMonthKey,
   activityScheduledRangeOverlaps,
@@ -149,6 +150,43 @@ describe('activityReportDisplayDayKey', () => {
         }
       )
     ).toBe('2026-04-26');
+  });
+});
+
+describe('activityOverlapDayKeysInReportRange', () => {
+  const reportRange = {
+    start: toCalendarDateString('2025-06-16'),
+    end: toCalendarDateString('2025-06-18'),
+  };
+
+  it('returns each overlapping day when span exceeds the report window', () => {
+    expect(
+      activityOverlapDayKeysInReportRange(
+        '2025-06-01',
+        '2025-06-30',
+        reportRange
+      )
+    ).toEqual(['2025-06-16', '2025-06-17', '2025-06-18']);
+  });
+
+  it('returns inclusive days when span is inside the window', () => {
+    expect(
+      activityOverlapDayKeysInReportRange(
+        '2025-06-17',
+        '2025-06-18',
+        reportRange
+      )
+    ).toEqual(['2025-06-17', '2025-06-18']);
+  });
+
+  it('returns empty when there is no overlap', () => {
+    expect(
+      activityOverlapDayKeysInReportRange(
+        '2025-05-01',
+        '2025-05-31',
+        reportRange
+      )
+    ).toEqual([]);
   });
 });
 

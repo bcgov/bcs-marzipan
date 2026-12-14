@@ -39,13 +39,21 @@ function minimalReport(): ReportResponse {
   };
 }
 
-function activity(id: number, lookAheadSection: string): ActivityListItem {
+function activity(
+  id: number,
+  lookAheadSection: string,
+  startDate = '2026-06-01',
+  startTime: string | null = null,
+  title?: string
+): ActivityListItem {
   return {
     id,
     displayId: `ACT-${id}`,
     lookAheadSection,
-    startDate: '2026-06-01',
-    endDate: '2026-06-01',
+    startDate,
+    endDate: startDate,
+    startTime,
+    title: title ?? `Activity ${id}`,
   } as ActivityListItem;
 }
 
@@ -101,5 +109,15 @@ describe('partitionActivitiesIntoReportSections', () => {
 
     expect(sections[0].activities.map((a) => a.id)).toEqual([1]);
     expect(sections[1].activities.map((a) => a.id)).toEqual([9]);
+  });
+
+  it('sorts activities within each section by start date', () => {
+    const sections = partitionActivitiesIntoReportSections(minimalReport(), [
+      activity(3, 'events', '2026-06-20', null),
+      activity(1, 'events', '2026-06-10', null),
+      activity(2, 'events', '2026-06-15', '09:00'),
+    ]);
+
+    expect(sections[0].activities.map((a) => a.id)).toEqual([1, 2, 3]);
   });
 });

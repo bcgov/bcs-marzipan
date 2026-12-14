@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { reports } from '@corpcal/database/schema';
 import {
+  compareActivitiesForReport,
   resolveReportHydrationProfile,
   type Visibility,
 } from '@corpcal/shared';
@@ -404,6 +405,7 @@ export class ReportsService {
         query
       );
       activities = filterActivityResponsesBySearchKeyword(activities, search);
+      activities.sort(compareActivitiesForReport);
       const report: ReportResponse = {
         id: -1,
         name: 'custom',
@@ -569,6 +571,7 @@ export class ReportsService {
           query
         );
         activities = filterActivityResponsesBySearchKeyword(activities, search);
+        activities.sort(compareActivitiesForReport);
 
         return { sectionConfig, filtered: activities };
       })

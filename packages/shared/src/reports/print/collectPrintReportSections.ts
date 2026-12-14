@@ -1,9 +1,17 @@
 import type { ReportDataResponse } from '../../api/report-data';
 import type { ReportActivityRow } from '../../api/types';
-import { activityReportDisplayDayKey } from '../../filters/activity-filter-date';
+import type { CalendarDateString } from '../../datetime/types';
+import {
+  activityOverlapDayKeysInReportRange,
+  activityReportDisplayDayKey,
+  type CalendarDateBounds,
+} from '../../filters/activity-filter-date';
+import {
+  compareActivitiesForReport,
+  createCompareActivitiesForReportInDayBucket,
+} from '../compareActivitiesForReport';
 import { resolveLookAheadSectionRows } from '../look-ahead';
 import type { ReportDateRange } from '../normalizeReportActivityDateRange';
-import { compareActivitiesForPrint } from './react/rowViewModel';
 
 /** Default when section config omits `printPerDayColumnHeaderRepeat`. */
 export const DEFAULT_SHOW_PER_DAY_PRINT_CHROME = false;
@@ -18,27 +26,71 @@ export interface PrintReportSortedSection {
   activitiesByKey: Map<string, ReportActivityRow[]>;
 }
 
+function sortReportActivityBuckets(
+  byKey: Map<string, ReportActivityRow[]>,
+  repeatPerOverlappingDay: boolean
+): Map<string, ReportActivityRow[]> {
+  for (const [dayKey, bucket] of byKey) {
+    if (repeatPerOverlappingDay) {
+      bucket.sort(
+        createCompareActivitiesForReportInDayBucket(
+          dayKey as CalendarDateString
+        )
+      );
+    } else {
+      bucket.sort(compareActivitiesForReport);
+    }
+  }
+  return byKey;
+}
+
+/** Groups activities by calendar day; per-day chrome sections sort each bucket for print. */
 function indexActivitiesByDay(
   activities: ReportActivityRow[],
-  resolvedDateRange: ReportDateRange | null | undefined
+  resolvedDateRange: ReportDateRange | null | undefined,
+  repeatPerOverlappingDay: boolean
 ): Map<string, ReportActivityRow[]> {
-  const sorted = [...activities].sort(compareActivitiesForPrint);
   const byKey = new Map<string, ReportActivityRow[]>();
-  for (const activity of sorted) {
-    const key = activityReportDisplayDayKey(
-      activity.startDate,
-      activity.endDate,
-      resolvedDateRange ?? undefined
-    );
-    if (!key) continue;
+  const range: CalendarDateBounds | undefined =
+    resolvedDateRange?.start != null && resolvedDateRange?.end != null
+      ? {
+          start: resolvedDateRange.start,
+          end: resolvedDateRange.end,
+        }
+      : undefined;
+
+  const pushToKey = (key: string, activity: ReportActivityRow) => {
     const bucket = byKey.get(key);
     if (bucket) {
       bucket.push(activity);
     } else {
       byKey.set(key, [activity]);
     }
+  };
+
+  for (const activity of activities) {
+    if (repeatPerOverlappingDay && range != null) {
+      const keys = activityOverlapDayKeysInReportRange(
+        activity.startDate,
+        activity.endDate,
+        range
+      );
+      for (const key of keys) {
+        pushToKey(key, activity);
+      }
+      continue;
+    }
+
+    const key = activityReportDisplayDayKey(
+      activity.startDate,
+      activity.endDate,
+      resolvedDateRange ?? undefined
+    );
+    if (!key) continue;
+    pushToKey(key, activity);
   }
-  return byKey;
+
+  return sortReportActivityBuckets(byKey, repeatPerOverlappingDay);
 }
 
 export function collectPrintReportSections(
@@ -76,7 +128,9 @@ export function collectPrintReportSections(
       omitReleaseColumn: omitReleaseColumnById.get(section.id) ?? false,
       activitiesByKey: indexActivitiesByDay(
         section.activities,
-        resolvedDateRange
+        resolvedDateRange,
+        showPerDayChromeById.get(section.id) ??
+          DEFAULT_SHOW_PER_DAY_PRINT_CHROME
       ),
     }));
 }

@@ -1,11 +1,7 @@
 import type { ReportActivityRow } from '../../api/types';
 import { activityReportDisplayMonthKey } from '../../filters/activity-filter-date';
-import { createCompareActivitiesForPrint } from '../print/react/rowViewModel';
+import { compareActivitiesForReport } from '../compareActivitiesForReport';
 import type { CalendarMonthSection } from './buildCalendarMonthSections';
-
-const compareActivitiesForMonthSection = createCompareActivitiesForPrint({
-  sortByDayKey: true,
-});
 
 function queryRangeFromMonthSections(monthSections: CalendarMonthSection[]): {
   start: CalendarMonthSection['dateRange']['start'];
@@ -47,7 +43,7 @@ export function groupActivitiesByMonthSection(
   }
 
   for (const list of buckets.values()) {
-    list.sort(compareActivitiesForMonthSection);
+    list.sort(compareActivitiesForReport);
   }
 
   return buckets;

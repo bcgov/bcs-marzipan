@@ -4,6 +4,7 @@ import type {
 } from '../activity-filter-state';
 import { pacificDayKey } from '../datetime/calendar';
 import type { CalendarDateString } from '../datetime/types';
+import { buildCalendarDayKeys } from '../reports/print/buildCalendarDayKeys';
 
 /** Inclusive calendar-date bounds (`YYYY-MM-DD`). */
 export interface CalendarDateBounds {
@@ -192,6 +193,29 @@ export function boundedCalendarDateRangeReachesPast(
   }
   const lowerOpen = range.startDate === '';
   return lowerOpen || range.startDate < todayPacific;
+}
+
+/**
+ * Every calendar day an activity span overlaps within a report window (inclusive).
+ * Used for Look Ahead per-day sections (`printPerDayColumnHeaderRepeat`); not legacy pin rules.
+ */
+export function activityOverlapDayKeysInReportRange(
+  startDate: string | null,
+  endDate: string | null,
+  reportRange: CalendarDateBounds
+): CalendarDateString[] {
+  const span = normalizedActivitySpan(startDate, endDate);
+  if (span == null) return [];
+  if (span.end < reportRange.start || span.start > reportRange.end) {
+    return [];
+  }
+  const overlapStart =
+    span.start < reportRange.start ? reportRange.start : span.start;
+  const overlapEnd = span.end > reportRange.end ? reportRange.end : span.end;
+  return buildCalendarDayKeys({
+    startDate: overlapStart,
+    endDate: overlapEnd,
+  });
 }
 
 /**

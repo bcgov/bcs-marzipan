@@ -35,6 +35,11 @@ export * from './user-colour';
 export * from './user-display-name';
 export * from './news-release-origin';
 export * from './releases';
+export {
+  compareActivitiesForReport,
+  compareActivitiesForReportInDayBucket,
+  createCompareActivitiesForReportInDayBucket,
+} from './reports/compareActivitiesForReport';
 export * from './utils';
 
 // Constants - Centralized enum values and types
