@@ -25,6 +25,7 @@ export interface ReportExportTable {
 
 /**
  * Minimal shape needed to build export rows (API report payload, independent of UI).
+ * Section `activities` must already be sorted with `compareActivitiesForReport`.
  */
 export interface ReportExportSource {
   report: ReportResponse;

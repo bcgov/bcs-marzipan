@@ -1,4 +1,7 @@
-import { activityScheduledRangeOverlaps } from '@corpcal/shared';
+import {
+  activityScheduledRangeOverlaps,
+  compareActivitiesForReport,
+} from '@corpcal/shared';
 import type {
   ReportResponse,
   ReportSectionData,
@@ -72,41 +75,43 @@ export function partitionActivitiesIntoReportSections(
     const pinnedDateRange = mergedFilter?.dateRange ?? null;
     const sectionPinsDates = pinnedDateRange != null;
 
-    const filtered = activities.filter((activity) => {
-      if (isLongTermSection) {
-        return activityQualifiesForLongTermOutlookSection({
-          isLongTermOutlook: activity.isLongTermOutlook ?? false,
-          lookAheadSection: activity.lookAheadSection ?? null,
-          startDate: activity.startDate,
-          reportWindowStart: reportWindowStart ?? null,
-        });
-      }
+    const filtered = activities
+      .filter((activity) => {
+        if (isLongTermSection) {
+          return activityQualifiesForLongTermOutlookSection({
+            isLongTermOutlook: activity.isLongTermOutlook ?? false,
+            lookAheadSection: activity.lookAheadSection ?? null,
+            startDate: activity.startDate,
+            reportWindowStart: reportWindowStart ?? null,
+          });
+        }
 
-      if (bucketKey != null && activity.lookAheadSection !== bucketKey) {
-        return false;
-      }
+        if (bucketKey != null && activity.lookAheadSection !== bucketKey) {
+          return false;
+        }
 
-      if (
-        bucketKey != null &&
-        activityQualifiesForLongTermOutlookSection({
-          isLongTermOutlook: activity.isLongTermOutlook ?? false,
-          lookAheadSection: activity.lookAheadSection ?? null,
-          startDate: activity.startDate,
-          reportWindowStart: reportWindowStart ?? null,
-        })
-      ) {
-        return false;
-      }
+        if (
+          bucketKey != null &&
+          activityQualifiesForLongTermOutlookSection({
+            isLongTermOutlook: activity.isLongTermOutlook ?? false,
+            lookAheadSection: activity.lookAheadSection ?? null,
+            startDate: activity.startDate,
+            reportWindowStart: reportWindowStart ?? null,
+          })
+        ) {
+          return false;
+        }
 
-      if (sectionPinsDates && pinnedDateRange) {
-        return activityInSectionDateWindow(
-          activity,
-          report.name,
-          pinnedDateRange
-        );
-      }
-      return true;
-    });
+        if (sectionPinsDates && pinnedDateRange) {
+          return activityInSectionDateWindow(
+            activity,
+            report.name,
+            pinnedDateRange
+          );
+        }
+        return true;
+      })
+      .sort(compareActivitiesForReport);
 
     return {
       id: sectionConfig.id,

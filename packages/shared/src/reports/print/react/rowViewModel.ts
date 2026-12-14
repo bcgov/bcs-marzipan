@@ -1,4 +1,3 @@
-import { pacificDayKey } from '../../../datetime';
 import { newsReleaseOriginReportLine } from '../../../news-release-origin/news-release-origin-report-line';
 import {
   commsMaterialReleasesForLookAheadReportColumn,
@@ -7,6 +6,7 @@ import {
 import type { ActivityListItem } from '../../../schemas/activity-list-item.schema';
 import { isActivityRichTextEffectivelyEmpty } from '../../../utils/activity-rich-text';
 import { trimTrailingSlashes } from '../../../utils/trimTrailingSlashes';
+import { compareActivitiesForReport } from '../../compareActivitiesForReport';
 import { getCommsContactLeadDisplayName } from '../../reportTypeConfig';
 import {
   formatLastUpdated,
@@ -579,31 +579,21 @@ export function toPrintRowViewModel(
   };
 }
 
+/** @deprecated Use {@link compareActivitiesForReport} from `../../compareActivitiesForReport`. */
 export type CompareActivitiesForPrintOptions = {
-  /** When true, sort by Pacific calendar day before start time and title. */
+  /**
+   * Ignored. Sort always uses {@link compareActivitiesForReport} (calendar day is
+   * always part of the ordering).
+   */
   sortByDayKey?: boolean;
 };
 
-/**
- * Stable activity sort for print and month sections: by `startTime`, then
- * `title`; optionally by Pacific calendar day first when bucketing spans days.
- */
+/** @deprecated Use {@link compareActivitiesForReport}. */
 export function createCompareActivitiesForPrint(
-  options: CompareActivitiesForPrintOptions = {}
+  _options?: CompareActivitiesForPrintOptions
 ): (a: ActivityListItem, b: ActivityListItem) => number {
-  const { sortByDayKey = false } = options;
-  return (a, b) => {
-    if (sortByDayKey) {
-      const dayA = pacificDayKey(a.startDate) ?? '';
-      const dayB = pacificDayKey(b.startDate) ?? '';
-      if (dayA !== dayB) return dayA.localeCompare(dayB);
-    }
-    const ta = a.startTime ?? '';
-    const tb = b.startTime ?? '';
-    if (ta !== tb) return ta.localeCompare(tb);
-    return (a.title ?? '').localeCompare(b.title ?? '');
-  };
+  return compareActivitiesForReport;
 }
 
-/** Default print sort: by `startTime`, then by `title`. */
-export const compareActivitiesForPrint = createCompareActivitiesForPrint();
+/** Print/report sort alias; see {@link compareActivitiesForReport}. */
+export const compareActivitiesForPrint = compareActivitiesForReport;

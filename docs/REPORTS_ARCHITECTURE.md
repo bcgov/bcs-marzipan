@@ -102,6 +102,8 @@ Backend:
   1. Load report config from DB
   2. Fetch activities with filters
   3. Apply report-specific filters per section
+  4. Sort each section’s activities chronologically (`startDate` → `startTime` → `endDate` → `title` via `compareActivitiesForReport`) at the API boundary (`partitionActivitiesIntoReportSections`, per-section loads in `reports.service`, or `groupActivitiesByMonthSection` for 30/60/90). Downstream export and print assume this order.
+  5. Print/PDF: per-day Look Ahead sections (`printPerDayColumnHeaderRepeat`) repeat spanning activities on each overlapping calendar day; flat sections show one row per activity.
   ↓
 Frontend receives ReportDataResponse:
 {
