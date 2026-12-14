@@ -48,7 +48,7 @@ SELECT
     ),
 
     'Imported from legacy Calendar. Original creation and modification '
-    || 'information preserved. Full legacy change history was not migrated.',
+    || 'information preserved. Legacy change history is imported separately when available.',
 
     now(),
 

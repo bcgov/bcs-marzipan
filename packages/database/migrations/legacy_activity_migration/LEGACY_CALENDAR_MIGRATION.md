@@ -1,11 +1,24 @@
 # Legacy Calendar migration: SQL Server to PostgreSQL staging
 
+Migration scope: Only active legacy Calendar activities with a StartDateTime of January 1, 2025 or later are converted into editable Marzipan activities, regardless of confirmation status. Earlier activities are migrated separately as read-only legacy entities by another developer. Inactive activities remain in staging but are excluded from editable conversion.
+
+Order Script Purpose
+1 001_create_migration_tables.sql Create staging and mapping tables
+2 import_legacy_activities.ps1 Stage legacy activities, users, logs, and activity-category relationships
+3 002_populate_mappings.sql Populate status, ministry, and category mappings
+4 003_import_legacy_users.sql Create inactive Marzipan users
+5 004_transform_legacy_activities.sql Validate transformations
+6 005_insert_test_activity.sql Test activity conversion
+7 006_import_legacy_history.sql Convert historical logs
+8 007_create_migration_history.sql Create migration history entries
+9 008_import_activity_categories.sql Attach categories to migrated activit
+
 ## Purpose and scope
 
-This documents the working **direct PowerShell/ODBC transfer**, staging and mappings, inactive legacy user import, one committed test activity, and the verified targeted historical-log import for that activity. The bulk activity and relationship migrations are **not yet complete**. Historical activities before 2025 are handled separately as a read-only archive.
+This documents the working **direct PowerShell/ODBC transfer**, staging and mappings, inactive legacy user import, one committed test activity, and the verified targeted historical-log import for that activity. The scripts now support bulk history staging and conversion, but bulk history migration and the bulk activity and relationship migrations have **not** been run. Historical activities before 2025 are handled separately as a read-only archive.
 
 - Source: SQL Server database `Gcpe.Hub`, table `[calendar].[Activity]`.
-- Scope: activities with `StartDateTime >= 2025-01-01`, including inactive and unconfirmed records.
+- Activity staging scope: activities with `StartDateTime >= 2025-01-01`, including inactive and unconfirmed records. History staging/conversion is limited to active activities, both confirmed and unconfirmed, excluding QA IDs 128246 and 128251.
 - Destination: PostgreSQL `migration.legacy_activities`.
 - Migration tables for a later import into editable activities: `migration.activity_id_map`, `migration.activity_status_map`, and `migration.ministry_team_map`.
 - The confirmed staging import contains **8,717** activities (not a 50-per-year sample). The current planned conversion scope excludes two explicitly identified QA IDs, subject to further review.
@@ -787,12 +800,26 @@ The test contained **5 `Update`** records with field-level changes and **3 `Edit
 
 This verifies the targeted activity only. It does not mean history has been imported for the broader migration population.
 
+### Bulk history support and validation
+
+`import_legacy_activities.ps1` keeps `$TestLegacyActivityId = 117101` as the default single-activity test. Setting it to `$null` enables full-mode extraction. Both modes use the same eligibility filter: source activity `StartDateTime >= 2025-01-01`, `IsActive = 1`, and activity ID not 128246 or 128251. Confirmed and unconfirmed activities are included, and logs are not filtered by their own timestamps, so older changes remain in scope. The script prints the actual SQL Server eligible-log count and stages logs in rerunnable batches of 5,000.
+
+`006_import_legacy_history.sql` converts staged logs only when the legacy activity is eligible and has an `activity_id_map` entry. It leaves logs for not-yet-migrated activities staged, reports conversion/duplicate/unmapped/actor counts, and uses one set-based history insert with a transaction-protected ID crosswalk. Validation queries for source-eligible, staged, converted, already-mapped, not-yet-migrated, and unresolved-actor counts are included at the end of that SQL file. The bulk mode has **not** been executed.
+
+### Activity-category staging
+
+The PowerShell script stages active category relationships after the log stage, without modifying `public.activity_categories`. `$TestLegacyCategoryActivityId = 117101` independently selects the initial test activity; set it to `$null` to stage relationships for all active activities starting in 2025 or later, excluding QA IDs 128246 and 128251. Confirmed and unconfirmed activities are included. The test activity's expected relationship is legacy category **9**, `FYI Only`.
+
+The destination `migration.legacy_activity_categories` table must already exist, and its activity foreign key requires the activities to be staged first. The category stage uses one transaction and reports processed, inserted, and existing relationship counts. Existing pairs are not overwritten on rerun; a source category with a null name fails the transaction because the staging column is non-nullable. This category stage has not yet been executed or verified.
+
 ### Next actions, in order
 
-1. Expand history extraction and conversion only to the exact set of staged/migrated activity IDs. Do not indiscriminately import all 590,822 logs.
-2. Verify staged counts and compare timestamps/values against SQL Server for each batch; retain idempotency through `migration.activity_log_id_map`.
-3. Review additional test/duplicate candidates separately; do not automatically exclude inactive/cancelled records.
+1. Review the source count and validation queries before running full mode; do not assume the bulk total is 101,811.
+2. Keep the test configuration at `117101` for a test run. Set it to `$null` only when intentionally staging all eligible source logs.
+3. Before conversion, confirm which eligible activity IDs are already in `migration.activity_id_map`. Logs for activities without a crosswalk are not inserted into `public.activity_history`.
+4. Review actual staged, inserted, skipped, unmapped-activity, and unresolved-actor counts after each run. Reruns are safe through `ON CONFLICT` staging and `migration.activity_log_id_map`.
+5. Do not indiscriminately import all 590,822 source logs. Review additional test/duplicate activity candidates separately; do not automatically exclude inactive/cancelled records from activity staging.
 
 ### Important repeatability note
 
-The attached original guide described an earlier **activity-only** PowerShell script. The actual local script was later extended to import users and match them. Keep the tested local `.ps1` as the authoritative executable until the full combined version has been reviewed and saved. Do not blindly overwrite it with the older example in this document. No secrets or environment-specific connection details are included here.
+The attached original guide described an earlier **activity-only** PowerShell script. The current local `.ps1` also imports and matches users and now includes the bulk-capable log staging stage; keep it as the authoritative executable. Do not overwrite it with the older example in this document. No secrets or environment-specific connection details are included here.

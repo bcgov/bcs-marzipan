@@ -154,5 +154,32 @@ ON CONFLICT (legacy_ministry_name)
 DO UPDATE SET
     new_team_id = EXCLUDED.new_team_id;
 
+-- ============================================================
+-- 3. LEGACY CATEGORY MAPPINGS
+-- ============================================================
 
+INSERT INTO migration.category_map
+(
+    legacy_category_id,
+    new_category_id
+)
+SELECT
+    mapping.legacy_id,
+    c.id
+FROM (
+    VALUES
+        (59, 'approved event'),
+        (58, 'approved release'),
+        (55, 'proposed event'),
+        (12, 'proposed release'),
+        (9, 'fyi')
+) AS mapping(legacy_id, category_name)
+
+INNER JOIN public.categories c
+    ON c.name = mapping.category_name
+
+ON CONFLICT (legacy_category_id)
+DO UPDATE SET
+    new_category_id = EXCLUDED.new_category_id;
+    
 COMMIT;

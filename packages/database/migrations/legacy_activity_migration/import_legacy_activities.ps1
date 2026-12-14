@@ -6,6 +6,8 @@
 #   1. Legacy activities
 #   2. Referenced legacy users
 #   3. Email-based user mappings
+#   4. Eligible legacy activity logs
+#   5. Eligible legacy activity-category relationships
 #
 # Does not insert into public.activities.
 # ============================================================
@@ -68,9 +70,12 @@ $PgConnection = [System.Data.Odbc.OdbcConnection]::new(
 # ============================================================
 
 # Set to a legacy Activity ID to test one activity.
-# Set to $null for the eventual full log migration.
+# Set to $null to stage logs for all eligible activities.
 
 $TestLegacyActivityId = 117101
+
+# Set independently from the history test ID; $null stages all eligible categories.
+$TestLegacyCategoryActivityId = 117101
 
 # ============================================================
 # HELPER FUNCTION: DATABASE NULL HANDLING
@@ -94,13 +99,13 @@ function Convert-DatabaseValue {
     }
 
     if ($Column -in $BooleanColumns) {
-    if ([System.Convert]::ToBoolean($Value)) {
-        return "true"
+        if ([System.Convert]::ToBoolean($Value)) {
+            return "true"
+        }
+        else {
+            return "false"
+        }
     }
-    else {
-        return "false"
-    }
-}
 
     return $Value
 }
@@ -423,7 +428,7 @@ DO UPDATE SET
             $Type = [System.Data.Odbc.OdbcType]::Int
         }
         elseif ($Column -eq "is_active") {
-            $Type = [System.Data.Odbc.OdbcType]::Bit
+            $Type = [System.Data.Odbc.OdbcType]::VarChar
         }
 
         $Parameter = $UserInsertCommand.Parameters.Add(
@@ -433,6 +438,9 @@ DO UPDATE SET
 
         if ($Type -eq [System.Data.Odbc.OdbcType]::NVarChar) {
             $Parameter.Size = -1
+        }
+        elseif ($Column -eq "is_active") {
+            $Parameter.Size = 5
         }
     }
 
@@ -598,7 +606,7 @@ SELECT
 
     Write-Host ""
     # ============================================================
-# 5. IMPORT LEGACY ACTIVITY LOGS
+# 5. IMPORT ELIGIBLE LEGACY ACTIVITY LOGS
 # ============================================================
 
 Write-Host ""
@@ -607,8 +615,56 @@ Write-Host "IMPORTING LEGACY ACTIVITY LOGS"
 Write-Host "================================="
 
 # ------------------------------------------------------------
-# SQL Server query
+# Build the shared source filter and parameter list for both the
+# count query and the log extraction query.
 # ------------------------------------------------------------
+
+$LogEligibilityFilter = @"
+FROM [calendar].[Log] l
+INNER JOIN [calendar].[Activity] a
+    ON a.Id = l.ActivityId
+WHERE a.StartDateTime >= ?
+  AND a.IsActive = 1
+  AND a.Id NOT IN (?, ?)
+"@
+
+$LogQueryParameterSpecs = @(
+    @{
+        OdbcType = [System.Data.Odbc.OdbcType]::DateTime
+        Value = [datetime]::new(2025, 1, 1)
+    },
+    @{
+        OdbcType = [System.Data.Odbc.OdbcType]::Int
+        Value = 128246
+    },
+    @{
+        OdbcType = [System.Data.Odbc.OdbcType]::Int
+        Value = 128251
+    }
+)
+
+if ($null -ne $TestLegacyActivityId) {
+    $LogEligibilityFilter += "`r`n  AND a.Id = ?"
+    $LogQueryParameterSpecs += @{
+        OdbcType = [System.Data.Odbc.OdbcType]::Int
+        Value = $TestLegacyActivityId
+    }
+
+    Write-Host "Mode: test activity $TestLegacyActivityId"
+}
+else {
+    Write-Host "Mode: all eligible activities"
+}
+
+# ------------------------------------------------------------
+# Count eligible source logs, then extract that same source set.
+# Log timestamps are deliberately not filtered: pre-2025 changes
+# to eligible activities are part of their history.
+# ------------------------------------------------------------
+
+$LogCountCommand = $SqlConnection.CreateCommand()
+$LogCountCommand.CommandText = "SELECT COUNT_BIG(*) $LogEligibilityFilter;"
+$LogCountCommand.CommandTimeout = 600
 
 $LogQuery = @"
 SELECT
@@ -626,43 +682,29 @@ SELECT
     l.LastUpdatedDateTime AS last_updated_date_time,
     l.LastUpdatedBy AS last_updated_by,
     l.RowGuid AS legacy_row_guid
-FROM [calendar].[Log] l
-INNER JOIN [calendar].[Activity] a
-    ON a.Id = l.ActivityId
-WHERE a.StartDateTime >= '2025-01-01'
-  AND a.IsActive = 1
-  AND a.Id NOT IN (128246, 128251)
-  AND (? IS NULL OR l.ActivityId = ?)
-ORDER BY
-    l.CreatedDateTime,
-    l.Id;
+$LogEligibilityFilter
 "@
 
 $LogCommand = $SqlConnection.CreateCommand()
 $LogCommand.CommandText = $LogQuery
 $LogCommand.CommandTimeout = 600
 
-# ODBC uses positional parameters.
-# Both placeholders must receive a value.
+foreach ($CommandToConfigure in @($LogCountCommand, $LogCommand)) {
+    $ParameterIndex = 0
 
-for ($i = 0; $i -lt 2; $i++) {
-
-    $Parameter = $LogCommand.Parameters.Add(
-        "@ActivityId$i",
-        [System.Data.Odbc.OdbcType]::Int
-    )
-
-    if ($null -eq $TestLegacyActivityId) {
-        $Parameter.Value = [DBNull]::Value
-    }
-    else {
-        $Parameter.Value = $TestLegacyActivityId
+    foreach ($ParameterSpec in $LogQueryParameterSpecs) {
+        $Parameter = $CommandToConfigure.Parameters.Add(
+            "@LogFilter$ParameterIndex",
+            $ParameterSpec.OdbcType
+        )
+        $Parameter.Value = $ParameterSpec.Value
+        $ParameterIndex++
     }
 }
 
-# ------------------------------------------------------------
-# Execute SQL Server query
-# ------------------------------------------------------------
+$EligibleLogCount = [int64]$LogCountCommand.ExecuteScalar()
+$LogCountCommand.Dispose()
+Write-Host "Eligible source logs: $EligibleLogCount"
 
 $LogReader = $null
 $LogInsertCommand = $null
@@ -695,8 +737,10 @@ try {
 
     # Validate SQL Server result columns.
 
+    $LogOrdinals = @{}
+
     foreach ($Column in $LogColumns) {
-        [void]$LogReader.GetOrdinal($Column)
+        $LogOrdinals[$Column] = $LogReader.GetOrdinal($Column)
     }
 
     # --------------------------------------------------------
@@ -798,6 +842,8 @@ ON CONFLICT (legacy_log_id) DO NOTHING;
 
     $LogsProcessed = 0
     $LogsInserted = 0
+    $LogsSkippedExisting = 0
+    $LogBatchSize = 5000
 
     while ($LogReader.Read()) {
 
@@ -805,9 +851,7 @@ ON CONFLICT (legacy_log_id) DO NOTHING;
 
             $Column = $LogColumns[$i]
 
-            $Value = $LogReader.GetValue(
-                $LogReader.GetOrdinal($Column)
-            )
+            $Value = $LogReader.GetValue($LogOrdinals[$Column])
 
             if ([DBNull]::Value.Equals($Value)) {
 
@@ -834,11 +878,27 @@ ON CONFLICT (legacy_log_id) DO NOTHING;
             }
         }
 
-        $LogsInserted += $LogInsertCommand.ExecuteNonQuery()
+        $RowsInserted = $LogInsertCommand.ExecuteNonQuery()
+        if ($RowsInserted -eq 1) {
+            $LogsInserted++
+        }
+        elseif ($RowsInserted -eq 0) {
+            $LogsSkippedExisting++
+        }
+        else {
+            throw "Unexpected PostgreSQL insert row count $RowsInserted for legacy log $($LogReader.GetValue($LogReader.GetOrdinal('legacy_log_id')))."
+        }
         $LogsProcessed++
 
-        if ($LogsProcessed % 500 -eq 0) {
-            Write-Host "Processed $LogsProcessed legacy logs..."
+        if (($LogsProcessed % $LogBatchSize -eq 0) -and
+            ($LogsProcessed -lt $EligibleLogCount)) {
+            $LogTransaction.Commit()
+            $LogTransaction.Dispose()
+            $LogTransaction = $null
+            $LogTransaction = $PgConnection.BeginTransaction()
+            $LogInsertCommand.Transaction = $LogTransaction
+
+            Write-Host "Processed $LogsProcessed of $EligibleLogCount logs; committed batch."
         }
     }
 
@@ -847,18 +907,22 @@ ON CONFLICT (legacy_log_id) DO NOTHING;
     # --------------------------------------------------------
 
     $LogTransaction.Commit()
+    $LogTransaction.Dispose()
     $LogTransaction = $null
 
     Write-Host ""
     Write-Host "Legacy log staging import complete."
+    Write-Host "Eligible source logs: $EligibleLogCount"
     Write-Host "Processed: $LogsProcessed"
     Write-Host "Inserted: $LogsInserted"
-    Write-Host "Skipped existing: $($LogsProcessed - $LogsInserted)"
+    Write-Host "Skipped existing: $LogsSkippedExisting"
+    Write-Host "Rerunning safely skips existing legacy log IDs."
 }
 catch {
 
     if ($null -ne $LogTransaction) {
         $LogTransaction.Rollback()
+        $LogTransaction.Dispose()
         $LogTransaction = $null
     }
 
@@ -875,7 +939,151 @@ finally {
     }
 
     $LogCommand.Dispose()
+    $LogCountCommand.Dispose()
 }
+
+    # ========================================================
+    # 6. IMPORT LEGACY ACTIVITY-CATEGORY RELATIONSHIPS
+    # ========================================================
+
+    Write-Host ""
+    Write-Host "Importing legacy activity-category relationships..."
+
+    $CategoryQuery = @"
+SELECT
+    ac.ActivityId AS legacy_activity_id,
+    ac.CategoryId AS legacy_category_id,
+    c.Name AS category_name
+FROM [calendar].[ActivityCategories] ac
+INNER JOIN [calendar].[Category] c ON c.Id = ac.CategoryId
+INNER JOIN [calendar].[Activity] a ON a.Id = ac.ActivityId
+WHERE a.StartDateTime >= ?
+  AND a.IsActive = 1
+  AND a.Id NOT IN (?, ?)
+  AND ac.IsActive = 1
+"@
+
+    if ($null -ne $TestLegacyCategoryActivityId) {
+        $CategoryQuery += "`r`n  AND a.Id = ?"
+        Write-Host "Mode: test activity $TestLegacyCategoryActivityId"
+    }
+    else {
+        Write-Host "Mode: all eligible activities"
+    }
+
+    $CategoryCommand = $SqlConnection.CreateCommand()
+    $CategoryReader = $null
+    $CategoryInsertCommand = $null
+    $CategoryTransaction = $null
+
+    try {
+        $CategoryCommand.CommandText = $CategoryQuery
+        $CategoryCommand.CommandTimeout = 600
+
+        $CategoryParameterSpecs = @(
+            @{ Type = [System.Data.Odbc.OdbcType]::DateTime; Value = [datetime]::new(2025, 1, 1) },
+            @{ Type = [System.Data.Odbc.OdbcType]::Int; Value = 128246 },
+            @{ Type = [System.Data.Odbc.OdbcType]::Int; Value = 128251 }
+        )
+        if ($null -ne $TestLegacyCategoryActivityId) {
+            $CategoryParameterSpecs += @{
+                Type = [System.Data.Odbc.OdbcType]::Int
+                Value = $TestLegacyCategoryActivityId
+            }
+        }
+
+        $ParameterIndex = 0
+        foreach ($ParameterSpec in $CategoryParameterSpecs) {
+            $Parameter = $CategoryCommand.Parameters.Add(
+                "@CategoryFilter$ParameterIndex",
+                $ParameterSpec.Type
+            )
+            $Parameter.Value = $ParameterSpec.Value
+            $ParameterIndex++
+        }
+
+        $CategoryReader = $CategoryCommand.ExecuteReader()
+        $CategoryColumns = @("legacy_activity_id", "legacy_category_id", "category_name")
+        $CategoryOrdinals = @{}
+        foreach ($Column in $CategoryColumns) {
+            $CategoryOrdinals[$Column] = $CategoryReader.GetOrdinal($Column)
+        }
+
+        $CategoryTransaction = $PgConnection.BeginTransaction()
+        $CategoryInsertCommand = $PgConnection.CreateCommand()
+        $CategoryInsertCommand.Transaction = $CategoryTransaction
+        $CategoryInsertCommand.CommandTimeout = 600
+        $CategoryInsertCommand.CommandText = @"
+INSERT INTO migration.legacy_activity_categories
+    (legacy_activity_id, legacy_category_id, category_name)
+VALUES (?, ?, ?)
+ON CONFLICT (legacy_activity_id, legacy_category_id) DO NOTHING;
+"@
+
+        [void]$CategoryInsertCommand.Parameters.Add("@legacy_activity_id", [System.Data.Odbc.OdbcType]::Int)
+        [void]$CategoryInsertCommand.Parameters.Add("@legacy_category_id", [System.Data.Odbc.OdbcType]::Int)
+        $CategoryNameParameter = $CategoryInsertCommand.Parameters.Add(
+            "@category_name",
+            [System.Data.Odbc.OdbcType]::NVarChar
+        )
+        $CategoryNameParameter.Size = 4000
+
+        $CategoriesProcessed = 0
+        $CategoriesInserted = 0
+        $CategoriesSkipped = 0
+
+        while ($CategoryReader.Read()) {
+            for ($i = 0; $i -lt $CategoryColumns.Count; $i++) {
+                $Column = $CategoryColumns[$i]
+                $Value = $CategoryReader.GetValue($CategoryOrdinals[$Column])
+                $CategoryInsertCommand.Parameters[$i].Value =
+                    Convert-DatabaseValue -Value $Value -Column $Column -BooleanColumns @() -GuidColumns @()
+            }
+
+            $RowsInserted = $CategoryInsertCommand.ExecuteNonQuery()
+            if ($RowsInserted -eq 1) {
+                $CategoriesInserted++
+            }
+            elseif ($RowsInserted -eq 0) {
+                $CategoriesSkipped++
+            }
+            else {
+                throw "Unexpected PostgreSQL insert row count $RowsInserted for legacy activity-category relationship."
+            }
+            $CategoriesProcessed++
+
+            if ($CategoriesProcessed % 5000 -eq 0) {
+                Write-Host "Processed $CategoriesProcessed legacy activity-category relationships..."
+            }
+        }
+
+        $CategoryTransaction.Commit()
+        $CategoryTransaction.Dispose()
+        $CategoryTransaction = $null
+
+        Write-Host "Legacy activity-category staging import complete."
+        Write-Host "Processed: $CategoriesProcessed"
+        Write-Host "Inserted: $CategoriesInserted"
+        Write-Host "Skipped existing: $CategoriesSkipped"
+    }
+    catch {
+        if ($null -ne $CategoryTransaction) {
+            $CategoryTransaction.Rollback()
+            $CategoryTransaction.Dispose()
+            $CategoryTransaction = $null
+        }
+        throw
+    }
+    finally {
+        if ($null -ne $CategoryReader) {
+            $CategoryReader.Dispose()
+        }
+        if ($null -ne $CategoryInsertCommand) {
+            $CategoryInsertCommand.Dispose()
+        }
+        $CategoryCommand.Dispose()
+    }
+
     Write-Host "Migration staging process completed."
 
 }

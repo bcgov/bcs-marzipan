@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS migration.legacy_activity_logs
     imported_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE migration.activity_log_id_map
+CREATE TABLE IF NOT EXISTS migration.activity_log_id_map
 (
     legacy_log_id integer PRIMARY KEY,
     new_history_id integer NOT NULL UNIQUE
@@ -224,5 +224,24 @@ CREATE TABLE migration.activity_log_id_map
 CREATE INDEX IF NOT EXISTS idx_legacy_activity_logs_activity
     ON migration.legacy_activity_logs(legacy_activity_id);
 
+CREATE TABLE IF NOT EXISTS migration.legacy_activity_categories
+(
+    legacy_activity_id integer NOT NULL
+        REFERENCES migration.legacy_activities(legacy_id),
+
+    legacy_category_id integer NOT NULL,
+
+    category_name text NOT NULL,
+
+    PRIMARY KEY (legacy_activity_id, legacy_category_id)
+);
+
+CREATE TABLE IF NOT EXISTS migration.category_map
+(
+    legacy_category_id integer PRIMARY KEY,
+
+    new_category_id integer NOT NULL
+        REFERENCES public.categories(id)
+);
 
 COMMIT;
