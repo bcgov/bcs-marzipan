@@ -72,10 +72,14 @@ export function Users() {
         );
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="User & Team Management" action={headerAction} />
 
-      <Tabs value={activeTab} onValueChange={handleTabChange}>
+      <Tabs
+        value={activeTab}
+        onValueChange={handleTabChange}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className="mb-0">
           <TabsList className="mb-0" variant="line" size="med">
             <TabsTrigger value="users">Users</TabsTrigger>
@@ -87,7 +91,7 @@ export function Users() {
           value="users"
           forceMount
           hidden={activeTab !== 'users'}
-          className="mt-0"
+          className="mt-0 flex min-h-0 flex-1 flex-col"
         >
           <UsersTabContent />
 
@@ -101,7 +105,7 @@ export function Users() {
           value="teams"
           forceMount
           hidden={activeTab !== 'teams'}
-          className="mt-0"
+          className="mt-0 flex min-h-0 flex-1 flex-col"
         >
           {canViewTeams && <TeamsTabContent />}
         </TabsContent>
@@ -118,6 +122,6 @@ export function Users() {
           setShowCreateTeam(false);
         }}
       />
-    </>
+    </div>
   );
 }

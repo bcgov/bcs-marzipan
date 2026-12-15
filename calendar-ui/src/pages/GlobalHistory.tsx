@@ -51,7 +51,7 @@ import { PageHeader } from '@/components/layout';
 import { ErrorState } from '@/components/shared';
 import { ContentSection } from '@/components/table/ContentSection';
 import { FilterSection } from '@/components/table/FilterSection';
-import { GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT } from '@/components/table/tableConstants';
+import { ManagementTableViewport } from '@/components/table/ManagementTableViewport';
 import { TablePagination } from '@/components/table/TablePagination';
 import { TableScrollContainer } from '@/components/table/TableScrollContainer';
 import {
@@ -672,7 +672,7 @@ export function GlobalHistory() {
   );
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="History" />
 
       <Tabs
@@ -690,116 +690,116 @@ export function GlobalHistory() {
         </div>
       </Tabs>
 
-      <FilterSection>
-        <div className="flex flex-wrap items-center gap-3">
-          <HistorySearchInput value={searchQuery} onChange={setSearchQuery} />
-          <DateFilter value={dateRange} onChange={setDateRange} />
-          <HistoryMultiSelectFilter
-            label="Type"
-            options={actionTypeOptions}
-            selectedValues={selectedActionTypes}
-            onChange={setSelectedActionTypes}
-          />
-          {activeTab === 'all' ? (
+      <ManagementTableViewport>
+        <FilterSection>
+          <div className="flex flex-wrap items-center gap-3">
+            <HistorySearchInput value={searchQuery} onChange={setSearchQuery} />
+            <DateFilter value={dateRange} onChange={setDateRange} />
             <HistoryMultiSelectFilter
-              label="Updated by"
-              options={userOptions}
-              selectedValues={selectedUserIds}
-              onChange={setSelectedUserIds}
-              searchPlaceholder="Search users"
+              label="Type"
+              options={actionTypeOptions}
+              selectedValues={selectedActionTypes}
+              onChange={setSelectedActionTypes}
             />
-          ) : null}
-          <HistoryMultiSelectFilter
-            label="Category"
-            options={categoryOptions}
-            selectedValues={selectedCategories}
-            onChange={setSelectedCategories}
-          />
-          {activeTab === 'all' ? (
-            <HistoryMultiSelectFilter
-              label="Team"
-              options={leadTeamOptions}
-              selectedValues={selectedLeadTeamIds}
-              onChange={setSelectedLeadTeamIds}
-              searchPlaceholder="Search teams"
-            />
-          ) : null}
-        </div>
-
-        <HistoryDayRangeTabs value={dateRange} onChange={setDateRange} />
-
-        <TableFilterSummary
-          appliedFilterTypeLabels={appliedFilterTypeLabels}
-          filterDetailLines={filterDetailLines}
-          onClearFilters={
-            !historyQuery.isError && showClearFilters
-              ? clearAllFilters
-              : undefined
-          }
-        />
-      </FilterSection>
-
-      <ContentSection className="min-w-0">
-        {historyQuery.isLoading ? (
-          <>
-            <HistoryListToolbar summary={renderCountSummary()} />
-            <div className="md:hidden">
-              <HistoryListLoading />
-            </div>
-            <TableScrollContainer
-              className="hidden md:flex"
-              scrollHeight={GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT}
-            >
-              <HistoryTableLoading />
-            </TableScrollContainer>
-          </>
-        ) : historyQuery.isError ? (
-          <ErrorState
-            title="Unable to load history"
-            message="Try again or refresh the page."
-            onRetry={() => void historyQuery.refetch()}
-          />
-        ) : historyEntries.length === 0 ? (
-          <>
-            <HistoryListToolbar summary={renderCountSummary()} />
-            <TableScrollContainer
-              scrollHeight={GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT}
-            >
-              <HistoryListEmptyState
-                variant={
-                  isDateRangeActive(dateRange) && !hasActiveFilters
-                    ? 'no-timeframe'
-                    : resolveHistoryEmptyVariant(
-                        (historyQuery.data?.totalItems ?? 0) > 0,
-                        hasActiveFilters,
-                        searchQuery
-                      )
-                }
+            {activeTab === 'all' ? (
+              <HistoryMultiSelectFilter
+                label="Updated by"
+                options={userOptions}
+                selectedValues={selectedUserIds}
+                onChange={setSelectedUserIds}
+                searchPlaceholder="Search users"
               />
-            </TableScrollContainer>
-          </>
-        ) : (
-          <>
-            <HistoryResponsiveEntries
-              entries={historyEntries}
-              tableScrollRef={tableScrollRef}
-              renderCountSummary={renderCountSummary}
+            ) : null}
+            <HistoryMultiSelectFilter
+              label="Category"
+              options={categoryOptions}
+              selectedValues={selectedCategories}
+              onChange={setSelectedCategories}
             />
-            <TablePagination
-              totalItems={historyQuery.data?.totalItems ?? 0}
-              page={page}
-              pageSize={pageSize}
-              onPageChange={(p) => setPage(p)}
-              onPageSizeChange={(ps) => {
-                setPageSize(ps);
-                setPage(1);
-              }}
-              scrollContainerRef={tableScrollRef}
-              aria-label="History pagination"
+            {activeTab === 'all' ? (
+              <HistoryMultiSelectFilter
+                label="Team"
+                options={leadTeamOptions}
+                selectedValues={selectedLeadTeamIds}
+                onChange={setSelectedLeadTeamIds}
+                searchPlaceholder="Search teams"
+              />
+            ) : null}
+          </div>
+
+          <HistoryDayRangeTabs value={dateRange} onChange={setDateRange} />
+
+          <TableFilterSummary
+            appliedFilterTypeLabels={appliedFilterTypeLabels}
+            filterDetailLines={filterDetailLines}
+            onClearFilters={
+              !historyQuery.isError && showClearFilters
+                ? clearAllFilters
+                : undefined
+            }
+          />
+        </FilterSection>
+
+        <ContentSection className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {historyQuery.isLoading ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <HistoryListToolbar summary={renderCountSummary()} />
+              <TableScrollContainer
+                className="min-h-0 flex-1 md:hidden"
+                layout="fill"
+              >
+                <HistoryListLoading />
+              </TableScrollContainer>
+              <TableScrollContainer className="hidden md:flex" layout="fill">
+                <HistoryTableLoading />
+              </TableScrollContainer>
+            </div>
+          ) : historyQuery.isError ? (
+            <ErrorState
+              title="Unable to load history"
+              message="Try again or refresh the page."
+              onRetry={() => void historyQuery.refetch()}
             />
-          </>
-        )}
-      </ContentSection>
-    </>
+          ) : historyEntries.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <HistoryListToolbar summary={renderCountSummary()} />
+              <TableScrollContainer layout="fill">
+                <HistoryListEmptyState
+                  variant={
+                    isDateRangeActive(dateRange) && !hasActiveFilters
+                      ? 'no-timeframe'
+                      : resolveHistoryEmptyVariant(
+                          (historyQuery.data?.totalItems ?? 0) > 0,
+                          hasActiveFilters,
+                          searchQuery
+                        )
+                  }
+                />
+              </TableScrollContainer>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <HistoryResponsiveEntries
+                entries={historyEntries}
+                tableScrollRef={tableScrollRef}
+                renderCountSummary={renderCountSummary}
+              />
+              <TablePagination
+                totalItems={historyQuery.data?.totalItems ?? 0}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(ps) => {
+                  setPageSize(ps);
+                  setPage(1);
+                }}
+                scrollContainerRef={tableScrollRef}
+                aria-label="History pagination"
+              />
+            </div>
+          )}
+        </ContentSection>
+      </ManagementTableViewport>
+    </div>
   );
 }

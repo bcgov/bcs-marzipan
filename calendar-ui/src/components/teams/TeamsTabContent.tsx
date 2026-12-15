@@ -12,6 +12,7 @@ import { ActiveInactiveBadge } from '@/components/shared/ActiveInactiveBadge';
 import { ContentSection } from '@/components/table/ContentSection';
 import { FilterSection } from '@/components/table/FilterSection';
 import { GenericDataTable } from '@/components/table/GenericDataTable';
+import { ManagementTableViewport } from '@/components/table/ManagementTableViewport';
 import { TableScrollContainer } from '@/components/table/TableScrollContainer';
 import {
   TableContentSummary,
@@ -316,7 +317,7 @@ export function TeamsTabContent() {
   }, []);
 
   return (
-    <div className="min-w-0">
+    <ManagementTableViewport>
       <FilterSection>
         <TeamManagementFilters
           keyword={keyword}
@@ -334,7 +335,7 @@ export function TeamsTabContent() {
         />
       </FilterSection>
 
-      <ContentSection>
+      <ContentSection className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-4">
           <TableContentSummary
             className="min-w-0 flex-1 gap-2"
@@ -364,7 +365,7 @@ export function TeamsTabContent() {
             ) : null}
           </div>
         </div>
-        <TableScrollContainer ref={tableScrollRef}>
+        <TableScrollContainer ref={tableScrollRef} layout="fill">
           {isLoading && showSkeleton ? (
             <table className="w-full min-w-[720px]" role="grid">
               <tbody>
@@ -409,6 +410,6 @@ export function TeamsTabContent() {
           )}
         </TableScrollContainer>
       </ContentSection>
-    </div>
+    </ManagementTableViewport>
   );
 }

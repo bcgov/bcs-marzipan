@@ -13,6 +13,7 @@ import { fetchRoles, fetchTeams, fetchUsers } from '@/api/usersApi';
 import { ActiveInactiveBadge } from '@/components/shared/ActiveInactiveBadge';
 import { ContentSection } from '@/components/table/ContentSection';
 import { FilterSection } from '@/components/table/FilterSection';
+import { ManagementTableViewport } from '@/components/table/ManagementTableViewport';
 import { SortIndicator } from '@/components/table/SortIndicator';
 import {
   tableBodyRow,
@@ -266,7 +267,7 @@ export function UsersTabContent() {
   }, []);
 
   return (
-    <div className="min-w-0">
+    <ManagementTableViewport>
       <FilterSection>
         <UserManagementFilters
           keyword={keyword}
@@ -290,7 +291,7 @@ export function UsersTabContent() {
         />
       </FilterSection>
 
-      <ContentSection>
+      <ContentSection className="flex min-h-0 flex-1 flex-col">
         <TableContentSummary
           count={displayedUsers.length}
           singularLabel="user"
@@ -304,7 +305,7 @@ export function UsersTabContent() {
             },
           ]}
         />
-        <TableScrollContainer ref={tableScrollRef}>
+        <TableScrollContainer ref={tableScrollRef} layout="fill">
           <table
             className={`${tableTable} min-w-[640px]`}
             role="grid"
@@ -496,6 +497,6 @@ export function UsersTabContent() {
           />
         )}
       </ContentSection>
-    </div>
+    </ManagementTableViewport>
   );
 }

@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject } from 'react';
 
-import { GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT } from '@/components/table/tableConstants';
 import { TableScrollContainer } from '@/components/table/TableScrollContainer';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -36,12 +35,9 @@ export function HistoryResponsiveEntries({
         className={HISTORY_LIST_CONTENT_CLASSNAME}
       >
         {({ expandAll, groups }) => (
-          <div className="min-w-0">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <HistoryListToolbar summary={renderCountSummary(expandAll)} />
-            <TableScrollContainer
-              ref={tableScrollRef}
-              scrollHeight={GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT}
-            >
+            <TableScrollContainer ref={tableScrollRef} layout="fill">
               {groups}
             </TableScrollContainer>
           </div>
@@ -53,12 +49,9 @@ export function HistoryResponsiveEntries({
   return (
     <HistoryTable entries={entries}>
       {({ expandAll, table }) => (
-        <div className="min-w-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <HistoryListToolbar summary={renderCountSummary(expandAll)} />
-          <TableScrollContainer
-            ref={tableScrollRef}
-            scrollHeight={GLOBAL_HISTORY_TABLE_SCROLL_HEIGHT}
-          >
+          <TableScrollContainer ref={tableScrollRef} layout="fill">
             {table}
           </TableScrollContainer>
         </div>

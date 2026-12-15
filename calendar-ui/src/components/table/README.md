@@ -21,23 +21,31 @@ The table header stays visible while the body scrolls so column labels remain in
 
 The scroll container is the **wrapper div** (see below), not the window, so `sticky top-0` is relative to that container.
 
-### 2. Fixed-height scroll container (no layout flicker)
+### 2. Scroll container height (fixed vs viewport fill)
 
-The table lives in a fixed-height wrapper so the header and chrome don’t jump when data loads or changes. Only the tbody content scrolls.
+**Management pages** (activity list, Users/Teams, Global History) use **`TableScrollContainer` with `layout="fill"`** inside `ManagementTableViewport` + flex `ContentSection`, with route-scoped shell classes in `Layout.tsx` (`SidebarInset` `overflow-hidden`, `PageContainer` `flex-1 flex-col min-h-0`). The table area grows to consume remaining viewport height; only the inner scroll div scrolls.
 
 ```tsx
-const TABLE_SCROLL_HEIGHT = 'min(480px, 60vh)';
-
-<div
-  className="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white"
-  style={{ height: TABLE_SCROLL_HEIGHT }}
->
-  <div ref={tableScrollRef} className="min-h-0 flex-1 overflow-auto">
-    <table className="w-full min-w-[640px] table-fixed border-collapse" ...>
+<ManagementTableViewport>
+  <FilterSection>...</FilterSection>
+  <ContentSection className="flex min-h-0 flex-1 flex-col">
+    <TableContentSummary ... />
+    <TableScrollContainer ref={tableScrollRef} layout="fill">
+      <table ...>
+    </TableScrollContainer>
+    <TablePagination scrollContainerRef={tableScrollRef} ... />
+  </ContentSection>
+</ManagementTableViewport>
 ```
 
-- Outer div: fixed height, `overflow-hidden`, flex column.
-- Inner div: `min-h-0 flex-1 overflow-auto` so it takes remaining space and scrolls. Use a ref on this element for scroll control (e.g. scroll-to-top on page change).
+**Teams** follows the same viewport pattern as Users but does not paginate (full list in the scroll area).
+
+**Other surfaces** (e.g. report preview) may still use default **`layout="fixed"`** and `TABLE_SCROLL_HEIGHT` / `REPORT_PRINT_PREVIEW_SCROLL_HEIGHT` from `tableConstants.ts`.
+
+- Outer div: `tableContainer` + (`flex-1 min-h-0` when filling, or explicit `height` when fixed).
+- Inner div: `tableScrollWrapper` + ref for scroll-to-top on pagination.
+
+**New management table page:** use `ManagementTableViewport` + `layout="fill"` on the page, and add its exact route to `MANAGEMENT_TABLE_VIEWPORT_ROUTE_MATCHES` in `managementTableViewportRoutes.ts` so `Layout.tsx` applies the flex shell (`SidebarInset` `overflow-hidden`, `PageContainer` / outlet wrapper `flex-1 min-h-0 flex-col`). Without that registration, the page keeps window scroll and the table will not fill the viewport.
 
 ### 3. Scroll-to-top on explicit page/size changes
 
@@ -119,10 +127,12 @@ Exemplar (Users tab):
 </FilterSection>
 <ContentSection>
   <TableContentSummary count={...} filters={[showInactiveToggle]} />
-  <TableScrollContainer ref={tableScrollRef}>...</TableScrollContainer>
+  <TableScrollContainer ref={tableScrollRef} layout="fill">...</TableScrollContainer>
   <TablePagination ... />
 </ContentSection>
 ```
+
+Activity list pagination sits inside `ContentSection` as well (same as Users).
 
 `TableSummaryBar` remains available as a composition of filter + count rows when both belong in one block.
 
@@ -174,14 +184,17 @@ Nested links (e.g. team chips in the Users table) should include **`data-no-row-
 
 ## Related components
 
-| Component             | Purpose                                                                       |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `tableRowNavigation`  | Shared click/keyboard handlers for navigable table rows                       |
-| `TablePagination`     | Page nav, page-size selector, optional `scrollContainerRef` for scroll-to-top |
-| `FilterSection`       | Wrapper for filter inputs, quick picks, and `TableFilterSummary`              |
-| `ContentSection`      | Wrapper for count row and scrollable table content                            |
-| `TableFilterSummary`  | “Filtering by…” row + info popover + Reset all (12px text)                    |
-| `TableContentSummary` | “Showing N items” + optional boolean filters and actions                      |
-| `TableSummaryBar`     | Composition of `TableFilterSummary` + `TableContentSummary`                   |
-| `SortIndicator`       | Arrow in header for active sort column                                        |
-| `SortDropdown`        | Used inside filter bars for sort selection                                    |
+| Component                       | Purpose                                                                       |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `tableRowNavigation`            | Shared click/keyboard handlers for navigable table rows                       |
+| `TablePagination`               | Page nav, page-size selector, optional `scrollContainerRef` for scroll-to-top |
+| `FilterSection`                 | Wrapper for filter inputs, quick picks, and `TableFilterSummary`              |
+| `ContentSection`                | Wrapper for count row and scrollable table content                            |
+| `ManagementTableViewport`       | Flex column root (`flex-1 min-h-0`) for filter + content on management pages  |
+| `managementTableViewportRoutes` | `MANAGEMENT_TABLE_VIEWPORT_ROUTE_MATCHES` + layout hook for `Layout.tsx`      |
+| `TableScrollContainer`          | Bordered scroll shell; `layout="fixed"` (default) or `layout="fill"`          |
+| `TableFilterSummary`            | “Filtering by…” row + info popover + Reset all (12px text)                    |
+| `TableContentSummary`           | “Showing N items” + optional boolean filters and actions                      |
+| `TableSummaryBar`               | Composition of `TableFilterSummary` + `TableContentSummary`                   |
+| `SortIndicator`                 | Arrow in header for active sort column                                        |
+| `SortDropdown`                  | Used inside filter bars for sort selection                                    |

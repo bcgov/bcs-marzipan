@@ -52,7 +52,7 @@ const ACTIVITY_LIST_REPORT_NAME_SET = new Set<string>(
 
 /**
  * Activity list. Rendered inside Layout, which wraps content with
- * the shared PageContainer (max-width, padding) so this page fits viewport width.
+ * the shared PageContainer (max-width, padding). Index route uses tighter bottom padding via Layout.
  * Tabs filter the list: All, ministry lead team, My activities, Shared with us, and scoped views.
  */
 export const ActivityListPage = () => (
@@ -343,7 +343,7 @@ const ActivityListPageContent = () => {
   );
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="Calendar activities" action={headerActions} />
 
       <Tabs
@@ -353,6 +353,7 @@ const ActivityListPageContent = () => {
           setActiveTab(tab);
           setStoredActivityListTab(tab);
         }}
+        className="flex min-h-0 flex-1 flex-col"
       >
         <div className="mb-0">
           <TabsList className="mb-0" variant="line" size="med">
@@ -414,7 +415,7 @@ const ActivityListPageContent = () => {
           </TabsList>
         </div>
 
-        <div className="mt-0 min-w-0">
+        <div className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col">
           <ActivityTable
             {...tableProps}
             includeLegacy={activeTab === 'all'}
@@ -443,6 +444,6 @@ const ActivityListPageContent = () => {
           onDirtyClose={stageCommitFromReport}
         />
       ) : null}
-    </>
+    </div>
   );
 };
