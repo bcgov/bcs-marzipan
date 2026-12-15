@@ -5,6 +5,7 @@ import { UnshareActivityModal } from '@/components/activity/activities/UnshareAc
 import { ErrorState } from '@/components/shared';
 import { ContentSection } from '@/components/table/ContentSection';
 import { FilterSection } from '@/components/table/FilterSection';
+import { ManagementTableViewport } from '@/components/table/ManagementTableViewport';
 import { TablePagination } from '@/components/table/TablePagination';
 import {
   TableContentSummary,
@@ -303,15 +304,15 @@ export function ActivityTableFrame({
   );
 
   const renderTableShell = (shellChildren: ReactNode) => (
-    <div className="min-w-0">
+    <ManagementTableViewport>
       {filterSection}
-      <ContentSection>
+      <ContentSection className="flex min-h-0 flex-1 flex-col">
         {activityListFooter}
         <ActivityTableLayout scrollRef={tableScrollRef}>
           {shellChildren}
         </ActivityTableLayout>
       </ContentSection>
-    </div>
+    </ManagementTableViewport>
   );
 
   if (loading) {
@@ -356,9 +357,9 @@ export function ActivityTableFrame({
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="min-w-0">
+      <ManagementTableViewport>
         {filterSection}
-        <ContentSection>
+        <ContentSection className="flex min-h-0 flex-1 flex-col">
           {activityListFooter}
           <ActivityTableLayout scrollRef={tableScrollRef}>
             {filteredData.length === 0 ? (
@@ -390,26 +391,26 @@ export function ActivityTableFrame({
               children
             )}
           </ActivityTableLayout>
+          {filteredData.length > 0 && (
+            <TablePagination
+              totalItems={sortedData.length}
+              page={pagination.pageIndex + 1}
+              pageSize={pagination.pageSize}
+              onPageChange={(page) =>
+                onPaginationChange((prev) => ({ ...prev, pageIndex: page - 1 }))
+              }
+              onPageSizeChange={(pageSize) =>
+                onPaginationChange((prev) => ({
+                  ...prev,
+                  pageSize,
+                  pageIndex: 0,
+                }))
+              }
+              scrollContainerRef={tableScrollRef}
+              className="py-1"
+            />
+          )}
         </ContentSection>
-
-        {filteredData.length > 0 && (
-          <TablePagination
-            totalItems={sortedData.length}
-            page={pagination.pageIndex + 1}
-            pageSize={pagination.pageSize}
-            onPageChange={(page) =>
-              onPaginationChange((prev) => ({ ...prev, pageIndex: page - 1 }))
-            }
-            onPageSizeChange={(pageSize) =>
-              onPaginationChange((prev) => ({
-                ...prev,
-                pageSize,
-                pageIndex: 0,
-              }))
-            }
-            scrollContainerRef={tableScrollRef}
-          />
-        )}
 
         <Dialog
           open={bulkDialog !== null}
@@ -592,7 +593,7 @@ export function ActivityTableFrame({
           onConfirm={(teamId) => void handleBulkUnshareConfirm(teamId)}
           isPending={bulkUnsharePending}
         />
-      </div>
+      </ManagementTableViewport>
     </TooltipProvider>
   );
 }

@@ -18,6 +18,8 @@ export function ActivityTableLayout({
   children,
 }: ActivityTableLayoutProps) {
   return (
-    <TableScrollContainer ref={scrollRef}>{children}</TableScrollContainer>
+    <TableScrollContainer ref={scrollRef} layout="fill">
+      {children}
+    </TableScrollContainer>
   );
 }
