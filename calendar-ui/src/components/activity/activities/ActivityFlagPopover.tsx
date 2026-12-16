@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import type { UserColourKey } from '@corpcal/shared';
 import type { ActivityFlagResponse } from '@corpcal/shared/api/types';
 import { fetchUsers } from '@/api/usersApi';
 import {
@@ -34,12 +35,16 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
+import { UserColouredAvatar } from '@/components/users/UserColouredAvatar';
+import { initialsFromDisplayName } from '@/components/users/UserColourIdentityField';
 import { useAuth } from '@/hooks/useAuth';
+import { resolveUserDisplayName } from '@/lib/user-team-toast-messages';
 import { cn } from '@/lib/utils';
 
 interface TeamMemberOption {
   userId: number;
   label: string;
+  userColourKey: UserColourKey;
   teamId: number;
   teamName: string;
 }
@@ -136,12 +141,13 @@ export function ActivityFlagPopover({
         // the current user's teams (we can only assign within our own teams).
         const nextMembers: TeamMemberOption[] = [];
         for (const u of userList) {
-          const name = u.adDisplayName ?? u.adUsername ?? `User ${u.id}`;
+          const name = resolveUserDisplayName(u);
           for (const t of u.teams) {
             if (teamIdSet.has(t.teamId)) {
               nextMembers.push({
                 userId: u.id,
                 label: name,
+                userColourKey: u.userColourKey,
                 teamId: t.teamId,
                 teamName: t.teamName,
               });
@@ -187,6 +193,22 @@ export function ActivityFlagPopover({
         map.set(member.userId, []);
       }
       map.get(member.userId)!.push(member);
+    });
+    return map;
+  }, [members]);
+
+  const memberDisplayMetaByUserId = useMemo(() => {
+    const map = new Map<
+      number,
+      { userColourKey: UserColourKey; baseLabel: string }
+    >();
+    members.forEach((member) => {
+      if (!map.has(member.userId)) {
+        map.set(member.userId, {
+          userColourKey: member.userColourKey,
+          baseLabel: member.label,
+        });
+      }
     });
     return map;
   }, [members]);
@@ -397,6 +419,10 @@ export function ActivityFlagPopover({
                 (m) => m.teamId === selectedTeam
               );
               const teamSubmenuOpen = openTeamSubmenuForUser === memberId;
+              const displayMeta = memberDisplayMetaByUserId.get(memberId);
+              const avatarLabel =
+                displayMeta?.baseLabel ?? opt.label.replace(/\s+\(you\)$/, '');
+              const avatarInitials = initialsFromDisplayName(avatarLabel);
 
               return (
                 <>
@@ -406,7 +432,15 @@ export function ActivityFlagPopover({
                       onCheckedChange={() => handleToggle(memberId)}
                       className="min-w-0 flex-1 rounded px-1.5 py-1 pl-1.5"
                     >
-                      {opt.label}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <UserColouredAvatar
+                          userColourKey={displayMeta?.userColourKey ?? 'blue'}
+                          initials={avatarInitials}
+                          size="xs"
+                          decorative
+                        />
+                        <span className="truncate">{opt.label}</span>
+                      </span>
                     </FilterCheckboxItem>
                     <div className="flex items-center gap-1">
                       {hasMultipleTeams ? (
