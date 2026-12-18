@@ -1,4 +1,8 @@
-import type { ActivityFormData } from '@corpcal/shared/schemas';
+import type {
+  ActivityFormData,
+  ActivityResponse,
+  UpdateActivityRequest,
+} from '@corpcal/shared/schemas';
 import {
   prepareActivityFormDataForSubmit,
   type CommsMaterialReleaseFlagsById,
@@ -142,16 +146,93 @@ export function buildPayloadForUpdate(
   return payload;
 }
 
+/** Scheduling fields echoed on status-only review/complete PATCH bodies. */
+export type ActivitySchedulingSnapshotForComplete = Pick<
+  ActivityResponse,
+  | 'isAllDay'
+  | 'dateStatusId'
+  | 'timeStatusId'
+  | 'startDate'
+  | 'endDate'
+  | 'startTime'
+  | 'endTime'
+>;
+
+export function schedulingSnapshotFromActivityResponse(
+  activity: ActivitySchedulingSnapshotForComplete
+): ActivitySchedulingSnapshotForComplete {
+  return {
+    isAllDay: activity.isAllDay,
+    dateStatusId: activity.dateStatusId,
+    timeStatusId: activity.timeStatusId,
+    startDate: activity.startDate,
+    endDate: activity.endDate,
+    startTime: activity.startTime,
+    endTime: activity.endTime,
+  };
+}
+
 /**
  * Minimal PATCH body to mark an activity reviewed (no field changes).
+ * Includes scheduling snapshot so all-day + confirmed time rows validate on the server.
  * Backend sets status from `markAsReviewed` + `activities.review` permission.
  */
-export function buildMarkReviewedOnlyPayload(activityHistoryNotes?: string): {
-  markAsReviewed: true;
-  activityHistoryNotes?: string;
-} {
+export function buildMarkReviewedOnlyPayload(
+  scheduling: ActivitySchedulingSnapshotForComplete,
+  activityHistoryNotes?: string
+): Pick<
+  UpdateActivityRequest,
+  | 'markAsReviewed'
+  | 'isAllDay'
+  | 'dateStatusId'
+  | 'timeStatusId'
+  | 'startDate'
+  | 'endDate'
+  | 'startTime'
+  | 'endTime'
+  | 'activityHistoryNotes'
+> {
   return {
     markAsReviewed: true,
+    isAllDay: scheduling.isAllDay,
+    dateStatusId: scheduling.dateStatusId,
+    timeStatusId: scheduling.timeStatusId,
+    startDate: scheduling.startDate ?? null,
+    endDate: scheduling.endDate ?? null,
+    startTime: scheduling.startTime ?? null,
+    endTime: scheduling.endTime ?? null,
+    ...(activityHistoryNotes ? { activityHistoryNotes } : {}),
+  };
+}
+
+/**
+ * Minimal PATCH body to mark an activity completed (no other field changes).
+ * Includes scheduling snapshot so all-day + confirmed time rows validate on the server.
+ */
+export function buildMarkCompletedOnlyPayload(
+  scheduling: ActivitySchedulingSnapshotForComplete,
+  activityHistoryNotes?: string
+): Pick<
+  UpdateActivityRequest,
+  | 'markAsCompleted'
+  | 'isAllDay'
+  | 'dateStatusId'
+  | 'timeStatusId'
+  | 'startDate'
+  | 'endDate'
+  | 'startTime'
+  | 'endTime'
+  | 'activityHistoryNotes'
+> {
+  return {
+    markAsCompleted: true,
+    isAllDay: scheduling.isAllDay,
+    dateStatusId: scheduling.dateStatusId,
+    timeStatusId: scheduling.timeStatusId,
+    startDate: scheduling.startDate ?? null,
+    endDate: scheduling.endDate ?? null,
+    startTime: scheduling.startTime ?? null,
+    endTime: scheduling.endTime ?? null,
     ...(activityHistoryNotes ? { activityHistoryNotes } : {}),
   };
 }

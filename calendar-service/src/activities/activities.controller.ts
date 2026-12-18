@@ -359,6 +359,8 @@ export class ActivitiesController {
   @Patch(':id')
   async update(
     @Param('id', ParseIntPipe) id: number,
+    // Parsed DTO must not materialize create defaults on omitted keys (see updateActivityRequestSchema).
+    // Bulk/list flows call ActivitiesService.update directly without this pipe.
     @Body(new ZodValidationPipe(updateActivityRequestSchema))
     body: UpdateActivityRequest,
     @CurrentUser() user: AuthUser

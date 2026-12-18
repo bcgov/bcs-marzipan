@@ -2491,6 +2491,158 @@ describe('ActivitiesService', () => {
       expect(result.activityStatusId).toBe(2);
     });
 
+    const confirmedAllDayActivity = () =>
+      createMockActivity({
+        id: 1,
+        isAllDay: true,
+        dateStatusId: 2,
+        timeStatusId: 2,
+        startDate: '2020-01-01',
+        endDate: '2020-01-01',
+        startTime: null,
+        endTime: null,
+        activityStatusId: 2,
+        visibility: 'team',
+      });
+
+    const selectMockForCompleteWorkflow = (existingActivity: Activity) =>
+      createSelectMock((...args) => {
+        if (args.length === 0) {
+          return createMockQueryChain([existingActivity]);
+        }
+        const selectArg = args[0];
+        const isStatusNameQuery =
+          selectArg && typeof selectArg === 'object' && 'name' in selectArg;
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi
+            .fn()
+            .mockResolvedValue(
+              isStatusNameQuery ? [{ name: 'reviewed' }] : [{ id: 3 }]
+            ),
+        };
+      });
+
+    const mockCompleteEligibilityLookups = () => {
+      vi.spyOn(
+        service as unknown as {
+          getActivityStatusNameById: (id: number) => Promise<string | null>;
+        },
+        'getActivityStatusNameById'
+      ).mockResolvedValue('reviewed');
+      vi.spyOn(
+        service as unknown as {
+          getDateStatusNameById: (id: number) => Promise<string>;
+        },
+        'getDateStatusNameById'
+      ).mockResolvedValue('confirmed');
+      vi.spyOn(
+        service as unknown as {
+          getTimeStatusNameById: (id: number) => Promise<string>;
+        },
+        'getTimeStatusNameById'
+      ).mockResolvedValue('confirmed');
+    };
+
+    const completeWorkflowContext = {
+      permissions: [
+        PERMISSIONS.ACTIVITIES.COMPLETE,
+        PERMISSIONS.ACTIVITIES.EDIT,
+      ],
+      roleName: 'Admin',
+    };
+
+    it('throws BadRequestException when markAsCompleted sets isAllDay false on a confirmed all-day activity', async () => {
+      const existingActivity = confirmedAllDayActivity();
+      mockDatabaseService.db.select =
+        selectMockForCompleteWorkflow(existingActivity);
+      mockCompleteEligibilityLookups();
+
+      await expect(
+        service.update(
+          1,
+          {
+            markAsCompleted: true,
+            isAllDay: false,
+          },
+          1,
+          completeWorkflowContext
+        )
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDatabaseService.db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('completes a confirmed all-day activity when markAsCompleted omits isAllDay', async () => {
+      const existingActivity = confirmedAllDayActivity();
+      const updatedActivity = createMockActivity({
+        ...existingActivity,
+        activityStatusId: 3,
+      });
+
+      mockDatabaseService.db.transaction = vi.fn(async (callback) => {
+        const tx = {
+          update: vi.fn().mockReturnValue({
+            set: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            returning: vi.fn().mockResolvedValue([updatedActivity]),
+          }),
+          select: vi.fn().mockReturnValue(createMockQueryChain([])),
+          delete: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue(undefined),
+          }),
+        };
+        return await callback(tx);
+      });
+
+      let noArgsCallCount = 0;
+      mockDatabaseService.db.select = createSelectMock((...args) => {
+        if (args.length === 0) {
+          noArgsCallCount++;
+          return createMockQueryChain(
+            noArgsCallCount === 1 ? [existingActivity] : [updatedActivity]
+          );
+        }
+        const selectArg = args[0];
+        const isStatusNameQuery =
+          selectArg && typeof selectArg === 'object' && 'name' in selectArg;
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi
+            .fn()
+            .mockResolvedValue(
+              isStatusNameQuery ? [{ name: 'reviewed' }] : [{ id: 3 }]
+            ),
+        };
+      });
+      mockCompleteEligibilityLookups();
+
+      const assertSpy = vi.spyOn(
+        service as unknown as {
+          assertActivitySchedulingRules: () => Promise<void>;
+        },
+        'assertActivitySchedulingRules'
+      );
+
+      const result = await service.update(
+        1,
+        { markAsCompleted: true },
+        1,
+        completeWorkflowContext
+      );
+
+      expect(assertSpy).toHaveBeenCalled();
+      expect(() => activityResponseSchema.parse(result)).not.toThrow();
+      expect(result.activityStatusId).toBe(3);
+      expect(mockDatabaseService.db.transaction).toHaveBeenCalled();
+      expect(mockActivityHistoryService.recordChange).toHaveBeenCalled();
+      expect(
+        mockActivityHistoryService.recordChange.mock.calls.at(-1)?.[2]
+      ).toBe('completed');
+      assertSpy.mockRestore();
+    });
+
     it('should set status to changed on update when user lacks activities.review even if markAsReviewed is true', async () => {
       const existingActivity = createMockActivity({ id: 1 });
       const updatedActivity = createMockActivity({

@@ -25,8 +25,9 @@ import {
 import { TOAST_DURATION_MS } from '../lib/toast-durations';
 import { ActivityPage, type ActivityPageProps } from './ActivityPage';
 
-const { mockFetchActivity } = vi.hoisted(() => ({
+const { mockFetchActivity, mockUpdateActivityMutateAsync } = vi.hoisted(() => ({
   mockFetchActivity: vi.fn(),
+  mockUpdateActivityMutateAsync: vi.fn(),
 }));
 vi.mock('../api/activitiesApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/activitiesApi')>();
@@ -138,7 +139,10 @@ vi.mock('../hooks/useCalendar', async (importOriginal) => {
     useRestoreActivity: () => ({ mutateAsync: vi.fn() }),
     useDeleteActivity: () => ({ mutateAsync: vi.fn() }),
     useSoftDeleteActivity: () => ({ mutateAsync: vi.fn() }),
-    useUpdateActivity: () => ({ mutateAsync: vi.fn() }),
+    useUpdateActivity: () => ({
+      mutateAsync: mockUpdateActivityMutateAsync,
+      isPending: false,
+    }),
     useRequestDeleteActivity: () => ({ mutateAsync: vi.fn() }),
   };
 });
@@ -501,6 +505,7 @@ describe('ActivityPage optimistic inline edit', () => {
     mockRefreshLockFromServer.mockClear().mockResolvedValue('idle');
     mockEnsureLockForSubmit.mockClear().mockResolvedValue('ready');
     mockFetchActivity.mockClear().mockResolvedValue(mockActivityWithLeadTeam);
+    mockUpdateActivityMutateAsync.mockClear();
     mockActivityWebSocketOptions = {};
     mockActivitySocketConnection = 'connected';
     mockLockState = 'idle';
@@ -937,6 +942,69 @@ describe('ActivityPage optimistic inline edit', () => {
     expect(
       screen.queryByRole('button', { name: /^(Save and )?Review$/i })
     ).not.toBeInTheDocument();
+  });
+
+  it('submits scheduling snapshot on clean complete-only for all-day activities', async () => {
+    const allDayReviewedActivity = createMockActivityResponse({
+      isAllDay: true,
+      startDate: '2025-01-15',
+      endDate: '2025-01-15',
+      startTime: null,
+      endTime: null,
+      dateStatusId: 2,
+      timeStatusId: 2,
+      activityStatus: 'Reviewed',
+      activityStatusId: 2,
+      canEdit: true,
+      markCompleteEligible: true,
+    });
+    mockUpdateActivityMutateAsync.mockResolvedValue(allDayReviewedActivity);
+
+    mockUseAuth.mockReturnValue({
+      hasPermission: (key: string) =>
+        key !== PERMISSIONS.ACTIVITIES.REVIEW &&
+        (key === PERMISSIONS.ACTIVITIES.COMPLETE ||
+          key === PERMISSIONS.ACTIVITIES.EDIT ||
+          mockEditorFieldPermissions.includes(key)),
+      user: {
+        id: 1,
+        roleName: 'Editor',
+        teamIds: [5],
+        permissions: [
+          ...mockEditorFieldPermissions,
+          PERMISSIONS.ACTIVITIES.COMPLETE,
+        ],
+      },
+    });
+
+    const user = userEvent.setup();
+    renderActivityPage({ activity: allDayReviewedActivity });
+
+    await screen.findByText(/Lead team/);
+    await user.click(screen.getByRole('button', { name: /^Complete$/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Confirm$/i })
+    );
+
+    await waitFor(() =>
+      expect(mockUpdateActivityMutateAsync).toHaveBeenCalled()
+    );
+
+    const { data } = mockUpdateActivityMutateAsync.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(data).toMatchObject({
+      markAsCompleted: true,
+      isAllDay: true,
+      dateStatusId: 2,
+      timeStatusId: 2,
+      startDate: '2025-01-15',
+      endDate: '2025-01-15',
+      startTime: null,
+      endTime: null,
+    });
   });
 
   it('typing in a text field triggers lock acquisition', async () => {
