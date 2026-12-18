@@ -32,6 +32,7 @@ import type {
   GlobalActivityHistoryEntry,
 } from '@corpcal/shared/api';
 import {
+  activityTerminalSearchProbeQuerySchema,
   addActivityHistoryNoteRequestSchema,
   bulkUnshareActivitiesRequestSchema,
   bulkUpdateActivitiesRequestSchema,
@@ -44,6 +45,7 @@ import {
   restoreRequestSchema,
   softDeleteRequestSchema,
   updateActivityRequestSchema,
+  type ActivityTerminalSearchProbeQueryParams,
   type AddActivityHistoryNoteRequest,
   type BulkUnshareActivitiesRequest,
   type BulkUnshareActivitiesResult,
@@ -97,6 +99,7 @@ import {
 import { ActivityResponseRedactionInterceptor } from './interceptors/activity-response-redaction.interceptor';
 import { ActivitiesService } from './services/activities.service';
 import { hasActivityFindAllFilterFields } from './services/activity-find-all-filters';
+import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 
 @ApiTags('activities')
 @Controller('activities')
@@ -104,7 +107,10 @@ import { hasActivityFindAllFilterFields } from './services/activity-find-all-fil
 export class ActivitiesController {
   private readonly logger = new AppLogger(ActivitiesController.name);
 
-  constructor(private readonly activitiesService: ActivitiesService) {}
+  constructor(
+    private readonly activitiesService: ActivitiesService,
+    private readonly terminalSearchProbeService: ActivityTerminalSearchProbeService
+  ) {}
 
   @ApiOperation({
     summary: 'Create activity',
@@ -241,6 +247,25 @@ export class ActivitiesController {
       success: true,
       data: results,
     };
+  }
+
+  @ApiOperation({
+    summary: 'Probe terminal activities for list keyword search',
+    description:
+      'Returns completed/archived (and optionally deleted) activities matching a keyword within tab and panel scope. Used by the activity list search footer bar.',
+  })
+  @ApiZodQueries(activityTerminalSearchProbeQuerySchema)
+  @RequirePermission('activities.view')
+  @Get('terminal-search-probe')
+  async terminalSearchProbe(
+    @Query(new ZodValidationPipe(activityTerminalSearchProbeQuerySchema))
+    query: ActivityTerminalSearchProbeQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{ success: boolean; data: unknown }> {
+    const data = await this.terminalSearchProbeService.probe(query, ctx, {
+      includeLegacy: query.includeLegacy === true,
+    });
+    return { success: true, data };
   }
 
   @ApiOperation({

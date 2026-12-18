@@ -98,6 +98,7 @@ export interface BuildActivityFindAllConditionsOptions {
   filters: FilterActivitiesQueryParams;
   deletedStatusId: number | undefined;
   completedStatusId: number | undefined;
+  archivedStatusId: number | undefined;
   allowIncludeDeleted: boolean;
   /** Caller holds `activities.view.deleted` (explicit deleted status filters). */
   canViewDeleted: boolean;
@@ -211,6 +212,7 @@ export function buildActivityFindAllConditions(
     filters,
     deletedStatusId,
     completedStatusId,
+    archivedStatusId,
     allowIncludeDeleted,
     canViewDeleted,
     db,
@@ -239,8 +241,13 @@ export function buildActivityFindAllConditions(
     if (!allowIncludeDeleted && deletedStatusId !== undefined) {
       conditions.push(ne(activities.activityStatusId, deletedStatusId));
     }
-    if (filters.includeCompleted !== true && completedStatusId !== undefined) {
-      conditions.push(ne(activities.activityStatusId, completedStatusId));
+    if (filters.includeCompleted !== true) {
+      if (completedStatusId !== undefined) {
+        conditions.push(ne(activities.activityStatusId, completedStatusId));
+      }
+      if (archivedStatusId !== undefined) {
+        conditions.push(ne(activities.activityStatusId, archivedStatusId));
+      }
     }
   }
 

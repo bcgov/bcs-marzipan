@@ -16,6 +16,7 @@ import { CanUnshareActivityTeamGuard } from '../policy/guards/can-unshare-activi
 import { PolicyService } from '../policy/policy.service';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './services/activities.service';
+import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 
 const mockRequestContext: RequestContextType = {
   dataScope: { teamIds: [], bypass: true },
@@ -76,6 +77,10 @@ describe('ActivitiesController', () => {
         {
           provide: ActivitiesService,
           useValue: mockActivitiesService,
+        },
+        {
+          provide: ActivityTerminalSearchProbeService,
+          useValue: { probe: vi.fn() },
         },
         {
           provide: PolicyService,

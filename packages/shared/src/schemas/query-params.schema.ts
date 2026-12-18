@@ -290,3 +290,19 @@ export const lookAheadQuerySchema = z.object({
 });
 
 export type LookAheadQuery = z.infer<typeof lookAheadQuerySchema>;
+
+/** Activity list terminal search probe (keyword + tab/panel scope). */
+export const activityTerminalSearchProbeQuerySchema =
+  reportDataQuerySchema.extend({
+    search: z.string().trim().min(1),
+    includeLegacy: z
+      .string()
+      .optional()
+      .transform((val): boolean | undefined =>
+        val === undefined ? undefined : val === 'true'
+      ),
+  });
+
+export type ActivityTerminalSearchProbeQueryParams = z.infer<
+  typeof activityTerminalSearchProbeQuerySchema
+>;

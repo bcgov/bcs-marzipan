@@ -2072,9 +2072,15 @@ export class ActivitiesService {
         eq(activityStatuses.name, 'completed' satisfies ActivityStatusName)
       )
       .limit(1);
+    const [archivedStatus] = await this.databaseService.db
+      .select({ id: activityStatuses.id })
+      .from(activityStatuses)
+      .where(eq(activityStatuses.name, 'archived' satisfies ActivityStatusName))
+      .limit(1);
 
     const deletedStatusId = deletedStatus?.id;
     const completedStatusId = completedStatus?.id;
+    const archivedStatusId = archivedStatus?.id;
 
     const userPermissions = ctx?.user?.permissions;
     const canViewDeleted = resolveCanViewDeleted(userPermissions);
@@ -2090,6 +2096,7 @@ export class ActivitiesService {
         filters,
         deletedStatusId,
         completedStatusId,
+        archivedStatusId,
         allowIncludeDeleted,
         canViewDeleted,
         db: this.databaseService.db,
