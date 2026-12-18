@@ -44,6 +44,8 @@ export type ActivityListSearchTerminalBarVariant =
   | 'hidden'
   | 'offerShow'
   | 'autoShowing'
+  /** User chose Show while active matches are also in the table. */
+  | 'showingIncluded'
   | 'offerShowDeleted'
   | 'noMatchesAnywhere'
   | 'hiddenByStatusFilter';
@@ -167,11 +169,10 @@ export function resolveActivityListSearchTerminalUiState(
   }
 
   if (shouldMergeTerminalRows && userExpandedTerminal) {
-    const variant: ActivityListSearchTerminalBarVariant = hasDeleted
-      ? 'offerShowDeleted'
-      : 'autoShowing';
+    const barVariant: ActivityListSearchTerminalBarVariant =
+      activeMatchCount > 0 ? 'showingIncluded' : 'autoShowing';
     return {
-      barVariant: variant,
+      barVariant,
       shouldMergeTerminalRows: true,
       shouldMergeDeletedRows,
       displayTerminalCount,

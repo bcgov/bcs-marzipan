@@ -51,7 +51,7 @@ When the keyword is non-empty, a **debounced** request (`GET /activities/termina
 
 - **Active matches remain visible** while typing; terminal hits are merged only when the user clicks **Show** in the table footer bar or when there are **zero** active matches after client filters (auto-show).
 - **Deleted** rows are never auto-merged; users with `activities.view.deleted` may use **Show deleted** in the bar.
-- Policy and copy tokens live in `packages/shared/src/filters/activity-list-search-terminal.ts`. UI: `ActivityTableSearchTerminalBar` at the bottom of the table scroll shell.
+- Policy and copy tokens live in `packages/shared/src/filters/activity-list-search-terminal.ts`. UI: `ActivityTableSearchTerminalBar` overlays the bottom of the table block inside `ActivityTableLayout`.
 
 ### Persistence (URL and sessionStorage, debounced for search)
 

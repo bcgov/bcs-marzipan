@@ -141,6 +141,18 @@ export function ActivityTableFrame({
     ? handleClearAllCriteria
     : undefined;
 
+  const searchTerminalBarOverlay =
+    searchKeyword.trim() !== '' && searchTerminalUi.barVariant !== 'hidden' ? (
+      <ActivityTableSearchTerminalBar
+        ui={searchTerminalUi}
+        deletedMatchCount={searchTerminalDeletedMatchCount}
+        canViewDeleted={canViewDeleted}
+        onShow={onSearchTerminalShow}
+        onShowDeleted={onSearchTerminalShowDeleted}
+        onDismiss={onSearchTerminalBarDismiss}
+      />
+    ) : null;
+
   const filterBar = (
     <ActivityTableFilters
       filterState={filterState}
@@ -315,7 +327,10 @@ export function ActivityTableFrame({
       {filterSection}
       <ContentSection className="flex min-h-0 flex-1 flex-col">
         {activityListFooter}
-        <ActivityTableLayout scrollRef={tableScrollRef}>
+        <ActivityTableLayout
+          scrollRef={tableScrollRef}
+          bottomOverlay={searchTerminalBarOverlay}
+        >
           {shellChildren}
         </ActivityTableLayout>
       </ContentSection>
@@ -345,32 +360,20 @@ export function ActivityTableFrame({
 
   if (data.length === 0) {
     return renderTableShell(
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ActivityTableEmptyState
-          variant={
-            favouriteActivityIds !== undefined
-              ? 'no-favourites'
-              : hasActiveCriteria
-                ? 'no-filter-match'
-                : 'no-data'
-          }
-          onClearFilters={
-            hasActiveCriteria && favouriteActivityIds === undefined
-              ? handleClearAllCriteria
-              : undefined
-          }
-        />
-        {searchKeyword.trim() !== '' ? (
-          <ActivityTableSearchTerminalBar
-            ui={searchTerminalUi}
-            deletedMatchCount={searchTerminalDeletedMatchCount}
-            canViewDeleted={canViewDeleted}
-            onShow={onSearchTerminalShow}
-            onShowDeleted={onSearchTerminalShowDeleted}
-            onDismiss={onSearchTerminalBarDismiss}
-          />
-        ) : null}
-      </div>
+      <ActivityTableEmptyState
+        variant={
+          favouriteActivityIds !== undefined
+            ? 'no-favourites'
+            : hasActiveCriteria
+              ? 'no-filter-match'
+              : 'no-data'
+        }
+        onClearFilters={
+          hasActiveCriteria && favouriteActivityIds === undefined
+            ? handleClearAllCriteria
+            : undefined
+        }
+      />
     );
   }
 
@@ -380,52 +383,43 @@ export function ActivityTableFrame({
         {filterSection}
         <ContentSection className="flex min-h-0 flex-1 flex-col">
           {activityListFooter}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <ActivityTableLayout scrollRef={tableScrollRef}>
-              {filteredData.length === 0 ? (
-                <ActivityTableEmptyState
-                  variant={
-                    favouriteActivityIds !== undefined
-                      ? 'no-favourites'
-                      : leadFilterConflictsWithMinistryTab ||
-                          (hasActiveCriteria && searchKeyword.trim() === '')
-                        ? 'no-filter-match'
-                        : searchKeyword.trim() !== ''
-                          ? searchTerminalUi.barVariant === 'noMatchesAnywhere'
-                            ? 'no-search-match'
-                            : 'no-search-match'
-                          : hasActiveCriteria
-                            ? 'no-filter-match'
-                            : 'no-data'
-                  }
-                  conflictNote={
-                    leadFilterConflictsWithMinistryTab
-                      ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
-                      : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
-                        ? 'Completed or archived activities may match your search but are hidden by your status filter.'
-                        : completedHiddenByStatusFilterNote
-                  }
-                  onClearFilters={
-                    hasActiveCriteria && favouriteActivityIds === undefined
-                      ? handleClearAllCriteria
-                      : undefined
-                  }
-                />
-              ) : (
-                children
-              )}
-            </ActivityTableLayout>
-            {searchKeyword.trim() !== '' ? (
-              <ActivityTableSearchTerminalBar
-                ui={searchTerminalUi}
-                deletedMatchCount={searchTerminalDeletedMatchCount}
-                canViewDeleted={canViewDeleted}
-                onShow={onSearchTerminalShow}
-                onShowDeleted={onSearchTerminalShowDeleted}
-                onDismiss={onSearchTerminalBarDismiss}
+          <ActivityTableLayout
+            scrollRef={tableScrollRef}
+            bottomOverlay={searchTerminalBarOverlay}
+          >
+            {filteredData.length === 0 ? (
+              <ActivityTableEmptyState
+                variant={
+                  favouriteActivityIds !== undefined
+                    ? 'no-favourites'
+                    : leadFilterConflictsWithMinistryTab ||
+                        (hasActiveCriteria && searchKeyword.trim() === '')
+                      ? 'no-filter-match'
+                      : searchKeyword.trim() !== ''
+                        ? searchTerminalUi.barVariant === 'noMatchesAnywhere'
+                          ? 'no-search-match'
+                          : 'no-search-match'
+                        : hasActiveCriteria
+                          ? 'no-filter-match'
+                          : 'no-data'
+                }
+                conflictNote={
+                  leadFilterConflictsWithMinistryTab
+                    ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
+                    : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
+                      ? 'Completed or archived activities may match your search but are hidden by your status filter.'
+                      : completedHiddenByStatusFilterNote
+                }
+                onClearFilters={
+                  hasActiveCriteria && favouriteActivityIds === undefined
+                    ? handleClearAllCriteria
+                    : undefined
+                }
               />
-            ) : null}
-          </div>
+            ) : (
+              children
+            )}
+          </ActivityTableLayout>
           {filteredData.length > 0 && (
             <TablePagination
               totalItems={sortedData.length}

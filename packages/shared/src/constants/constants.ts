@@ -72,6 +72,7 @@ export const ACTIVITY_STATUS = [
   'delete_requested',
   'completed',
   'on_hold',
+  'archived',
 ] as const;
 export type ActivityStatusName = (typeof ACTIVITY_STATUS)[number];
 

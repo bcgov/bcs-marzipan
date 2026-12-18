@@ -34,21 +34,13 @@ export type LegacyActivityListQuery = {
   beforeId?: number | string;
 };
 
-type LegacyActivityTimestamps = {
-  createdDateTime: Date | string | null;
-  importedAt: Date | string | null;
-};
+export type LegacyActivityListRow = LegacyActivity;
+export type LegacyActivityDetails = LegacyActivityDetailsContract;
 
-export type LegacyActivityListRow = Omit<
-  LegacyActivity,
-  keyof LegacyActivityTimestamps
-> &
-  LegacyActivityTimestamps;
-export type LegacyActivityDetails = Omit<
-  LegacyActivityDetailsContract,
-  keyof LegacyActivityTimestamps
-> &
-  LegacyActivityTimestamps;
+function serializeLegacyTimestamp(value: Date | string | null): string | null {
+  if (value == null) return null;
+  return value instanceof Date ? value.toISOString() : value;
+}
 
 function readLegacyText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -212,6 +204,8 @@ export class LegacyActivitiesService {
         commsContactName: readLegacyText(rawCommsContactName),
         categories: readLegacyCategoryList(rawCategory, rawCategories),
         tags: readLegacyTextList(rawTags),
+        createdDateTime: serializeLegacyTimestamp(row.createdDateTime),
+        importedAt: serializeLegacyTimestamp(row.importedAt),
       })
     );
   }
@@ -265,6 +259,8 @@ export class LegacyActivitiesService {
 
     return {
       ...activity,
+      createdDateTime: serializeLegacyTimestamp(activity.createdDateTime),
+      importedAt: serializeLegacyTimestamp(activity.importedAt),
       lastUpdatedDateTime: readLegacyText(raw.lastUpdatedDateTime),
       startDate: startDateTime?.date ?? activity.startDate,
       endDate: endDateTime?.date ?? activity.endDate,

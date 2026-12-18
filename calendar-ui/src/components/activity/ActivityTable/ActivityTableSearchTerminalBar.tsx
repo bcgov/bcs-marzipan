@@ -47,6 +47,10 @@ export function ActivityTableSearchTerminalBar({
     message = `No active results. Showing ${countLabel} completed or archived ${
       displayTerminalCount === 1 ? 'activity' : 'activities'
     } for this search.`;
+  } else if (barVariant === 'showingIncluded') {
+    message = `Including ${countLabel} completed or archived ${
+      displayTerminalCount === 1 ? 'result' : 'results'
+    } alongside your active matches.`;
   } else if (barVariant === 'offerShow' || barVariant === 'offerShowDeleted') {
     message = (
       <>
@@ -72,13 +76,14 @@ export function ActivityTableSearchTerminalBar({
     canViewDeleted &&
     deletedMatchCount > 0 &&
     (barVariant === 'offerShowDeleted' ||
+      barVariant === 'showingIncluded' ||
       (barVariant === 'autoShowing' && ui.shouldMergeTerminalRows));
 
   return (
     <div
       className={cn(
-        'border-border text-muted-foreground flex shrink-0 items-start justify-between gap-2 border-t px-3 py-1.5 text-xs',
-        'bg-[var(--fluent-brand-background-2)]',
+        'border-border text-muted-foreground flex items-start justify-between gap-2 border-t px-3 py-1.5 text-xs',
+        'bg-[var(--fluent-brand-background-2)] shadow-[0_-2px_8px_rgba(15,23,42,0.08)]',
         className
       )}
       role="status"

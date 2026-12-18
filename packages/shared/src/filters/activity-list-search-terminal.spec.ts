@@ -61,6 +61,17 @@ describe('resolveActivityListSearchTerminalUiState', () => {
     expect(state.shouldMergeTerminalRows).toBe(true);
   });
 
+  it('shows included copy when user expanded with active matches', () => {
+    const state = resolveActivityListSearchTerminalUiState({
+      ...base,
+      activeMatchCount: 2,
+      terminalMatchCount: 1,
+      userExpandedTerminal: true,
+    });
+    expect(state.barVariant).toBe('showingIncluded');
+    expect(state.shouldMergeTerminalRows).toBe(true);
+  });
+
   it('hides bar when dismissed but keeps auto-merge rows', () => {
     const state = resolveActivityListSearchTerminalUiState({
       ...base,
