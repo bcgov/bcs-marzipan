@@ -4,9 +4,11 @@ import type { ActivityFormData } from '@corpcal/shared/schemas';
 import { EMPTY_RICH_TEXT_DOC } from '@corpcal/shared/utils';
 
 import {
+  buildMarkCompletedOnlyPayload,
   buildMarkReviewedOnlyPayload,
   buildPayloadForCreate,
   buildPayloadForUpdate,
+  schedulingSnapshotFromActivityResponse,
 } from './activity-form-payload';
 
 function minimalForm(
@@ -31,11 +33,79 @@ function minimalForm(
 }
 
 describe('buildMarkReviewedOnlyPayload', () => {
-  it('returns markAsReviewed true and optional notes', () => {
-    expect(buildMarkReviewedOnlyPayload()).toEqual({ markAsReviewed: true });
-    expect(buildMarkReviewedOnlyPayload('note')).toEqual({
+  const scheduling = schedulingSnapshotFromActivityResponse({
+    isAllDay: true,
+    dateStatusId: 2,
+    timeStatusId: 3,
+    startDate: '2026-01-01',
+    endDate: '2026-01-01',
+    startTime: null,
+    endTime: null,
+  });
+
+  it('includes markAsReviewed and scheduling snapshot for all-day activities', () => {
+    expect(buildMarkReviewedOnlyPayload(scheduling)).toEqual({
       markAsReviewed: true,
-      activityHistoryNotes: 'note',
+      isAllDay: true,
+      dateStatusId: 2,
+      timeStatusId: 3,
+      startDate: '2026-01-01',
+      endDate: '2026-01-01',
+      startTime: null,
+      endTime: null,
+    });
+  });
+
+  it('includes optional activity history notes', () => {
+    expect(buildMarkReviewedOnlyPayload(scheduling, 'reviewed note')).toEqual({
+      markAsReviewed: true,
+      isAllDay: true,
+      dateStatusId: 2,
+      timeStatusId: 3,
+      startDate: '2026-01-01',
+      endDate: '2026-01-01',
+      startTime: null,
+      endTime: null,
+      activityHistoryNotes: 'reviewed note',
+    });
+  });
+});
+
+describe('buildMarkCompletedOnlyPayload', () => {
+  const scheduling = schedulingSnapshotFromActivityResponse({
+    isAllDay: true,
+    dateStatusId: 2,
+    timeStatusId: 3,
+    startDate: '2026-01-01',
+    endDate: '2026-01-01',
+    startTime: null,
+    endTime: null,
+  });
+
+  it('includes markAsCompleted and scheduling snapshot for all-day activities', () => {
+    expect(buildMarkCompletedOnlyPayload(scheduling)).toEqual({
+      markAsCompleted: true,
+      isAllDay: true,
+      dateStatusId: 2,
+      timeStatusId: 3,
+      startDate: '2026-01-01',
+      endDate: '2026-01-01',
+      startTime: null,
+      endTime: null,
+    });
+  });
+
+  it('includes optional activity history notes', () => {
+    expect(buildMarkCompletedOnlyPayload(scheduling, 'done')).toEqual({
+      markAsCompleted: true,
+      isAllDay: true,
+      dateStatusId: 2,
+      timeStatusId: 3,
+      startDate: '2026-01-01',
+      endDate: '2026-01-01',
+      startTime: null,
+      endTime: null,
+      activityHistoryNotes: 'done',
     });
   });
 });
