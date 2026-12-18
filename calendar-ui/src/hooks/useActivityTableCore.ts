@@ -8,7 +8,9 @@ import {
   isCommitableActivityListDateRange,
   PERMISSIONS,
   resolveActivityArchiveQueryFlags,
+  resolveActivityListSearchTerminalUiState,
   shouldShowCompletedHiddenByStatusHint,
+  statusFilterIncludesAnyTerminal,
   type UserColourKey,
 } from '@corpcal/shared';
 import { hasAnyActivityTableFilterActive } from '@/components/activity/ActivityTable/ActivityTableFilters';
@@ -26,6 +28,7 @@ import {
 import type { SortLevel } from '@/components/table/SortDropdown';
 import type { BooleanFilter } from '@/components/table/TableSummaryBar';
 import { useActivityListScrollRestore } from '@/hooks/useActivityListScrollRestore';
+import { useActivityListTerminalSearchProbe } from '@/hooks/useActivityListTerminalSearchProbe';
 import { useActivityTableFilterLookups } from '@/hooks/useActivityTableFilterLookups';
 import { useActivityTablePreferences } from '@/hooks/useActivityTablePreferences';
 import { useAuth } from '@/hooks/useAuth';
@@ -206,6 +209,18 @@ export function useActivityTableCore({
   const sortDirection = preferences.sortDirection;
   const searchKeyword = preferences.searchKeyword;
   const filterState = preferences.filterState;
+
+  const [searchTerminalExpanded, setSearchTerminalExpanded] = useState(false);
+  const [searchTerminalIncludeDeleted, setSearchTerminalIncludeDeleted] =
+    useState(false);
+  const [searchTerminalBarDismissed, setSearchTerminalBarDismissed] =
+    useState(false);
+
+  useEffect(() => {
+    setSearchTerminalExpanded(false);
+    setSearchTerminalIncludeDeleted(false);
+    setSearchTerminalBarDismissed(false);
+  }, [searchKeyword]);
 
   const [debouncedDateRange, setDebouncedDateRange] = useState(
     filterState.dateRange
@@ -544,6 +559,41 @@ export function useActivityTableCore({
     [committableDebouncedDateRange]
   );
   const legacyQuery = useLegacyActivities(legacyActive, legacyListQuery);
+
+  const terminalSearchTabScope = useMemo(
+    () => ({
+      ...(leadTeamIds !== undefined &&
+        leadTeamIds.length > 0 && { leadTeamIds }),
+      ...(commsContactLeadUserIds !== undefined &&
+        commsContactLeadUserIds.length > 0 && { commsContactLeadUserIds }),
+      ...(sharedWithTeamIds !== undefined &&
+        sharedWithTeamIds.length > 0 && { sharedWithTeamIds }),
+      ...(flagAssigneeUserIds !== undefined &&
+        flagAssigneeUserIds.length > 0 && { flagAssigneeUserIds }),
+      ...(favouriteActivityIds !== undefined && {
+        activityIds: favouriteActivityIds,
+      }),
+    }),
+    [
+      leadTeamIds,
+      commsContactLeadUserIds,
+      sharedWithTeamIds,
+      flagAssigneeUserIds,
+      favouriteActivityIds,
+    ]
+  );
+
+  const terminalSearchProbe = useActivityListTerminalSearchProbe({
+    searchKeyword,
+    enabled: !leadFilterConflictsWithMinistryTab,
+    includeLegacy,
+    includeDeleted: searchTerminalIncludeDeleted,
+    canViewDeleted,
+    statusArchiveIds,
+    filterState: filterStateForArchiveFetch,
+    tabScope: terminalSearchTabScope,
+  });
+
   const data = useMemo(() => {
     const current = (activitiesQuery.data ?? []).map(mapActivityToTableRow);
     if (!legacyActive) return current;
@@ -600,6 +650,106 @@ export function useActivityTableCore({
     };
   }, [translationStatusOptions, translationLanguageOptionsForFilter]);
 
+  const applyClientFilters = useCallback(
+    (rows: ActivityTableRow[]) => {
+      const afterKeyword = filterActivityRowsByKeyword(rows, searchKeyword);
+      const afterFilters = filterActivityRowsByFilters(
+        afterKeyword,
+        activityListFilterStateForClientMatch(filterState),
+        filterContext
+      );
+      if (favouriteActivityIds !== undefined) {
+        const favouriteSet = new Set(favouriteActivityIds);
+        return afterFilters.filter((row) => favouriteSet.has(row.id));
+      }
+      return afterFilters;
+    },
+    [searchKeyword, filterState, filterContext, favouriteActivityIds]
+  );
+
+  const baseFilteredData = useMemo(() => {
+    const translationLanguageFilterPending =
+      filterState.translationLanguageIds.length > 0 &&
+      (isTranslationLanguagesLoading ||
+        !canResolveTranslationLanguageFilter(filterState, filterContext));
+
+    if (translationLanguageFilterPending) {
+      return [];
+    }
+
+    return applyClientFilters(data);
+  }, [
+    data,
+    applyClientFilters,
+    filterState,
+    isTranslationLanguagesLoading,
+    filterContext,
+  ]);
+
+  const activeMatchCount = baseFilteredData.length;
+
+  const statusFilterHidesProbeMatches = useMemo(() => {
+    if (terminalSearchProbe.terminalMatchCount === 0) return false;
+    if (filterState.activityStatusIds.length === 0) return false;
+    return !statusFilterIncludesAnyTerminal(
+      filterState.activityStatusIds,
+      statusArchiveIds
+    );
+  }, [
+    terminalSearchProbe.terminalMatchCount,
+    filterState.activityStatusIds,
+    statusArchiveIds,
+  ]);
+
+  const searchTerminalUi = useMemo(
+    () =>
+      resolveActivityListSearchTerminalUiState({
+        debouncedSearchTrimmed: terminalSearchProbe.debouncedSearch,
+        activeMatchCount,
+        terminalMatchCount: terminalSearchProbe.terminalMatchCount,
+        terminalProbeCapped: terminalSearchProbe.terminalProbeCapped,
+        userExpandedTerminal: searchTerminalExpanded,
+        userIncludeDeleted: searchTerminalIncludeDeleted,
+        barDismissedForCurrentSearch: searchTerminalBarDismissed,
+        canViewDeleted,
+        deletedMatchCount: terminalSearchProbe.deletedMatchCount,
+        statusFilterHidesProbeMatches,
+      }),
+    [
+      terminalSearchProbe.debouncedSearch,
+      terminalSearchProbe.terminalMatchCount,
+      terminalSearchProbe.terminalProbeCapped,
+      terminalSearchProbe.deletedMatchCount,
+      activeMatchCount,
+      searchTerminalExpanded,
+      searchTerminalIncludeDeleted,
+      searchTerminalBarDismissed,
+      canViewDeleted,
+      statusFilterHidesProbeMatches,
+    ]
+  );
+
+  const terminalOverlayRows = useMemo((): ActivityTableRow[] => {
+    if (
+      !searchTerminalUi.shouldMergeTerminalRows ||
+      !terminalSearchProbe.probeData
+    ) {
+      return [];
+    }
+    const currentIds = new Set(data.map((row) => row.id));
+    const fromCurrent = terminalSearchProbe.probeData.matches
+      .filter((item) => !currentIds.has(item.id))
+      .map(mapActivityToTableRow);
+    const legacyRows = terminalSearchProbe.probeData.legacyMatches.map(
+      mapLegacyActivityToTableRow
+    );
+    return [...fromCurrent, ...legacyRows];
+  }, [
+    searchTerminalUi.shouldMergeTerminalRows,
+    terminalSearchProbe.probeData,
+    data,
+  ]);
+
   const filteredData = useMemo(() => {
     const translationLanguageFilterPending =
       filterState.translationLanguageIds.length > 0 &&
@@ -610,24 +760,27 @@ export function useActivityTableCore({
       return [];
     }
 
-    const afterKeyword = filterActivityRowsByKeyword(data, searchKeyword);
-    const afterFilters = filterActivityRowsByFilters(
-      afterKeyword,
-      activityListFilterStateForClientMatch(filterState),
-      filterContext
-    );
-    if (favouriteActivityIds !== undefined) {
-      const favouriteSet = new Set(favouriteActivityIds);
-      return afterFilters.filter((row) => favouriteSet.has(row.id));
+    if (terminalOverlayRows.length === 0) {
+      return baseFilteredData;
     }
-    return afterFilters;
+
+    const merged = [...data];
+    const seen = new Set(data.map((r) => r.id));
+    for (const row of terminalOverlayRows) {
+      if (!seen.has(row.id)) {
+        merged.push(row);
+        seen.add(row.id);
+      }
+    }
+    return applyClientFilters(merged);
   }, [
+    baseFilteredData,
+    terminalOverlayRows,
     data,
-    searchKeyword,
+    applyClientFilters,
     filterState,
-    filterContext,
-    favouriteActivityIds,
     isTranslationLanguagesLoading,
+    filterContext,
   ]);
 
   const effectiveSortKey = sortKey ?? DEFAULT_SORT_KEY;
@@ -1081,6 +1234,15 @@ export function useActivityTableCore({
     completedHiddenByStatusFilterNote,
     leadFilterConflictsWithMinistryTab,
     favouriteActivityIds,
+
+    searchTerminalUi,
+    searchTerminalDeletedMatchCount: terminalSearchProbe.deletedMatchCount,
+    onSearchTerminalShow: () => setSearchTerminalExpanded(true),
+    onSearchTerminalShowDeleted: () => {
+      setSearchTerminalIncludeDeleted(true);
+      setSearchTerminalExpanded(true);
+    },
+    onSearchTerminalBarDismiss: () => setSearchTerminalBarDismissed(true),
 
     // Lookup options used by the filter bar and bulk dialogs
     categoryOptions,

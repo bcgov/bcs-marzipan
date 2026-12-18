@@ -6,6 +6,8 @@ import type {
 } from '@corpcal/shared/api/types';
 import {
   serializeFilterActivitiesQueryParams,
+  type ActivityTerminalSearchProbeQueryParams,
+  type ActivityTerminalSearchProbeResponse,
   type AddActivityHistoryNoteRequest,
   type BulkUnshareActivitiesRequest,
   type BulkUnshareActivitiesResult,
@@ -48,6 +50,35 @@ export async function fetchActivities(
 
   logger.error('Unexpected API response structure');
   return [];
+}
+
+export async function fetchActivityTerminalSearchProbe(
+  filters: Partial<ActivityTerminalSearchProbeQueryParams>,
+  signal?: AbortSignal
+): Promise<ActivityTerminalSearchProbeResponse> {
+  const { search, includeLegacy, ...rest } = filters;
+  if (search == null || search.trim() === '') {
+    return {
+      terminalMatchCount: 0,
+      capped: false,
+      matches: [],
+      legacyMatches: [],
+    };
+  }
+  const params = {
+    ...serializeFilterActivitiesQueryParams({
+      ...rest,
+      page: 1,
+      limit: 100,
+    }),
+    search: search.trim(),
+    ...(includeLegacy === true ? { includeLegacy: 'true' } : {}),
+  };
+  const res = await api.get<{
+    success: boolean;
+    data: ActivityTerminalSearchProbeResponse;
+  }>('/activities/terminal-search-probe', { params, signal });
+  return res.data.data;
 }
 
 export async function fetchActivity(id: number): Promise<ActivityResponse> {

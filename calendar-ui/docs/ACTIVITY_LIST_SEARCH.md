@@ -45,6 +45,14 @@ Keyword search is implemented as **client-side filtering** over the cached activ
 - **Legacy rows** (All tab, scheduled date reaches the past): fetched by **date bounds only** via `/legacy-activities`; keyword uses the same client `filterActivityRowsByKeyword` pass on the merged rows.
 - When the cache is invalidated or refetched (e.g. refetch interval or after a mutation), the same search term is reapplied to the new data.
 
+### Terminal search probe (completed / archived / legacy)
+
+When the keyword is non-empty, a **debounced** request (`GET /activities/terminal-search-probe`, 400ms) searches **terminal** activities (completed, archived, optional deleted, and legacy on the All tab) within the same tab and panel scope. The main list fetch is unchanged (active rows only).
+
+- **Active matches remain visible** while typing; terminal hits are merged only when the user clicks **Show** in the table footer bar or when there are **zero** active matches after client filters (auto-show).
+- **Deleted** rows are never auto-merged; users with `activities.view.deleted` may use **Show deleted** in the bar.
+- Policy and copy tokens live in `packages/shared/src/filters/activity-list-search-terminal.ts`. UI: `ActivityTableSearchTerminalBar` at the bottom of the table scroll shell.
+
 ### Persistence (URL and sessionStorage, debounced for search)
 
 Search is synced to the URL so links are shareable, but the URL is updated only **after** the user stops typing (debounced, 400ms). That keeps the search input from losing focus.

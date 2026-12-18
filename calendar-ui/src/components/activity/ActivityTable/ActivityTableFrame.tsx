@@ -45,6 +45,7 @@ import { MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE } from '@/lib/ministry-tab-lead-
 import { ActivityTableEmptyState } from './ActivityTableEmptyState';
 import { ActivityTableFilters } from './ActivityTableFilters';
 import { ActivityTableLayout } from './ActivityTableLayout';
+import { ActivityTableSearchTerminalBar } from './ActivityTableSearchTerminalBar';
 
 export interface ActivityTableFrameProps {
   core: ActivityTableCore;
@@ -116,6 +117,12 @@ export function ActivityTableFrame({
     completedHiddenByStatusFilterNote,
     leadFilterConflictsWithMinistryTab,
     favouriteActivityIds,
+    searchTerminalUi,
+    searchTerminalDeletedMatchCount,
+    onSearchTerminalShow,
+    onSearchTerminalShowDeleted,
+    onSearchTerminalBarDismiss,
+    canViewDeleted,
     categoryOptions,
     statusOptions,
     tagOptions,
@@ -338,20 +345,32 @@ export function ActivityTableFrame({
 
   if (data.length === 0) {
     return renderTableShell(
-      <ActivityTableEmptyState
-        variant={
-          favouriteActivityIds !== undefined
-            ? 'no-favourites'
-            : hasActiveCriteria
-              ? 'no-filter-match'
-              : 'no-data'
-        }
-        onClearFilters={
-          hasActiveCriteria && favouriteActivityIds === undefined
-            ? handleClearAllCriteria
-            : undefined
-        }
-      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ActivityTableEmptyState
+          variant={
+            favouriteActivityIds !== undefined
+              ? 'no-favourites'
+              : hasActiveCriteria
+                ? 'no-filter-match'
+                : 'no-data'
+          }
+          onClearFilters={
+            hasActiveCriteria && favouriteActivityIds === undefined
+              ? handleClearAllCriteria
+              : undefined
+          }
+        />
+        {searchKeyword.trim() !== '' ? (
+          <ActivityTableSearchTerminalBar
+            ui={searchTerminalUi}
+            deletedMatchCount={searchTerminalDeletedMatchCount}
+            canViewDeleted={canViewDeleted}
+            onShow={onSearchTerminalShow}
+            onShowDeleted={onSearchTerminalShowDeleted}
+            onDismiss={onSearchTerminalBarDismiss}
+          />
+        ) : null}
+      </div>
     );
   }
 
@@ -361,36 +380,52 @@ export function ActivityTableFrame({
         {filterSection}
         <ContentSection className="flex min-h-0 flex-1 flex-col">
           {activityListFooter}
-          <ActivityTableLayout scrollRef={tableScrollRef}>
-            {filteredData.length === 0 ? (
-              <ActivityTableEmptyState
-                variant={
-                  favouriteActivityIds !== undefined
-                    ? 'no-favourites'
-                    : leadFilterConflictsWithMinistryTab ||
-                        (hasActiveCriteria && searchKeyword.trim() === '')
-                      ? 'no-filter-match'
-                      : searchKeyword.trim() !== ''
-                        ? 'no-search-match'
-                        : hasActiveCriteria
-                          ? 'no-filter-match'
-                          : 'no-data'
-                }
-                conflictNote={
-                  leadFilterConflictsWithMinistryTab
-                    ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
-                    : completedHiddenByStatusFilterNote
-                }
-                onClearFilters={
-                  hasActiveCriteria && favouriteActivityIds === undefined
-                    ? handleClearAllCriteria
-                    : undefined
-                }
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <ActivityTableLayout scrollRef={tableScrollRef}>
+              {filteredData.length === 0 ? (
+                <ActivityTableEmptyState
+                  variant={
+                    favouriteActivityIds !== undefined
+                      ? 'no-favourites'
+                      : leadFilterConflictsWithMinistryTab ||
+                          (hasActiveCriteria && searchKeyword.trim() === '')
+                        ? 'no-filter-match'
+                        : searchKeyword.trim() !== ''
+                          ? searchTerminalUi.barVariant === 'noMatchesAnywhere'
+                            ? 'no-search-match'
+                            : 'no-search-match'
+                          : hasActiveCriteria
+                            ? 'no-filter-match'
+                            : 'no-data'
+                  }
+                  conflictNote={
+                    leadFilterConflictsWithMinistryTab
+                      ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
+                      : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
+                        ? 'Completed or archived activities may match your search but are hidden by your status filter.'
+                        : completedHiddenByStatusFilterNote
+                  }
+                  onClearFilters={
+                    hasActiveCriteria && favouriteActivityIds === undefined
+                      ? handleClearAllCriteria
+                      : undefined
+                  }
+                />
+              ) : (
+                children
+              )}
+            </ActivityTableLayout>
+            {searchKeyword.trim() !== '' ? (
+              <ActivityTableSearchTerminalBar
+                ui={searchTerminalUi}
+                deletedMatchCount={searchTerminalDeletedMatchCount}
+                canViewDeleted={canViewDeleted}
+                onShow={onSearchTerminalShow}
+                onShowDeleted={onSearchTerminalShowDeleted}
+                onDismiss={onSearchTerminalBarDismiss}
               />
-            ) : (
-              children
-            )}
-          </ActivityTableLayout>
+            ) : null}
+          </div>
           {filteredData.length > 0 && (
             <TablePagination
               totalItems={sortedData.length}
