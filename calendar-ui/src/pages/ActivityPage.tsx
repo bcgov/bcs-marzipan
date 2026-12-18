@@ -122,8 +122,10 @@ import {
   getActivityFormBackTarget,
 } from '../lib/activity-form-navigation-state';
 import {
+  buildMarkCompletedOnlyPayload,
   buildMarkReviewedOnlyPayload,
   buildPayloadForUpdate,
+  schedulingSnapshotFromActivityResponse,
   type UpdatePayloadOptions,
 } from '../lib/activity-form-payload';
 import { ACTIVITY_FORM_USER_EDIT_EVENT } from '../lib/activity-form-set-field';
@@ -1398,13 +1400,18 @@ export function ActivityPage({
 
         if (mode.kind === 'reviewOnly') {
           submitData = {
-            ...buildMarkReviewedOnlyPayload(mode.notes),
+            ...buildMarkReviewedOnlyPayload(
+              schedulingSnapshotFromActivityResponse(activity),
+              mode.notes
+            ),
             ...renewField,
           };
         } else if (mode.kind === 'completeOnly') {
           submitData = {
-            markAsCompleted: true,
-            ...(mode.notes ? { activityHistoryNotes: mode.notes } : {}),
+            ...buildMarkCompletedOnlyPayload(
+              schedulingSnapshotFromActivityResponse(activity),
+              mode.notes
+            ),
             ...renewField,
           };
         } else {
@@ -1515,6 +1522,7 @@ export function ActivityPage({
       id,
       updateMutation,
       form,
+      activity,
       activity.title,
       activity.lastUpdatedDateTime,
       activity.publicLastUpdatedDateTime,

@@ -2496,6 +2496,8 @@ export class ActivitiesService {
 
       switch (dto.operation) {
         case 'review':
+          // Internal update: not re-parsed through `updateActivityRequestSchema` (see HTTP PATCH
+          // on ActivitiesController). Omitted fields stay omitted; HTTP must not apply create defaults.
           results.push(
             await this.update(
               activityId,

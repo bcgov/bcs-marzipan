@@ -668,6 +668,39 @@ describe('updateActivityRequestSchema', () => {
   it('accepts update when categoryIds is omitted', () => {
     updateActivityRequestSchema.parse({ title: 'x' });
   });
+
+  it('does not materialize create defaults on workflow-only PATCH bodies', () => {
+    const cases = [
+      { markAsCompleted: true },
+      { markAsReviewed: true },
+      {},
+      { renewPublicLastUpdated: true },
+    ] as const;
+    for (const body of cases) {
+      const result = updateActivityRequestSchema.parse(body);
+      expect(result.isAllDay).toBeUndefined();
+      expect(result.isIssue).toBeUndefined();
+      expect(result.isConfidential).toBeUndefined();
+      expect(result.visibility).toBeUndefined();
+    }
+  });
+
+  it('preserves explicit isAllDay on markAsCompleted updates', () => {
+    const allDay = updateActivityRequestSchema.parse({
+      markAsCompleted: true,
+      isAllDay: true,
+      timeStatusId: 2,
+      startTime: null,
+      endTime: null,
+    });
+    expect(allDay.isAllDay).toBe(true);
+
+    const timed = updateActivityRequestSchema.parse({
+      markAsCompleted: true,
+      isAllDay: false,
+    });
+    expect(timed.isAllDay).toBe(false);
+  });
 });
 
 describe('venueAddressFieldsSchema', () => {

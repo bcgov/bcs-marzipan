@@ -511,6 +511,11 @@ export function createActivityRequestSchemaWithLookups(
  * When commsContacts is provided and non-empty, enforces the same lead-contact rule as create.
  *
  * When organizations is provided and non-empty, exactly one must be lead.
+ *
+ * Boolean/enum fields on `activityCoreFieldsSchema` use `.default()` for create.
+ * Re-declare them here without defaults so omitted PATCH keys stay omitted after
+ * parse; otherwise Zod materializes e.g. `isAllDay: false` and the service
+ * overwrites stored all-day state before scheduling validation.
  */
 export const updateActivityRequestSchema = createBaseSchema
   .partial()
@@ -524,6 +529,10 @@ export const updateActivityRequestSchema = createBaseSchema
     ifUnmodifiedSince: z.string().datetime().optional(),
     /** When caller has activities.publicLastUpdated.defer, set true to also bump publicLastUpdated*. */
     renewPublicLastUpdated: z.boolean().optional(),
+    isIssue: z.boolean().optional(),
+    isAllDay: z.boolean().optional(),
+    isConfidential: z.boolean().optional(),
+    visibility: z.enum(VISIBILITY).optional(),
   })
   .refine(updateLeadContactRefine, {
     message: LEAD_CONTACT_REFINE_MESSAGE,
