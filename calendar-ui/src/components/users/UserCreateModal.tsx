@@ -70,6 +70,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { lookupQueryKeys } from '@/lib/lookupQueryKeys';
 import {
   formatUserCreatedDescription,
+  resolveUserDisplayName,
   showEntityToast,
 } from '@/lib/user-team-toast-messages';
 import { userQueryKeys } from '@/lib/userQueryKeys';
@@ -77,11 +78,6 @@ import { cn } from '@/lib/utils';
 import type { OptionItem } from '@/schemas/types';
 
 const GOV_BC_EMAIL_DOMAIN = '@gov.bc.ca';
-
-function emailLocalPart(email: string): string {
-  const at = email.indexOf('@');
-  return (at > 0 ? email.slice(0, at) : email).trim();
-}
 
 const createUserFormSchema = z.object({
   email: z
@@ -164,11 +160,11 @@ export function UserCreateModal({
   const watchedUserColourKey = form.watch('userColourKey');
   const trimmedDisplayName = watchedDisplayName?.trim() ?? '';
   const trimmedEmail = watchedEmail?.trim() ?? '';
-  const previewAssigneeName =
-    trimmedDisplayName || emailLocalPart(watchedEmail ?? '') || 'User';
-  const createAvatarInitials = initialsFromDisplayName(
-    trimmedDisplayName || emailLocalPart(watchedEmail ?? '')
-  );
+  const previewAssigneeName = resolveUserDisplayName({
+    displayName: trimmedDisplayName || null,
+    adEmail: trimmedEmail || null,
+  });
+  const createAvatarInitials = initialsFromDisplayName(previewAssigneeName);
   const showAppearancePreview =
     trimmedDisplayName.length > 0 || trimmedEmail.length > 0;
 
@@ -295,7 +291,10 @@ export function UserCreateModal({
       }),
       userColourKey: data.userColourKey,
     };
-    const displayLabel = data.displayName?.trim() || data.email.trim();
+    const displayLabel = resolveUserDisplayName({
+      displayName: data.displayName?.trim() || null,
+      adEmail: data.email.trim(),
+    });
     const teamLabels = data.teamIds
       .map(
         (teamId) =>
