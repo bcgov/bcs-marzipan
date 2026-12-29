@@ -9,6 +9,7 @@ export const activityTerminalSearchProbeResponseSchema = z.object({
   matches: z.array(activityListItemSchema),
   legacyMatches: z.array(legacyActivitySchema),
   deletedMatchCount: z.number().int().nonnegative().optional(),
+  deletedMatchCountCapped: z.boolean().optional(),
 });
 
 export type ActivityTerminalSearchProbeResponse = z.infer<

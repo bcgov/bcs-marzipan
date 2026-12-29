@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ACTIVITY_LIST_TERMINAL_PROBE_DEBOUNCE_MS,
   activityFilterStateToQueryParams,
+  shouldRunActivityListDebouncedSearch,
   type ActivityFilterState,
   type ActivityStatusArchiveIds,
 } from '@corpcal/shared';
@@ -24,6 +25,7 @@ export type ActivityListTerminalSearchTabScope = Partial<
 export function useActivityListTerminalSearchProbe(options: {
   searchKeyword: string;
   enabled: boolean;
+  includeCompleted: boolean;
   includeLegacy: boolean;
   includeDeleted: boolean;
   canViewDeleted: boolean;
@@ -46,6 +48,7 @@ export function useActivityListTerminalSearchProbe(options: {
     useMemo((): Partial<ActivityTerminalSearchProbeQueryParams> | null => {
       const search = debouncedSearch;
       if (search === '') return null;
+      if (!shouldRunActivityListDebouncedSearch(search)) return null;
       const panel = activityFilterStateToQueryParams(
         { filterState: options.filterState },
         options.statusArchiveIds,
@@ -74,11 +77,14 @@ export function useActivityListTerminalSearchProbe(options: {
     [probeParams]
   );
 
+  const probeEnabled =
+    options.enabled && !options.includeCompleted && probeParams != null;
+
   const probeQuery = useQuery({
     queryKey: probeQueryKey,
     queryFn: ({ signal }) =>
       fetchActivityTerminalSearchProbe(probeParams!, signal),
-    enabled: options.enabled && probeParams != null,
+    enabled: probeEnabled,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
@@ -87,6 +93,7 @@ export function useActivityListTerminalSearchProbe(options: {
   const terminalMatchCount = probeData?.terminalMatchCount ?? 0;
   const terminalProbeCapped = probeData?.capped ?? false;
   const deletedMatchCount = probeData?.deletedMatchCount ?? 0;
+  const deletedMatchCountCapped = probeData?.deletedMatchCountCapped ?? false;
 
   return {
     debouncedSearch,
@@ -95,6 +102,7 @@ export function useActivityListTerminalSearchProbe(options: {
     terminalMatchCount,
     terminalProbeCapped,
     deletedMatchCount,
+    deletedMatchCountCapped,
     isProbePending: probeQuery.isPending && probeData == null,
   };
 }

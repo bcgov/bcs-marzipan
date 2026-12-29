@@ -172,10 +172,18 @@ export function mapActivityToTableRow(
 ): ActivityTableRow {
   const commsLead = activity.commsContacts.find((c) => c.isLead);
   const commsContactName = resolveCommsContactName(activity.commsContacts);
+  const isLegacyRow = activity.id < 0;
 
   return {
     id: activity.id,
     displayId: activity.displayId,
+    ...(isLegacyRow
+      ? {
+          isLegacy: true,
+          legacyId: -activity.id,
+          legacyCreatedDateTime: activity.createdDateTime,
+        }
+      : {}),
 
     // Overview
     title: activity.title,

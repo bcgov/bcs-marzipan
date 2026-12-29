@@ -22,7 +22,6 @@ import {
 
 import {
   ACTIVITY_BULK_UPDATE_ROUTE_PERMISSIONS,
-  HYDRATION_PROFILES,
   PERMISSIONS,
   type AuthUser,
 } from '@corpcal/shared';
@@ -98,7 +97,7 @@ import {
 } from '../policy/guards/can-unshare-activity-team.guard';
 import { ActivityResponseRedactionInterceptor } from './interceptors/activity-response-redaction.interceptor';
 import { ActivitiesService } from './services/activities.service';
-import { hasActivityFindAllFilterFields } from './services/activity-find-all-filters';
+import { ActivityListPageService } from './services/activity-list-page.service';
 import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 
 @ApiTags('activities')
@@ -109,6 +108,7 @@ export class ActivitiesController {
 
   constructor(
     private readonly activitiesService: ActivitiesService,
+    private readonly activityListPageService: ActivityListPageService,
     private readonly terminalSearchProbeService: ActivityTerminalSearchProbeService
   ) {}
 
@@ -229,23 +229,19 @@ export class ActivitiesController {
     @Query(new ZodValidationPipe(filterActivitiesQuerySchema))
     query: FilterActivitiesQueryParams,
     @RequestContext() ctx: RequestContextType
-  ): Promise<{ success: boolean; data: ActivityListItem[] }> {
-    // query is now validated and typed by ZodValidationPipe
-    // filterActivitiesQuerySchema has defaults for page/limit, so query will always have those
-    // Check if there are any actual filter fields (excluding pagination defaults)
-    const hasFilters = hasActivityFindAllFilterFields(query);
-    const filters = hasFilters ? query : undefined;
-    const results = await this.activitiesService.findAll(filters, ctx, {
-      profile: {
-        ...HYDRATION_PROFILES.list,
-        includeReviewDiff: true,
-      },
-      outputShape: 'list',
-      includeEditLocks: true,
-    });
+  ): Promise<{
+    success: boolean;
+    data: {
+      items: ActivityListItem[];
+      totalItems: number;
+      page: number;
+      limit: number;
+    };
+  }> {
+    const page = await this.activityListPageService.findPage(query, ctx);
     return {
       success: true,
-      data: results,
+      data: page,
     };
   }
 

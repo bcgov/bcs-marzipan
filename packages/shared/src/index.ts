@@ -8,6 +8,8 @@ export * from './activity-history-fields';
 export * from './datetime';
 export * from './filters/activity-archive-include';
 export * from './filters/activity-list-search-terminal';
+export * from './filters/activity-list-search-policy';
+export * from './filters/activity-list-legacy-compat';
 export * from './filters/activityFilterStateToQueryParams';
 export * from './filters/activity-filter-active';
 export * from './filters/activity-filter-date';

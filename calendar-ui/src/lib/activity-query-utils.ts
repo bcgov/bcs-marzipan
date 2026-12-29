@@ -165,52 +165,52 @@ export function filterActivityRowsByFilters(
   );
 }
 
-/** Params for activity list query (archive + tab context only; panel filters are client-side). */
-export type ActivityListQueryParams = Partial<
-  Pick<
-    FilterActivitiesQueryParams,
-    | 'includeCompleted'
-    | 'includeDeleted'
-    | 'leadTeamIds'
-    | 'commsContactLeadUserIds'
-    | 'sharedWithTeamIds'
-    | 'flagAssigneeUserIds'
-  >
->;
+/** Params for paginated activity list query (panel filters + tab scope on the server). */
+export type ActivityListQueryParams = Partial<FilterActivitiesQueryParams>;
 
 function sortNumericArray(ids: number[]): number[] {
   return [...ids].sort((a, b) => a - b);
 }
 
 /** Normalize filters so the same logical view produces a stable query key. */
+const INT_ARRAY_PARAM_KEYS = [
+  'activityStatusIds',
+  'activityIds',
+  'leadTeamIds',
+  'leadOrganizationIds',
+  'commsContactLeadUserIds',
+  'flagAssigneeUserIds',
+  'sharedWithTeamIds',
+  'eventPlannerLeadIds',
+  'tagIds',
+  'categoryIds',
+  'translationRequiredStatusIds',
+  'translationLanguageIds',
+] as const satisfies readonly (keyof ActivityListQueryParams)[];
+
 export function normalizeListParams(
   params: ActivityListQueryParams = {}
 ): ActivityListQueryParams {
-  const {
-    includeCompleted,
-    includeDeleted,
-    leadTeamIds,
-    commsContactLeadUserIds,
-    sharedWithTeamIds,
-    flagAssigneeUserIds,
-  } = params;
-  const out: ActivityListQueryParams = {};
-  if (includeCompleted !== undefined) out.includeCompleted = includeCompleted;
-  if (includeDeleted !== undefined) out.includeDeleted = includeDeleted;
-  if (leadTeamIds !== undefined && leadTeamIds.length > 0) {
-    out.leadTeamIds = sortNumericArray(leadTeamIds);
+  const out: ActivityListQueryParams = { ...params };
+  for (const key of INT_ARRAY_PARAM_KEYS) {
+    const value = out[key];
+    if (Array.isArray(value) && value.length > 0) {
+      (out as Record<string, unknown>)[key] = sortNumericArray(value);
+    }
   }
-  if (
-    commsContactLeadUserIds !== undefined &&
-    commsContactLeadUserIds.length > 0
-  ) {
-    out.commsContactLeadUserIds = sortNumericArray(commsContactLeadUserIds);
+  const stringArrays = [
+    'lookAheadStatusValues',
+    'lookAheadSectionValues',
+  ] as const;
+  for (const key of stringArrays) {
+    const value = out[key];
+    if (Array.isArray(value) && value.length > 0) {
+      (out as Record<string, unknown>)[key] = [...value].sort();
+    }
   }
-  if (sharedWithTeamIds !== undefined && sharedWithTeamIds.length > 0) {
-    out.sharedWithTeamIds = sortNumericArray(sharedWithTeamIds);
-  }
-  if (flagAssigneeUserIds !== undefined && flagAssigneeUserIds.length > 0) {
-    out.flagAssigneeUserIds = sortNumericArray(flagAssigneeUserIds);
+  if (typeof out.search === 'string') {
+    const trimmed = out.search.trim();
+    out.search = trimmed === '' ? undefined : trimmed;
   }
   return out;
 }

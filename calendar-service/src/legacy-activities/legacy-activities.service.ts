@@ -1,5 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import { schema } from '@corpcal/database';
 import {
@@ -188,6 +199,59 @@ export class LegacyActivitiesService {
         ? await limitedQuery
         : await limitedQuery.offset(normalizedOffset);
 
+    return rows.map(
+      ({
+        rawCommsMaterials,
+        rawTranslations,
+        rawCommsContactName,
+        rawCategory,
+        rawCategories,
+        rawTags,
+        ...row
+      }) => ({
+        ...row,
+        commsMaterials: readLegacyTextList(rawCommsMaterials),
+        translations: readLegacyTextList(rawTranslations),
+        commsContactName: readLegacyText(rawCommsContactName),
+        categories: readLegacyCategoryList(rawCategory, rawCategories),
+        tags: readLegacyTextList(rawTags),
+        createdDateTime: serializeLegacyTimestamp(row.createdDateTime),
+        importedAt: serializeLegacyTimestamp(row.importedAt),
+      })
+    );
+  }
+
+  async listByIds(ids: number[]): Promise<LegacyActivityListRow[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.db
+      .select({
+        id: legacyActivities.id,
+        displayId: legacyActivities.displayId,
+        title: legacyActivities.title,
+        summary: legacyActivities.summary,
+        startDate: legacyActivities.startDate,
+        endDate: legacyActivities.endDate,
+        activityStatusId: legacyActivities.activityStatusId,
+        activityStatus: activityStatuses.displayName,
+        lookAheadStatus: legacyActivities.lookAheadStatus,
+        leadOrgName: legacyActivities.leadOrgName,
+        ministryName: legacyActivities.ministryName,
+        locationName: legacyActivities.locationName,
+        rawCommsMaterials: sql<unknown>`${legacyActivities.rawRecord} -> 'commsMaterials'`,
+        rawTranslations: sql<unknown>`${legacyActivities.rawRecord} -> 'translations'`,
+        rawCommsContactName: sql<unknown>`${legacyActivities.rawRecord} -> 'commsContactName'`,
+        rawCategory: sql<unknown>`${legacyActivities.rawRecord} -> 'category'`,
+        rawCategories: sql<unknown>`${legacyActivities.rawRecord} -> 'categories'`,
+        rawTags: sql<unknown>`${legacyActivities.rawRecord} -> 'tags'`,
+        createdDateTime: legacyActivities.createdDateTime,
+        importedAt: legacyActivities.importedAt,
+      })
+      .from(legacyActivities)
+      .innerJoin(
+        activityStatuses,
+        eq(legacyActivities.activityStatusId, activityStatuses.id)
+      )
+      .where(inArray(legacyActivities.id, ids));
     return rows.map(
       ({
         rawCommsMaterials,

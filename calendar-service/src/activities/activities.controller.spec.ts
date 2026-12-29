@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
-import { HYDRATION_PROFILES, type AuthUser } from '@corpcal/shared';
+import { type AuthUser } from '@corpcal/shared';
 
 import {
   createMockActivityListItem,
@@ -16,19 +16,11 @@ import { CanUnshareActivityTeamGuard } from '../policy/guards/can-unshare-activi
 import { PolicyService } from '../policy/policy.service';
 import { ActivitiesController } from './activities.controller';
 import { ActivitiesService } from './services/activities.service';
+import { ActivityListPageService } from './services/activity-list-page.service';
 import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 
 const mockRequestContext: RequestContextType = {
   dataScope: { teamIds: [], bypass: true },
-};
-
-const findAllListOptions = {
-  profile: {
-    ...HYDRATION_PROFILES.list,
-    includeReviewDiff: true,
-  },
-  outputShape: 'list' as const,
-  includeEditLocks: true,
 };
 
 const mockUser: AuthUser = {
@@ -56,6 +48,10 @@ describe('ActivitiesController', () => {
     lookAheadSection: 'events',
   });
 
+  const mockActivityListPageService = {
+    findPage: vi.fn(),
+  };
+
   const mockActivitiesService = {
     create: vi.fn(),
     clone: vi.fn(),
@@ -81,6 +77,10 @@ describe('ActivitiesController', () => {
         {
           provide: ActivityTerminalSearchProbeService,
           useValue: { probe: vi.fn() },
+        },
+        {
+          provide: ActivityListPageService,
+          useValue: mockActivityListPageService,
         },
         {
           provide: PolicyService,
@@ -180,7 +180,12 @@ describe('ActivitiesController', () => {
     });
 
     it('should return list-shaped activities', async () => {
-      mockActivitiesService.findAll.mockResolvedValue([mockActivityListItem]);
+      mockActivityListPageService.findPage.mockResolvedValue({
+        items: [mockActivityListItem],
+        totalItems: 1,
+        page: 1,
+        limit: 10,
+      });
 
       const result = await controller.findAll(
         { page: 1, limit: 10 },
@@ -188,19 +193,19 @@ describe('ActivitiesController', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(1);
-      expect(result.data[0]).toMatchObject({
+      expect(result.data.items).toHaveLength(1);
+      expect(result.data.items[0]).toMatchObject({
         _shape: 'list',
         id: mockActivityListItem.id,
         title: mockActivityListItem.title,
         commsMaterials: ['Media kit'],
         premierRequested: 'Yes',
       });
-      expect(result.data[0]).not.toHaveProperty('notes');
-      expect(mockActivitiesService.findAll).toHaveBeenCalledWith(
-        undefined,
-        {},
-        findAllListOptions
+      expect(result.data.items[0]).not.toHaveProperty('notes');
+      expect(result.data.totalItems).toBe(1);
+      expect(mockActivityListPageService.findPage).toHaveBeenCalledWith(
+        { page: 1, limit: 10 },
+        {}
       );
     });
 
@@ -210,19 +215,23 @@ describe('ActivitiesController', () => {
         limit: 10,
         title: 'Test',
       };
-      mockActivitiesService.findAll.mockResolvedValue([mockActivityListItem]);
+      mockActivityListPageService.findPage.mockResolvedValue({
+        items: [mockActivityListItem],
+        totalItems: 1,
+        page: 1,
+        limit: 10,
+      });
 
       const result = await controller.findAll(
         filters,
         {} as Parameters<ActivitiesController['findAll']>[1]
       );
 
-      expect(result.data[0]._shape).toBe('list');
-      expect(result.data[0]).not.toHaveProperty('notes');
-      expect(mockActivitiesService.findAll).toHaveBeenCalledWith(
+      expect(result.data.items[0]._shape).toBe('list');
+      expect(result.data.items[0]).not.toHaveProperty('notes');
+      expect(mockActivityListPageService.findPage).toHaveBeenCalledWith(
         filters,
-        {},
-        findAllListOptions
+        {}
       );
     });
   });

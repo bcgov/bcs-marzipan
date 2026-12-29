@@ -59,9 +59,16 @@ describe('LocksController (API integration)', () => {
     const listRes = await createAuthRequest(app, adminToken)
       .get('/activities')
       .expect(200);
-    const data = listRes.body?.data as
-      Array<{ id: number; activityStatus?: string }> | undefined;
-    if (!Array.isArray(data) || data.length === 0) {
+    const raw = listRes.body?.data as
+      | { items?: Array<{ id: number; activityStatus?: string }> }
+      | Array<{ id: number; activityStatus?: string }>
+      | undefined;
+    const data = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.items)
+        ? raw.items
+        : [];
+    if (data.length === 0) {
       throw new Error(
         'locks e2e: need at least one activity (seed DB / GET /activities)'
       );

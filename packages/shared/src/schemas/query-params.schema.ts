@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ACTIVITY_LIST_SORT_KEYS } from './activity-list-page.schema';
 import {
   commaSeparatedIntArray,
   commaSeparatedIntArrayPreserveEmpty,
@@ -122,6 +123,15 @@ export const filterActivitiesQuerySchema = z.object({
     .transform((val): boolean | undefined =>
       val === undefined ? undefined : val === 'true'
     ),
+  /** All-tab unified list: merge legacy import rows when filters allow. */
+  includeLegacy: z
+    .string()
+    .optional()
+    .transform((val): boolean | undefined =>
+      val === undefined ? undefined : val === 'true'
+    ),
+  sortKey: z.enum(ACTIVITY_LIST_SORT_KEYS).optional().default('startDate'),
+  sortDirection: z.enum(['asc', 'desc']).optional().default('asc'),
   page: z
     .string()
     .default('1')
@@ -200,6 +210,9 @@ export function serializeFilterActivitiesQueryParams(
 export const reportDataQuerySchema = filterActivitiesQuerySchema.omit({
   page: true,
   limit: true,
+  includeLegacy: true,
+  sortKey: true,
+  sortDirection: true,
 });
 
 export type ReportDataQueryParams = z.infer<typeof reportDataQuerySchema>;

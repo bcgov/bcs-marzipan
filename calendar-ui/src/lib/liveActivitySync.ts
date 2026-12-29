@@ -62,20 +62,36 @@ export function applyActivityListEditLockFromSocket(
   }
 
   let updated = false;
-  queryClient.setQueriesData<ActivityListItem[]>(
+  queryClient.setQueriesData(
     { queryKey: ['activities', 'list'], exact: false },
-    (cached) => {
-      if (!cached?.length) {
+    (
+      cached: { items: ActivityListItem[] } | ActivityListItem[] | undefined
+    ) => {
+      if (cached == null) {
         return cached;
       }
-      const index = cached.findIndex((item) => item.id === payload.activityId);
+      if (Array.isArray(cached)) {
+        const index = cached.findIndex(
+          (item) => item.id === payload.activityId
+        );
+        if (index === -1) {
+          return cached;
+        }
+        updated = true;
+        const next = [...cached];
+        next[index] = { ...next[index], editLock };
+        return next;
+      }
+      const index = cached.items.findIndex(
+        (item) => item.id === payload.activityId
+      );
       if (index === -1) {
         return cached;
       }
       updated = true;
-      const next = [...cached];
-      next[index] = { ...next[index], editLock };
-      return next;
+      const nextItems = [...cached.items];
+      nextItems[index] = { ...nextItems[index], editLock };
+      return { ...cached, items: nextItems };
     }
   );
   return updated;

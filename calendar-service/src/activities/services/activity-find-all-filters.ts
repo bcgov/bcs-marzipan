@@ -683,6 +683,10 @@ export function hasActivityFindAllFilterFields(
     query.city !== undefined ||
     query.isIssue !== undefined ||
     query.includeCompleted !== undefined ||
-    query.includeDeleted !== undefined
+    query.includeDeleted !== undefined ||
+    query.includeLegacy !== undefined ||
+    query.search !== undefined ||
+    query.sortKey !== undefined ||
+    query.sortDirection !== undefined
   );
 }

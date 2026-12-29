@@ -18,6 +18,7 @@ import { ActivityDisplayIdSyncService } from './services/activity-display-id-syn
 import { ActivityFlagsService } from './services/activity-flags.service';
 import { ActivityHistoryService } from './services/activity-history.service';
 import { ActivityJunctionService } from './services/activity-junction.service';
+import { ActivityListPageService } from './services/activity-list-page.service';
 import { ActivityMapperService } from './services/activity-mapper.service';
 import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 import { ActivityUtilsService } from './services/activity-utils.service';
@@ -44,6 +45,7 @@ import { ActivityUtilsService } from './services/activity-utils.service';
     ActivityMapperService,
     ActivityUtilsService,
     ActivityDisplayIdSyncService,
+    ActivityListPageService,
     ActivityTerminalSearchProbeService,
   ],
   controllers: [ActivitiesController, ActivityFlagsController],

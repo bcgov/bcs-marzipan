@@ -2,6 +2,8 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import {
+  ACTIVITY_LIST_LEGACY_EXCLUDED_FOOTER_MESSAGE,
+  formatDeletedMatchCountForBar,
   formatTerminalMatchCountForBar,
   type ActivityListSearchTerminalUiState,
 } from '@corpcal/shared';
@@ -11,6 +13,7 @@ import { cn } from '@/lib/utils';
 export function ActivityTableSearchTerminalBar({
   ui,
   deletedMatchCount,
+  deletedMatchCountCapped,
   canViewDeleted,
   onShow,
   onShowDeleted,
@@ -19,6 +22,7 @@ export function ActivityTableSearchTerminalBar({
 }: {
   ui: ActivityListSearchTerminalUiState;
   deletedMatchCount: number;
+  deletedMatchCountCapped: boolean;
   canViewDeleted: boolean;
   onShow: () => void;
   onShowDeleted: () => void;
@@ -27,7 +31,7 @@ export function ActivityTableSearchTerminalBar({
 }) {
   const { barVariant, displayTerminalCount, terminalCountLabelCapped } = ui;
 
-  if (barVariant === 'hidden') {
+  if (barVariant === 'hidden' && !ui.showLegacyExcludedFooter) {
     return null;
   }
 
@@ -36,8 +40,15 @@ export function ActivityTableSearchTerminalBar({
     terminalCountLabelCapped
   );
 
-  let message: ReactNode;
-  if (barVariant === 'hiddenByStatusFilter') {
+  const deletedLabel = formatDeletedMatchCountForBar(
+    deletedMatchCount,
+    deletedMatchCountCapped
+  );
+
+  let message: ReactNode = null;
+  if (barVariant === 'legacyExcludedByFilters') {
+    message = ACTIVITY_LIST_LEGACY_EXCLUDED_FOOTER_MESSAGE;
+  } else if (barVariant === 'hiddenByStatusFilter') {
     message =
       'Completed or archived activities may match your search but are hidden by your status filter.';
   } else if (barVariant === 'noMatchesAnywhere') {
@@ -68,13 +79,16 @@ export function ActivityTableSearchTerminalBar({
         </Button>
       </>
     );
-  } else {
-    return null;
   }
+
+  const legacyFooterLine =
+    ui.showLegacyExcludedFooter && barVariant !== 'legacyExcludedByFilters' ? (
+      <p className="mt-1">{ACTIVITY_LIST_LEGACY_EXCLUDED_FOOTER_MESSAGE}</p>
+    ) : null;
 
   const showDeletedLink =
     canViewDeleted &&
-    deletedMatchCount > 0 &&
+    (deletedMatchCount > 0 || deletedMatchCountCapped) &&
     (barVariant === 'offerShowDeleted' ||
       barVariant === 'showingIncluded' ||
       (barVariant === 'autoShowing' && ui.shouldMergeTerminalRows));
@@ -88,7 +102,10 @@ export function ActivityTableSearchTerminalBar({
       )}
       role="status"
     >
-      <div className="min-w-0 flex-1 leading-snug">{message}</div>
+      <div className="min-w-0 flex-1 leading-snug">
+        {message}
+        {legacyFooterLine}
+      </div>
       <div className="flex shrink-0 items-center gap-2">
         {showDeletedLink && !ui.shouldMergeDeletedRows ? (
           <Button
@@ -97,7 +114,7 @@ export function ActivityTableSearchTerminalBar({
             className="h-auto p-0 text-xs font-medium"
             onClick={onShowDeleted}
           >
-            Show deleted ({deletedMatchCount})
+            Show deleted ({deletedLabel})
           </Button>
         ) : null}
         <button

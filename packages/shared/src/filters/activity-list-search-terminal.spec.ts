@@ -38,7 +38,10 @@ describe('resolveActivityListSearchTerminalUiState', () => {
     barDismissedForCurrentSearch: false,
     canViewDeleted: false,
     deletedMatchCount: 0,
+    deletedMatchCountCapped: false,
     statusFilterHidesProbeMatches: false,
+    legacyWouldBeActive: false,
+    legacyExcludedByFilters: false,
   };
 
   it('offers show when active and terminal both match', () => {
@@ -100,5 +103,27 @@ describe('formatTerminalMatchCountForBar', () => {
     expect(
       formatTerminalMatchCountForBar(TERMINAL_PROBE_MATCH_LIMIT, true)
     ).toBe(`${TERMINAL_PROBE_MATCH_LIMIT}+`);
+  });
+});
+
+describe('legacyExcludedByFilters bar', () => {
+  it('shows legacy excluded when past range but incompatible filters', () => {
+    const state = resolveActivityListSearchTerminalUiState({
+      debouncedSearchTrimmed: '',
+      activeMatchCount: 0,
+      terminalMatchCount: 0,
+      terminalProbeCapped: false,
+      userExpandedTerminal: false,
+      userIncludeDeleted: false,
+      barDismissedForCurrentSearch: false,
+      canViewDeleted: false,
+      deletedMatchCount: 0,
+      deletedMatchCountCapped: false,
+      statusFilterHidesProbeMatches: false,
+      legacyWouldBeActive: true,
+      legacyExcludedByFilters: true,
+    });
+    expect(state.barVariant).toBe('legacyExcludedByFilters');
+    expect(state.showLegacyExcludedFooter).toBe(true);
   });
 });

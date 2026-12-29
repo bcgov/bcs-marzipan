@@ -48,7 +48,9 @@ export type ActivityListSearchTerminalBarVariant =
   | 'showingIncluded'
   | 'offerShowDeleted'
   | 'noMatchesAnywhere'
-  | 'hiddenByStatusFilter';
+  | 'hiddenByStatusFilter'
+  /** Historical import rows cannot match active panel filters (category, tag, etc.). */
+  | 'legacyExcludedByFilters';
 
 export interface ResolveActivityListSearchTerminalUiStateInput {
   debouncedSearchTrimmed: string;
@@ -60,8 +62,13 @@ export interface ResolveActivityListSearchTerminalUiStateInput {
   barDismissedForCurrentSearch: boolean;
   canViewDeleted: boolean;
   deletedMatchCount: number;
+  deletedMatchCountCapped: boolean;
   /** Probe found matches but panel status filter hides them after merge. */
   statusFilterHidesProbeMatches: boolean;
+  /** All tab + past range would load legacy when filters allowed. */
+  legacyWouldBeActive: boolean;
+  /** Panel filters exclude legacy rows from the unified list. */
+  legacyExcludedByFilters: boolean;
 }
 
 export interface ActivityListSearchTerminalUiState {
@@ -71,6 +78,8 @@ export interface ActivityListSearchTerminalUiState {
   /** Total terminal matches for copy (excluding deleted unless merged). */
   displayTerminalCount: number;
   terminalCountLabelCapped: boolean;
+  /** Show archived/historical exclusion copy in the footer bar. */
+  showLegacyExcludedFooter: boolean;
 }
 
 export function resolveActivityListSearchTerminalUiState(
@@ -86,15 +95,37 @@ export function resolveActivityListSearchTerminalUiState(
     barDismissedForCurrentSearch,
     canViewDeleted,
     deletedMatchCount,
+    deletedMatchCountCapped,
     statusFilterHidesProbeMatches,
+    legacyWouldBeActive,
+    legacyExcludedByFilters,
   } = input;
 
   const emptySearch = debouncedSearchTrimmed === '';
+  const showLegacyExcludedMessage =
+    legacyWouldBeActive &&
+    legacyExcludedByFilters &&
+    !barDismissedForCurrentSearch;
   const displayTerminalCount = terminalMatchCount;
   const terminalCountLabelCapped = terminalProbeCapped;
   const hasTerminal = terminalMatchCount > 0;
   const hasDeleted =
-    canViewDeleted && deletedMatchCount > 0 && !userIncludeDeleted;
+    canViewDeleted &&
+    (deletedMatchCount > 0 || deletedMatchCountCapped) &&
+    !userIncludeDeleted;
+
+  if (showLegacyExcludedMessage && emptySearch) {
+    return {
+      barVariant: 'legacyExcludedByFilters',
+      shouldMergeTerminalRows: false,
+      shouldMergeDeletedRows: false,
+      displayTerminalCount: 0,
+      terminalCountLabelCapped: false,
+      showLegacyExcludedFooter: true,
+    };
+  }
+
+  const legacyFooter = showLegacyExcludedMessage;
 
   const autoMerge =
     !emptySearch &&
@@ -116,6 +147,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows: false,
       displayTerminalCount: 0,
       terminalCountLabelCapped: false,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -126,6 +158,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -136,10 +169,11 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows: false,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
-  if (!hasTerminal && deletedMatchCount === 0) {
+  if (!hasTerminal && deletedMatchCount === 0 && !deletedMatchCountCapped) {
     if (debouncedSearchTrimmed !== '' && activeMatchCount === 0) {
       return {
         barVariant: 'noMatchesAnywhere',
@@ -147,6 +181,7 @@ export function resolveActivityListSearchTerminalUiState(
         shouldMergeDeletedRows: false,
         displayTerminalCount: 0,
         terminalCountLabelCapped: false,
+        showLegacyExcludedFooter: legacyFooter,
       };
     }
     return {
@@ -155,6 +190,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows: false,
       displayTerminalCount: 0,
       terminalCountLabelCapped: false,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -165,6 +201,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -177,6 +214,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -190,6 +228,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows: false,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -200,6 +239,7 @@ export function resolveActivityListSearchTerminalUiState(
       shouldMergeDeletedRows: false,
       displayTerminalCount,
       terminalCountLabelCapped,
+      showLegacyExcludedFooter: legacyFooter,
     };
   }
 
@@ -209,6 +249,7 @@ export function resolveActivityListSearchTerminalUiState(
     shouldMergeDeletedRows,
     displayTerminalCount,
     terminalCountLabelCapped,
+    showLegacyExcludedFooter: legacyFooter,
   };
 }
 
@@ -221,3 +262,17 @@ export function formatTerminalMatchCountForBar(
   }
   return String(count);
 }
+
+/** Deleted match label for the terminal bar (exact count or "many" when capped). */
+export function formatDeletedMatchCountForBar(
+  count: number,
+  capped: boolean
+): string {
+  if (capped) {
+    return 'many';
+  }
+  return String(count);
+}
+
+export const ACTIVITY_LIST_LEGACY_EXCLUDED_FOOTER_MESSAGE =
+  'Archived activities cannot be shown.';

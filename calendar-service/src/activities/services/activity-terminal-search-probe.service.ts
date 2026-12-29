@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { activities, activityStatuses } from '@corpcal/database/schema';
 import {
+  activityListQueryExcludesLegacyRows,
   HYDRATION_PROFILES,
   parseActivityListSearchLookupIntent,
+  shouldRunActivityListDebouncedSearch,
   TERMINAL_PROBE_MATCH_LIMIT,
   type ActivityStatusName,
 } from '@corpcal/shared';
@@ -27,6 +29,7 @@ import {
   resolveAllowIncludeDeleted,
   resolveCanViewDeleted,
 } from './activity-find-all-filters';
+import { buildActivityListKeywordSqlConditions } from './activity-list-keyword-sql';
 
 @Injectable()
 export class ActivityTerminalSearchProbeService {
@@ -42,6 +45,15 @@ export class ActivityTerminalSearchProbeService {
     options: { includeLegacy: boolean }
   ): Promise<ActivityTerminalSearchProbeResponse> {
     const search = query.search.trim();
+    if (!shouldRunActivityListDebouncedSearch(search)) {
+      return {
+        terminalMatchCount: 0,
+        capped: false,
+        matches: [],
+        legacyMatches: [],
+      };
+    }
+
     const lookupIntent = parseActivityListSearchLookupIntent(search);
 
     const [deletedStatus, completedStatus, archivedStatus] = await Promise.all([
@@ -95,7 +107,10 @@ export class ActivityTerminalSearchProbeService {
       dataScope,
     });
 
-    const searchConditions = this.buildSearchConditions(search, lookupIntent);
+    const searchConditions = buildActivityListKeywordSqlConditions(
+      search,
+      lookupIntent
+    );
     const conditions = [...baseConditions, ...searchConditions];
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -140,7 +155,10 @@ export class ActivityTerminalSearchProbeService {
       matches = matches.filter((m) => m.activityStatusId !== deletedStatusId);
     }
 
-    const legacyList = options.includeLegacy
+    const legacyCompatible =
+      options.includeLegacy && !activityListQueryExcludesLegacyRows(query);
+
+    const legacyList = legacyCompatible
       ? await this.legacyActivitiesService.list({
           search,
           limit: TERMINAL_PROBE_MATCH_LIMIT + 1,
@@ -162,6 +180,7 @@ export class ActivityTerminalSearchProbeService {
     const responseCapped = capped || legacyCapped;
 
     let deletedMatchCount: number | undefined;
+    let deletedMatchCountCapped: boolean | undefined;
     if (canViewDeleted && !includeDeletedRows && deletedStatusId != null) {
       const deletedOnlyFilters = {
         ...panelWithoutStatus,
@@ -182,12 +201,18 @@ export class ActivityTerminalSearchProbeService {
         }),
         ...searchConditions,
       ];
-      const [row] = await this.databaseService.db
-        .select({ value: count() })
+      const deletedWhere = and(...deletedConditions);
+      const deletedIdRows = await this.databaseService.db
+        .select({ id: activities.id })
         .from(activities)
-        .where(and(...deletedConditions));
-      const raw = Number(row?.value ?? 0);
-      deletedMatchCount = raw;
+        .where(deletedWhere)
+        .limit(TERMINAL_PROBE_MATCH_LIMIT + 1);
+      const deletedCapped = deletedIdRows.length > TERMINAL_PROBE_MATCH_LIMIT;
+      deletedMatchCountCapped = deletedCapped;
+      const raw = deletedIdRows.length;
+      if (raw > 0) {
+        deletedMatchCount = deletedCapped ? TERMINAL_PROBE_MATCH_LIMIT : raw;
+      }
     }
 
     return {
@@ -196,27 +221,12 @@ export class ActivityTerminalSearchProbeService {
       matches,
       legacyMatches,
       ...(deletedMatchCount != null && deletedMatchCount > 0
-        ? { deletedMatchCount }
+        ? {
+            deletedMatchCount,
+            ...(deletedMatchCountCapped ? { deletedMatchCountCapped } : {}),
+          }
         : {}),
     };
-  }
-
-  private buildSearchConditions(
-    search: string,
-    lookupIntent: ReturnType<typeof parseActivityListSearchLookupIntent>
-  ): SQL[] {
-    if (lookupIntent.kind === 'numericId') {
-      return [eq(activities.id, lookupIntent.activityId)];
-    }
-    if (lookupIntent.kind === 'displayId') {
-      return [
-        sql`lower(trim(${activities.displayId})) = lower(${lookupIntent.displayId})`,
-      ];
-    }
-    const term = `%${search}%`;
-    return [
-      or(ilike(activities.title, term), ilike(activities.displayId, term))!,
-    ];
   }
 
   private async statusIdByName(name: ActivityStatusName) {

@@ -3,12 +3,16 @@ import { toast } from 'sonner';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  ACTIVITY_LIST_TERMINAL_PROBE_DEBOUNCE_MS,
+  activityFilterStateToQueryParams,
   DEFAULT_ACTIVITY_FILTER_STATE,
+  filterStateExcludesLegacyRows,
   formatLanguageTagForDisplay,
   isCommitableActivityListDateRange,
   PERMISSIONS,
   resolveActivityArchiveQueryFlags,
   resolveActivityListSearchTerminalUiState,
+  shouldRunActivityListDebouncedSearch,
   shouldShowCompletedHiddenByStatusHint,
   statusFilterIncludesAnyTerminal,
   type UserColourKey,
@@ -19,13 +23,11 @@ import {
   mapLegacyActivityToTableRow,
   type ActivityTableRow,
 } from '@/components/activity/ActivityTable/activityTableRow';
-import { compareActivityRowsByLevels } from '@/components/activity/ActivityTable/activityTableSort';
 import {
   ACTIVITY_SORT_COLUMNS,
   DEFAULT_SORT_DIRECTION,
   DEFAULT_SORT_KEY,
 } from '@/components/activity/ActivityTable/activityTableSortColumns';
-import type { SortLevel } from '@/components/table/SortDropdown';
 import type { BooleanFilter } from '@/components/table/TableSummaryBar';
 import { useActivityListScrollRestore } from '@/hooks/useActivityListScrollRestore';
 import { useActivityListTerminalSearchProbe } from '@/hooks/useActivityListTerminalSearchProbe';
@@ -39,7 +41,6 @@ import {
   useSyncActivityFlags,
 } from '@/hooks/useCalendar';
 import { useFavourites } from '@/hooks/useFavourites';
-import { useLegacyActivities } from '@/hooks/useLegacyActivities';
 import {
   useLiveActivityRowHighlights,
   useLiveActivitySyncContext,
@@ -55,12 +56,8 @@ import { useSavedFilters } from '@/hooks/useSavedFilters';
 import { buildValidFilterLookupsFromOptions } from '@/lib/activity-filter-lookups';
 import { COMPLETED_HIDDEN_BY_STATUS_FILTER_NOTE } from '@/lib/activity-list-filter-messages';
 import {
-  activityListFilterStateForClientMatch,
-  canResolveTranslationLanguageFilter,
-  filterActivityRowsByFilters,
   filterActivityRowsByKeyword,
   type ActivityListQueryParams,
-  type FilterActivityRowsContext,
 } from '@/lib/activity-query-utils';
 import { buildActivityTableFilterSummaryDetails } from '@/lib/activity-table-summary-bar-state';
 import {
@@ -412,10 +409,45 @@ export function useActivityTableCore({
     [pageIndex, preferences.pageSize]
   );
 
+  const [committedSearch, setCommittedSearch] = useState(searchKeyword.trim());
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setCommittedSearch(searchKeyword.trim());
+    }, ACTIVITY_LIST_TERMINAL_PROBE_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [searchKeyword]);
+
+  const legacyDateRange = isCommitableActivityListDateRange(
+    filterState.dateRange
+  )
+    ? filterState.dateRange
+    : DEFAULT_ACTIVITY_FILTER_STATE.dateRange;
+  const legacyWouldBeActive =
+    includeLegacy &&
+    (dateRangeReachesPast(legacyDateRange) ||
+      auditFiltersReachPast(filterState));
+  const legacyExcludedByFilters = filterStateExcludesLegacyRows(filterState);
+
   const activityFilters = useMemo((): ActivityListQueryParams => {
+    const panel = activityFilterStateToQueryParams(
+      { filterState: filterStateForArchiveFetch },
+      statusArchiveIds,
+      canViewDeleted
+    );
+    const serverSearch = shouldRunActivityListDebouncedSearch(committedSearch)
+      ? committedSearch
+      : undefined;
+    const effectiveSortKey = (sortKey ??
+      DEFAULT_SORT_KEY) as ActivityListQueryParams['sortKey'];
     return {
-      includeCompleted,
-      includeDeleted,
+      ...panel,
+      page: pageIndex + 1,
+      limit: preferences.pageSize,
+      sortKey: effectiveSortKey ?? 'startDate',
+      sortDirection: sortKey !== null ? sortDirection : DEFAULT_SORT_DIRECTION,
+      ...(serverSearch !== undefined ? { search: serverSearch } : {}),
+      ...(legacyWouldBeActive &&
+        !legacyExcludedByFilters && { includeLegacy: true }),
       ...(leadTeamIds !== undefined &&
         leadTeamIds.length > 0 && { leadTeamIds }),
       ...(commsContactLeadUserIds !== undefined &&
@@ -424,14 +456,26 @@ export function useActivityTableCore({
         sharedWithTeamIds.length > 0 && { sharedWithTeamIds }),
       ...(flagAssigneeUserIds !== undefined &&
         flagAssigneeUserIds.length > 0 && { flagAssigneeUserIds }),
+      ...(favouriteActivityIds !== undefined && {
+        activityIds: favouriteActivityIds,
+      }),
     };
   }, [
-    includeCompleted,
-    includeDeleted,
+    filterStateForArchiveFetch,
+    statusArchiveIds,
+    canViewDeleted,
+    committedSearch,
+    pageIndex,
+    preferences.pageSize,
+    sortKey,
+    sortDirection,
+    legacyWouldBeActive,
+    legacyExcludedByFilters,
     leadTeamIds,
     commsContactLeadUserIds,
     sharedWithTeamIds,
     flagAssigneeUserIds,
+    favouriteActivityIds,
   ]);
 
   const sameNumericArray = (
@@ -470,15 +514,14 @@ export function useActivityTableCore({
     }
   }, [activityFilters]);
 
-  // Reset to first page when search keyword or filter state changes
-  const prevSearchKeywordRef = useRef(searchKeyword);
+  const prevCommittedSearchRef = useRef(committedSearch);
   const prevFilterStateRef = useRef(filterState);
   useEffect(() => {
-    if (prevSearchKeywordRef.current !== searchKeyword) {
-      prevSearchKeywordRef.current = searchKeyword;
+    if (prevCommittedSearchRef.current !== committedSearch) {
+      prevCommittedSearchRef.current = committedSearch;
       setPageIndex(0);
     }
-  }, [searchKeyword]);
+  }, [committedSearch]);
   useEffect(() => {
     if (
       JSON.stringify(prevFilterStateRef.current) !== JSON.stringify(filterState)
@@ -487,6 +530,15 @@ export function useActivityTableCore({
       setPageIndex(0);
     }
   }, [filterState]);
+
+  const prevSortRef = useRef({ sortKey, sortDirection });
+  useEffect(() => {
+    const prev = prevSortRef.current;
+    if (prev.sortKey !== sortKey || prev.sortDirection !== sortDirection) {
+      prevSortRef.current = { sortKey, sortDirection };
+      setPageIndex(0);
+    }
+  }, [sortKey, sortDirection]);
 
   const { isSocketConnected } = useLiveActivitySyncContext();
 
@@ -538,27 +590,7 @@ export function useActivityTableCore({
     return map;
   }, [usersQuery.data]);
 
-  const legacyDateRange = isCommitableActivityListDateRange(
-    filterState.dateRange
-  )
-    ? filterState.dateRange
-    : DEFAULT_ACTIVITY_FILTER_STATE.dateRange;
-  const legacyActive =
-    includeLegacy &&
-    (dateRangeReachesPast(legacyDateRange) ||
-      auditFiltersReachPast(filterState));
-  const legacyListQuery = useMemo(
-    () => ({
-      startDate: committableDebouncedDateRange.noStartDate
-        ? undefined
-        : committableDebouncedDateRange.startDate || undefined,
-      endDate: committableDebouncedDateRange.noEndDate
-        ? undefined
-        : committableDebouncedDateRange.endDate || undefined,
-    }),
-    [committableDebouncedDateRange]
-  );
-  const legacyQuery = useLegacyActivities(legacyActive, legacyListQuery);
+  const listTotalItems = activitiesQuery.data?.totalItems ?? 0;
 
   const terminalSearchTabScope = useMemo(
     () => ({
@@ -586,6 +618,7 @@ export function useActivityTableCore({
   const terminalSearchProbe = useActivityListTerminalSearchProbe({
     searchKeyword,
     enabled: !leadFilterConflictsWithMinistryTab,
+    includeCompleted,
     includeLegacy,
     includeDeleted: searchTerminalIncludeDeleted,
     canViewDeleted,
@@ -594,97 +627,48 @@ export function useActivityTableCore({
     tabScope: terminalSearchTabScope,
   });
 
-  const data = useMemo(() => {
-    const current = (activitiesQuery.data ?? []).map(mapActivityToTableRow);
-    if (!legacyActive) return current;
-    const legacy = (legacyQuery.data ?? [])
-      .map(mapLegacyActivityToTableRow)
-      .filter((row) => {
-        if (
-          !includeCompleted &&
-          row.activityStatusId === statusArchiveIds.completedStatusId
-        ) {
-          return false;
-        }
-        if (
-          !includeDeleted &&
-          row.activityStatusId === statusArchiveIds.deletedStatusId
-        ) {
-          return false;
-        }
-        return true;
-      });
-    return [...current, ...legacy];
-  }, [
-    activitiesQuery.data,
-    includeCompleted,
-    includeDeleted,
-    legacyActive,
-    legacyQuery.data,
-    statusArchiveIds.completedStatusId,
-    statusArchiveIds.deletedStatusId,
-  ]);
-
-  const legacyLoading =
-    legacyActive && legacyQuery.isPending && !legacyQuery.data;
-  const loading =
-    (activitiesQuery.isPending && !activitiesQuery.data) || legacyLoading;
-  const error = activitiesQuery.isError
-    ? activitiesQuery.error
-    : legacyActive && legacyQuery.isError
-      ? legacyQuery.error
-      : null;
-
-  const filterContext = useMemo((): FilterActivityRowsContext | undefined => {
-    const hasTranslationStatus = translationStatusOptions.length > 0;
-    const hasTranslationLanguages =
-      translationLanguageOptionsForFilter.length > 0;
-    if (!hasTranslationStatus && !hasTranslationLanguages) return undefined;
-    return {
-      ...(hasTranslationStatus && {
-        translationRequiredStatusOptions: translationStatusOptions,
-      }),
-      ...(hasTranslationLanguages && {
-        translationLanguageOptions: translationLanguageOptionsForFilter,
-      }),
-    };
-  }, [translationStatusOptions, translationLanguageOptionsForFilter]);
-
-  const applyClientFilters = useCallback(
-    (rows: ActivityTableRow[]) => {
-      const afterKeyword = filterActivityRowsByKeyword(rows, searchKeyword);
-      const afterFilters = filterActivityRowsByFilters(
-        afterKeyword,
-        activityListFilterStateForClientMatch(filterState),
-        filterContext
-      );
-      if (favouriteActivityIds !== undefined) {
-        const favouriteSet = new Set(favouriteActivityIds);
-        return afterFilters.filter((row) => favouriteSet.has(row.id));
-      }
-      return afterFilters;
-    },
-    [searchKeyword, filterState, filterContext, favouriteActivityIds]
+  const serverRows = useMemo(
+    () => (activitiesQuery.data?.items ?? []).map(mapActivityToTableRow),
+    [activitiesQuery.data?.items]
   );
 
-  const baseFilteredData = useMemo(() => {
-    const translationLanguageFilterPending =
-      filterState.translationLanguageIds.length > 0 &&
-      (isTranslationLanguagesLoading ||
-        !canResolveTranslationLanguageFilter(filterState, filterContext));
+  const data = serverRows;
 
-    if (translationLanguageFilterPending) {
-      return [];
-    }
+  const loading = activitiesQuery.isPending && !activitiesQuery.data;
+  const error = activitiesQuery.isError ? activitiesQuery.error : null;
 
-    return applyClientFilters(data);
-  }, [
-    data,
-    applyClientFilters,
-    filterState,
-    isTranslationLanguagesLoading,
-    filterContext,
-  ]);
+  const applyHybridKeyword = useCallback(
+    (rows: ActivityTableRow[]) => {
+      const draft = searchKeyword.trim();
+      const committed = committedSearch.trim();
+      if (
+        draft !== '' &&
+        draft !== committed &&
+        shouldRunActivityListDebouncedSearch(draft)
+      ) {
+        return filterActivityRowsByKeyword(rows, searchKeyword);
+      }
+      if (
+        committed !== '' &&
+        activitiesQuery.isFetching &&
+        activitiesQuery.isPlaceholderData
+      ) {
+        return filterActivityRowsByKeyword(rows, committed);
+      }
+      return rows;
+    },
+    [
+      searchKeyword,
+      committedSearch,
+      activitiesQuery.isFetching,
+      activitiesQuery.isPlaceholderData,
+    ]
+  );
+
+  const baseFilteredData = useMemo(
+    () => applyHybridKeyword(serverRows),
+    [serverRows, applyHybridKeyword]
+  );
 
   const activeMatchCount = baseFilteredData.length;
 
@@ -713,19 +697,25 @@ export function useActivityTableCore({
         barDismissedForCurrentSearch: searchTerminalBarDismissed,
         canViewDeleted,
         deletedMatchCount: terminalSearchProbe.deletedMatchCount,
+        deletedMatchCountCapped: terminalSearchProbe.deletedMatchCountCapped,
         statusFilterHidesProbeMatches,
+        legacyWouldBeActive,
+        legacyExcludedByFilters,
       }),
     [
       terminalSearchProbe.debouncedSearch,
       terminalSearchProbe.terminalMatchCount,
       terminalSearchProbe.terminalProbeCapped,
       terminalSearchProbe.deletedMatchCount,
+      terminalSearchProbe.deletedMatchCountCapped,
       activeMatchCount,
       searchTerminalExpanded,
       searchTerminalIncludeDeleted,
       searchTerminalBarDismissed,
       canViewDeleted,
       statusFilterHidesProbeMatches,
+      legacyWouldBeActive,
+      legacyExcludedByFilters,
     ]
   );
 
@@ -751,15 +741,6 @@ export function useActivityTableCore({
   ]);
 
   const filteredData = useMemo(() => {
-    const translationLanguageFilterPending =
-      filterState.translationLanguageIds.length > 0 &&
-      (isTranslationLanguagesLoading ||
-        !canResolveTranslationLanguageFilter(filterState, filterContext));
-
-    if (translationLanguageFilterPending) {
-      return [];
-    }
-
     if (terminalOverlayRows.length === 0) {
       return baseFilteredData;
     }
@@ -772,33 +753,14 @@ export function useActivityTableCore({
         seen.add(row.id);
       }
     }
-    return applyClientFilters(merged);
-  }, [
-    baseFilteredData,
-    terminalOverlayRows,
-    data,
-    applyClientFilters,
-    filterState,
-    isTranslationLanguagesLoading,
-    filterContext,
-  ]);
+    return applyHybridKeyword(merged);
+  }, [baseFilteredData, terminalOverlayRows, data, applyHybridKeyword]);
 
   const effectiveSortKey = sortKey ?? DEFAULT_SORT_KEY;
   const effectiveSortDirection =
     sortKey !== null ? sortDirection : DEFAULT_SORT_DIRECTION;
 
-  const sortedData = useMemo(() => {
-    const activeColumn = ACTIVITY_SORT_COLUMNS.find(
-      (c) => c.id === effectiveSortKey
-    );
-    const sortLevels: SortLevel[] = [
-      { key: effectiveSortKey, direction: effectiveSortDirection },
-      ...(activeColumn?.tieBreakers ?? []),
-    ];
-    return [...filteredData].sort((a, b) =>
-      compareActivityRowsByLevels(a, b, sortLevels)
-    );
-  }, [filteredData, effectiveSortKey, effectiveSortDirection]);
+  const sortedData = filteredData;
 
   const sortedActivityIds = useMemo(
     () => sortedData.map((row) => row.id),
@@ -1138,11 +1100,8 @@ export function useActivityTableCore({
   }, [setPreferences, setActiveSavedFilter]);
 
   const refetchActivities = useCallback(() => {
-    void Promise.all([
-      activitiesQuery.refetch(),
-      ...(legacyActive ? [legacyQuery.refetch()] : []),
-    ]);
-  }, [activitiesQuery, legacyActive, legacyQuery]);
+    void activitiesQuery.refetch();
+  }, [activitiesQuery]);
 
   return {
     // Permissions and visibility
@@ -1236,7 +1195,10 @@ export function useActivityTableCore({
     favouriteActivityIds,
 
     searchTerminalUi,
+    listTotalItems,
     searchTerminalDeletedMatchCount: terminalSearchProbe.deletedMatchCount,
+    searchTerminalDeletedMatchCountCapped:
+      terminalSearchProbe.deletedMatchCountCapped,
     onSearchTerminalShow: () => setSearchTerminalExpanded(true),
     onSearchTerminalShowDeleted: () => {
       setSearchTerminalIncludeDeleted(true);

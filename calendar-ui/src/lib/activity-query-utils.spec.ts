@@ -117,7 +117,7 @@ describe('normalizeListParams', () => {
     ).toEqual({});
   });
 
-  it('copies only includeCompleted and includeDeleted when params have extra keys', () => {
+  it('preserves pagination and archive flags for stable query keys', () => {
     const params = {
       includeCompleted: true,
       includeDeleted: false,
@@ -127,6 +127,8 @@ describe('normalizeListParams', () => {
     expect(normalizeListParams(params)).toEqual({
       includeCompleted: true,
       includeDeleted: false,
+      page: 1,
+      limit: 20,
     });
   });
 
@@ -153,14 +155,18 @@ describe('normalizeListParams', () => {
     ).toEqual({ sharedWithTeamIds: [1, 2, 3] });
   });
 
-  it('omits unsupported panel filter fields', () => {
+  it('includes panel filter fields for server-side list fetch', () => {
     expect(
       normalizeListParams({
         startDateFrom: '2025-01-01',
         startDateTo: '2025-01-31',
         activityStatusIds: [2],
-      } as Parameters<typeof normalizeListParams>[0])
-    ).toEqual({});
+      })
+    ).toEqual({
+      startDateFrom: '2025-01-01',
+      startDateTo: '2025-01-31',
+      activityStatusIds: [2],
+    });
   });
 });
 

@@ -119,6 +119,8 @@ export function ActivityTableFrame({
     favouriteActivityIds,
     searchTerminalUi,
     searchTerminalDeletedMatchCount,
+    searchTerminalDeletedMatchCountCapped,
+    listTotalItems,
     onSearchTerminalShow,
     onSearchTerminalShowDeleted,
     onSearchTerminalBarDismiss,
@@ -141,17 +143,21 @@ export function ActivityTableFrame({
     ? handleClearAllCriteria
     : undefined;
 
-  const searchTerminalBarOverlay =
-    searchKeyword.trim() !== '' && searchTerminalUi.barVariant !== 'hidden' ? (
-      <ActivityTableSearchTerminalBar
-        ui={searchTerminalUi}
-        deletedMatchCount={searchTerminalDeletedMatchCount}
-        canViewDeleted={canViewDeleted}
-        onShow={onSearchTerminalShow}
-        onShowDeleted={onSearchTerminalShowDeleted}
-        onDismiss={onSearchTerminalBarDismiss}
-      />
-    ) : null;
+  const showSearchTerminalBar =
+    searchTerminalUi.barVariant !== 'hidden' ||
+    searchTerminalUi.showLegacyExcludedFooter;
+
+  const searchTerminalBarOverlay = showSearchTerminalBar ? (
+    <ActivityTableSearchTerminalBar
+      ui={searchTerminalUi}
+      deletedMatchCount={searchTerminalDeletedMatchCount}
+      deletedMatchCountCapped={searchTerminalDeletedMatchCountCapped}
+      canViewDeleted={canViewDeleted}
+      onShow={onSearchTerminalShow}
+      onShowDeleted={onSearchTerminalShowDeleted}
+      onDismiss={onSearchTerminalBarDismiss}
+    />
+  ) : null;
 
   const filterBar = (
     <ActivityTableFilters
@@ -322,60 +328,77 @@ export function ActivityTableFrame({
     />
   );
 
-  const renderTableShell = (shellChildren: ReactNode) => (
-    <ManagementTableViewport>
-      {filterSection}
-      <ContentSection className="flex min-h-0 flex-1 flex-col">
-        {activityListFooter}
-        <ActivityTableLayout
-          scrollRef={tableScrollRef}
-          bottomOverlay={searchTerminalBarOverlay}
-        >
-          {shellChildren}
-        </ActivityTableLayout>
-      </ContentSection>
-    </ManagementTableViewport>
-  );
-
-  if (loading) {
-    return renderTableShell(
-      <div className="flex flex-col items-center justify-center gap-3 py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-        <span className="text-sm text-slate-600">Loading activities...</span>
-      </div>
-    );
-  }
-
   if (error) {
     return (
-      <div className="p-10">
-        <ErrorState
-          title="Failed to load activities"
-          message={getFriendlyErrorMessage(error)}
-          onRetry={refetchActivities}
-        />
-      </div>
+      <TooltipProvider delayDuration={400}>
+        <ManagementTableViewport>
+          {filterSection}
+          <div className="p-10">
+            <ErrorState
+              title="Failed to load activities"
+              message={getFriendlyErrorMessage(error)}
+              onRetry={refetchActivities}
+            />
+          </div>
+        </ManagementTableViewport>
+      </TooltipProvider>
     );
   }
 
-  if (data.length === 0) {
-    return renderTableShell(
-      <ActivityTableEmptyState
-        variant={
-          favouriteActivityIds !== undefined
-            ? 'no-favourites'
-            : hasActiveCriteria
-              ? 'no-filter-match'
+  const tableScrollContent = loading ? (
+    <div className="flex flex-col items-center justify-center gap-3 py-12">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      <span className="text-sm text-slate-600">Loading activities...</span>
+    </div>
+  ) : data.length === 0 ? (
+    <ActivityTableEmptyState
+      variant={
+        favouriteActivityIds !== undefined
+          ? 'no-favourites'
+          : hasActiveCriteria
+            ? 'no-filter-match'
+            : searchKeyword.trim() !== ''
+              ? 'no-search-match'
               : 'no-data'
-        }
-        onClearFilters={
-          hasActiveCriteria && favouriteActivityIds === undefined
-            ? handleClearAllCriteria
-            : undefined
-        }
-      />
-    );
-  }
+      }
+      onClearFilters={
+        hasActiveCriteria && favouriteActivityIds === undefined
+          ? handleClearAllCriteria
+          : undefined
+      }
+    />
+  ) : filteredData.length === 0 ? (
+    <ActivityTableEmptyState
+      variant={
+        favouriteActivityIds !== undefined
+          ? 'no-favourites'
+          : leadFilterConflictsWithMinistryTab ||
+              (hasActiveCriteria && searchKeyword.trim() === '')
+            ? 'no-filter-match'
+            : searchKeyword.trim() !== ''
+              ? 'no-search-match'
+              : hasActiveCriteria
+                ? 'no-filter-match'
+                : 'no-data'
+      }
+      conflictNote={
+        leadFilterConflictsWithMinistryTab
+          ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
+          : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
+            ? 'Completed or archived activities may match your search but are hidden by your status filter.'
+            : completedHiddenByStatusFilterNote
+      }
+      onClearFilters={
+        hasActiveCriteria && favouriteActivityIds === undefined
+          ? handleClearAllCriteria
+          : undefined
+      }
+    />
+  ) : (
+    children
+  );
+
+  const showPagination = !loading && filteredData.length > 0;
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -387,42 +410,11 @@ export function ActivityTableFrame({
             scrollRef={tableScrollRef}
             bottomOverlay={searchTerminalBarOverlay}
           >
-            {filteredData.length === 0 ? (
-              <ActivityTableEmptyState
-                variant={
-                  favouriteActivityIds !== undefined
-                    ? 'no-favourites'
-                    : leadFilterConflictsWithMinistryTab ||
-                        (hasActiveCriteria && searchKeyword.trim() === '')
-                      ? 'no-filter-match'
-                      : searchKeyword.trim() !== ''
-                        ? searchTerminalUi.barVariant === 'noMatchesAnywhere'
-                          ? 'no-search-match'
-                          : 'no-search-match'
-                        : hasActiveCriteria
-                          ? 'no-filter-match'
-                          : 'no-data'
-                }
-                conflictNote={
-                  leadFilterConflictsWithMinistryTab
-                    ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
-                    : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
-                      ? 'Completed or archived activities may match your search but are hidden by your status filter.'
-                      : completedHiddenByStatusFilterNote
-                }
-                onClearFilters={
-                  hasActiveCriteria && favouriteActivityIds === undefined
-                    ? handleClearAllCriteria
-                    : undefined
-                }
-              />
-            ) : (
-              children
-            )}
+            {tableScrollContent}
           </ActivityTableLayout>
-          {filteredData.length > 0 && (
+          {showPagination && (
             <TablePagination
-              totalItems={sortedData.length}
+              totalItems={listTotalItems}
               page={pagination.pageIndex + 1}
               pageSize={pagination.pageSize}
               onPageChange={(page) =>
