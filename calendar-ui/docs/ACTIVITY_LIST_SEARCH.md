@@ -129,8 +129,17 @@ Date/time **status** checkboxes in the same panel still apply **immediately**.
 
 ---
 
+## Bulk selection and scope caps
+
+- **This page** selects rows on the current server page; **All matching (N)** calls `GET /activities/ids` with the same filters as the list (max **500** ids, same cap as watchlist `activityIds` and `flagAssigneeUserIds` on the query string).
+- Cross-page selection is retained when navigating pagination until the user clears selection or completes a bulk action.
+- Favourites tab blocks the table when the watchlist exceeds 500 activities (reports menu shows the same limit).
+
+## Rich-text keyword parity
+
+List keyword SQL searches `summary_plain_text` and `executive_summary_plain_text`, populated when activities are saved. Rows not edited since the column was added may fall back to raw `summary` until touched.
+
 ## Follow-ups
 
 - **Deep pages + merge sort:** v1 merge-pagination may be costly far into combined activity+legacy totals; monitor and add indexes or cursor strategies if needed.
-- **Rich-text edge cases:** Tip Tap plain-text extraction can theoretically differ from raw-column `ILIKE` on JSON; monitor if searches miss narrative-only matches.
 - **Reports:** move to the same paginated/search contract only if report previews must scale beyond full fetch.

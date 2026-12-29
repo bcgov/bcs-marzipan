@@ -191,17 +191,6 @@ export function useActivityListScrollRestore({
       windowScrollTop: targetWindow,
     } = pending;
 
-    if (targetPageIndex == null && targetActivityId != null && pageSize > 0) {
-      const targetSortedIndex = sortedActivityIds.indexOf(targetActivityId);
-      if (targetSortedIndex >= 0) {
-        const derivedPageIndex = Math.floor(targetSortedIndex / pageSize);
-        if (pageIndex !== derivedPageIndex) {
-          setPageIndex(derivedPageIndex);
-          return;
-        }
-      }
-    }
-
     if (targetPageIndex != null && pageIndex !== targetPageIndex) {
       setPageIndex(targetPageIndex);
       return;

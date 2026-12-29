@@ -513,6 +513,11 @@ export function buildActivityFindAllConditions(
 
   if (
     filters.flagAssigneeUserIds != null &&
+    filters.flagAssigneeUserIds.length > 500 // matches ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX
+  ) {
+    conditions.push(sql`1 = 0`);
+  } else if (
+    filters.flagAssigneeUserIds != null &&
     filters.flagAssigneeUserIds.length > 0
   ) {
     conditions.push(

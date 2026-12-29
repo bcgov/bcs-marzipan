@@ -89,7 +89,14 @@ export function useActivityListTerminalSearchProbe(options: {
     staleTime: 30_000,
   });
 
-  const probeData = probeQuery.data;
+  const probeStale =
+    probeEnabled &&
+    (probeQuery.isPlaceholderData ||
+      (probeQuery.fetchStatus === 'fetching' && probeQuery.data != null));
+  const probeData = probeStale ? undefined : probeQuery.data;
+  const probeResultsReady =
+    !probeEnabled || (!probeStale && probeQuery.fetchStatus === 'idle');
+
   const terminalMatchCount = probeData?.terminalMatchCount ?? 0;
   const terminalProbeCapped = probeData?.capped ?? false;
   const deletedMatchCount = probeData?.deletedMatchCount ?? 0;
@@ -99,6 +106,7 @@ export function useActivityListTerminalSearchProbe(options: {
     debouncedSearch,
     probeQuery,
     probeData,
+    probeResultsReady,
     terminalMatchCount,
     terminalProbeCapped,
     deletedMatchCount,

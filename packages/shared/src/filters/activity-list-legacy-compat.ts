@@ -38,6 +38,7 @@ export function filterStateExcludesLegacyRows(
 export function activityListQueryExcludesLegacyRows(
   query: Partial<FilterActivitiesQueryParams>
 ): boolean {
+  if (query.activityIds != null) return true;
   if (query.categoryIds != null && query.categoryIds.length > 0) return true;
   if (query.tagIds != null && query.tagIds.length > 0) return true;
   if (query.leadTeamIds != null && query.leadTeamIds.length > 0) return true;

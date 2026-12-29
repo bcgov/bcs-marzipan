@@ -246,6 +246,26 @@ export class ActivitiesController {
   }
 
   @ApiOperation({
+    summary: 'Resolve activity ids for current list filters',
+    description:
+      'Returns up to 500 current-activity ids matching the same filters and sort as GET /activities (for bulk selection).',
+  })
+  @ApiZodQueries(filterActivitiesQuerySchema)
+  @RequirePermission('activities.view')
+  @Get('ids')
+  async findMatchingIds(
+    @Query(new ZodValidationPipe(filterActivitiesQuerySchema))
+    query: FilterActivitiesQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{
+    success: boolean;
+    data: { ids: number[]; totalItems: number; capped: boolean };
+  }> {
+    const data = await this.activityListPageService.findMatchingIds(query, ctx);
+    return { success: true, data };
+  }
+
+  @ApiOperation({
     summary: 'Probe terminal activities for list keyword search',
     description:
       'Returns completed/archived (and optionally deleted) activities matching a keyword within tab and panel scope. Used by the activity list search footer bar.',

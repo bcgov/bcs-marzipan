@@ -117,6 +117,7 @@ export function ActivityTableFrame({
     completedHiddenByStatusFilterNote,
     leadFilterConflictsWithMinistryTab,
     favouriteActivityIds,
+    watchlistScopeBlocked,
     searchTerminalUi,
     searchTerminalDeletedMatchCount,
     searchTerminalDeletedMatchCountCapped,
@@ -358,7 +359,9 @@ export function ActivityTableFrame({
       <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       <span className="text-sm text-slate-600">Loading activities...</span>
     </div>
-  ) : data.length === 0 ? (
+  ) : watchlistScopeBlocked ? (
+    <ActivityTableEmptyState variant="watchlist-over-limit" />
+  ) : filteredData.length === 0 && data.length === 0 ? (
     <ActivityTableEmptyState
       variant={
         favouriteActivityIds !== undefined
@@ -406,7 +409,7 @@ export function ActivityTableFrame({
     children
   );
 
-  const showPagination = !loading && filteredData.length > 0;
+  const showPagination = !loading && listTotalItems > 0;
 
   return (
     <TooltipProvider delayDuration={400}>

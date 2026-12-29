@@ -3,6 +3,7 @@ import { and, count, eq, type SQL } from 'drizzle-orm';
 
 import { activities, activityStatuses } from '@corpcal/database/schema';
 import {
+  ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
   activityListQueryExcludesLegacyRows,
   HYDRATION_PROFILES,
   parseActivityListSearchLookupIntent,
@@ -11,6 +12,7 @@ import {
 } from '@corpcal/shared';
 import type { ActivityListItem } from '@corpcal/shared/api/types';
 import {
+  type ActivityListIdsResponse,
   type ActivityListPageResponse,
   type ActivityListSortKey,
   type FilterActivitiesQueryParams,
@@ -31,7 +33,10 @@ import {
 import type { ListPageEntry } from './activity-list-entry-compare';
 import { buildActivityListKeywordSqlConditions } from './activity-list-keyword-sql';
 import { mapLegacyActivityToListItem } from './activity-list-legacy-mapper';
-import { legacyListWhere } from './activity-list-legacy-predicates';
+import {
+  legacyListWhere,
+  type LegacyListPredicateOptions,
+} from './activity-list-legacy-predicates';
 import { buildActivitiesListOrderBy } from './activity-list-sort';
 import {
   countUnifiedListPage,
@@ -93,18 +98,42 @@ export class ActivityListPageService {
       dataScope,
     });
 
+    const keywordUser = ctx?.user
+      ? {
+          permissions: ctx.user.permissions,
+          roleName: ctx.user.roleName,
+        }
+      : undefined;
+
     if (searchActive) {
       activityConditions.push(
-        ...buildActivityListKeywordSqlConditions(searchRaw, lookupIntent)
+        ...buildActivityListKeywordSqlConditions(
+          searchRaw,
+          lookupIntent,
+          keywordUser
+        )
       );
     }
+
+    const legacyPredicateOptions: LegacyListPredicateOptions = {
+      deletedStatusId,
+      completedStatusId,
+      archivedStatusId,
+      canViewDeleted,
+      allowIncludeDeleted,
+    };
 
     const activityWhere =
       activityConditions.length > 0 ? and(...activityConditions) : undefined;
 
     const legacySearch = searchActive ? searchRaw : '';
     const legacyWhere = includeLegacy
-      ? legacyListWhere(query, legacySearch, lookupIntent)
+      ? legacyListWhere(
+          query,
+          legacySearch,
+          lookupIntent,
+          legacyPredicateOptions
+        )
       : undefined;
 
     const totalItems = includeLegacy
@@ -185,6 +214,97 @@ export class ActivityListPageService {
     );
 
     return { items, totalItems, page, limit };
+  }
+
+  /**
+   * Resolves up to {@link ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} current-activity ids
+   * for the same filter/sort as the paginated list (excludes legacy rows).
+   */
+  async findMatchingIds(
+    query: FilterActivitiesQueryParams,
+    ctx: RequestContextType,
+    maxIds: number = ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX
+  ): Promise<ActivityListIdsResponse> {
+    const sortKey = query.sortKey ?? 'startDate';
+    const sortDirection = query.sortDirection ?? 'asc';
+    const searchRaw = (query.search ?? '').trim();
+    const searchActive = shouldRunActivityListDebouncedSearch(searchRaw);
+    const lookupIntent = parseActivityListSearchLookupIntent(searchRaw);
+
+    const [deletedStatus, completedStatus, archivedStatus] = await Promise.all([
+      this.statusIdByName('deleted'),
+      this.statusIdByName('completed'),
+      this.statusIdByName('archived'),
+    ]);
+
+    const deletedStatusId = deletedStatus?.id;
+    const completedStatusId = completedStatus?.id;
+    const archivedStatusId = archivedStatus?.id;
+
+    const userPermissions = ctx?.user?.permissions;
+    const canViewDeleted = resolveCanViewDeleted(userPermissions);
+    const allowIncludeDeleted = resolveAllowIncludeDeleted(
+      query.includeDeleted,
+      userPermissions
+    );
+
+    const { search: _omittedSearch, ...filters } = query;
+
+    const dataScope = resolveDataScope(ctx?.dataScope);
+    const activityConditions = buildActivityFindAllConditions({
+      filters,
+      deletedStatusId,
+      completedStatusId,
+      archivedStatusId,
+      allowIncludeDeleted,
+      canViewDeleted,
+      db: this.databaseService.db,
+      dataScope,
+    });
+
+    const keywordUser = ctx?.user
+      ? {
+          permissions: ctx.user.permissions,
+          roleName: ctx.user.roleName,
+        }
+      : undefined;
+
+    if (searchActive) {
+      activityConditions.push(
+        ...buildActivityListKeywordSqlConditions(
+          searchRaw,
+          lookupIntent,
+          keywordUser
+        )
+      );
+    }
+
+    const activityWhere =
+      activityConditions.length > 0 ? and(...activityConditions) : undefined;
+
+    const totalItems = await this.countActivities(activityWhere);
+    const orderBy = buildActivitiesListOrderBy(sortKey, sortDirection);
+    const needsStatusJoin =
+      sortKey === 'activityStatus' || sortKey === 'lookAheadStatus';
+
+    const base = this.databaseService.db
+      .select({ id: activities.id })
+      .from(activities);
+    const idQuery = needsStatusJoin
+      ? base.innerJoin(
+          activityStatuses,
+          eq(activities.activityStatusId, activityStatuses.id)
+        )
+      : base;
+
+    const rows = await idQuery
+      .where(activityWhere)
+      .orderBy(...orderBy)
+      .limit(maxIds + 1);
+
+    const capped = rows.length > maxIds;
+    const ids = rows.slice(0, maxIds).map((r) => r.id);
+    return { ids, totalItems, capped };
   }
 
   private async countActivities(where: SQL | undefined): Promise<number> {

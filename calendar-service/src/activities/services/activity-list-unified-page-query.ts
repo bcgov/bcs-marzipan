@@ -65,7 +65,7 @@ function buildLegacyUnifiedSelect(db: Database, legacyWhere: SQL | undefined) {
       id: legacyActivities.id,
       is_legacy: sql<boolean>`true`.as('is_legacy'),
       start_date: legacyActivities.startDate,
-      start_time: sql<string | null>`null::text`.as('start_time'),
+      start_time: sql<string | null>`null::time`.as('start_time'),
       last_updated: sql<
         string | null
       >`to_char(${legacyActivities.importedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`.as(
@@ -105,62 +105,67 @@ function buildUnifiedOrderBy(
 ): SQL[] {
   const u = unified;
   const tieLegacy = asc(u.is_legacy);
-  const tieId = asc(u.id);
+  const signedListId = sql<number>`CASE WHEN ${u.is_legacy} THEN -${u.id} ELSE ${u.id} END`;
+  const tieSignedId = asc(signedListId);
+  const tieStart = sql`${u.start_date} ASC NULLS LAST`;
+  const tieTime = sql`${u.start_time} ASC NULLS LAST`;
 
   switch (sortKey) {
     case 'activityId':
-      return sortDirection === 'asc' ? [asc(u.id)] : [desc(u.id)];
+      return sortDirection === 'asc'
+        ? [asc(signedListId)]
+        : [desc(signedListId)];
     case 'activityStatus':
       return sortDirection === 'asc'
         ? [
             sql`${activityStatusNameSortOrderSql(u.status_name)} ASC`,
-            sql`${u.start_date} ASC NULLS LAST`,
-            sql`${u.start_time} ASC NULLS LAST`,
-            tieId,
+            tieStart,
+            tieTime,
+            tieSignedId,
           ]
         : [
             sql`${activityStatusNameSortOrderSql(u.status_name)} DESC`,
-            sql`${u.start_date} DESC NULLS LAST`,
-            sql`${u.start_time} DESC NULLS LAST`,
-            desc(u.id),
+            tieStart,
+            tieTime,
+            tieSignedId,
           ];
     case 'lookAheadStatus':
       return sortDirection === 'asc'
         ? [
             sql`${lookAheadStatusSortOrderSql(u.look_ahead_status)} ASC`,
-            sql`${u.start_date} ASC NULLS LAST`,
-            sql`${u.start_time} ASC NULLS LAST`,
-            tieId,
+            tieStart,
+            tieTime,
+            tieSignedId,
           ]
         : [
             sql`${lookAheadStatusSortOrderSql(u.look_ahead_status)} DESC`,
-            sql`${u.start_date} DESC NULLS LAST`,
-            sql`${u.start_time} DESC NULLS LAST`,
-            desc(u.id),
+            tieStart,
+            tieTime,
+            tieSignedId,
           ];
     case 'lastUpdated':
       return sortDirection === 'asc'
-        ? [asc(u.last_updated), tieId]
-        : [desc(u.last_updated), desc(u.id)];
+        ? [asc(u.last_updated), tieSignedId]
+        : [desc(u.last_updated), tieSignedId];
     case 'createdDateTime':
       return sortDirection === 'asc'
-        ? [asc(u.created), tieId]
-        : [desc(u.created), desc(u.id)];
+        ? [asc(u.created), tieSignedId]
+        : [desc(u.created), tieSignedId];
     case 'startDate':
     default:
       if (sortDirection === 'asc') {
         return [
           sql`${u.start_date} ASC NULLS LAST`,
-          sql`${u.start_time} ASC NULLS LAST`,
+          tieTime,
           tieLegacy,
-          tieId,
+          tieSignedId,
         ];
       }
       return [
         sql`${u.start_date} DESC NULLS LAST`,
-        sql`${u.start_time} DESC NULLS LAST`,
-        desc(u.is_legacy),
-        desc(u.id),
+        tieTime,
+        tieLegacy,
+        tieSignedId,
       ];
   }
 }

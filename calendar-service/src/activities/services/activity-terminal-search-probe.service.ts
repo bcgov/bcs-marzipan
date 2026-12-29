@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
-import { activities, activityStatuses } from '@corpcal/database/schema';
+import {
+  activities,
+  activityStatuses,
+  legacyActivities,
+} from '@corpcal/database/schema';
 import {
   activityListQueryExcludesLegacyRows,
   HYDRATION_PROFILES,
@@ -14,6 +18,7 @@ import {
   reportDataQueryToActivityFindAllFilters,
   type ActivityTerminalSearchProbeQueryParams,
   type ActivityTerminalSearchProbeResponse,
+  type FilterActivitiesQueryParams,
 } from '@corpcal/shared/schemas';
 
 import { DatabaseService } from '../../database/database.service';
@@ -29,6 +34,7 @@ import {
   resolveCanViewDeleted,
 } from './activity-find-all-filters';
 import { buildActivityListKeywordSqlConditions } from './activity-list-keyword-sql';
+import { legacyListWhere } from './activity-list-legacy-predicates';
 
 @Injectable()
 export class ActivityTerminalSearchProbeService {
@@ -106,9 +112,17 @@ export class ActivityTerminalSearchProbeService {
       dataScope,
     });
 
+    const keywordUser = ctx?.user
+      ? {
+          permissions: ctx.user.permissions,
+          roleName: ctx.user.roleName,
+        }
+      : undefined;
+
     const searchConditions = buildActivityListKeywordSqlConditions(
       search,
-      lookupIntent
+      lookupIntent,
+      keywordUser
     );
     const conditions = [...baseConditions, ...searchConditions];
 
@@ -152,23 +166,53 @@ export class ActivityTerminalSearchProbeService {
     const legacyCompatible =
       options.includeLegacy && !activityListQueryExcludesLegacyRows(query);
 
-    const legacyList = legacyCompatible
-      ? await this.legacyActivitiesService.list({
-          search,
-          limit: TERMINAL_PROBE_MATCH_LIMIT + 1,
-          ...(lookupIntent.kind === 'none' && query.startDateFrom
-            ? { startDate: query.startDateFrom }
-            : {}),
-          ...(lookupIntent.kind === 'none' && query.startDateTo
-            ? { endDate: query.startDateTo }
-            : {}),
-        })
-      : [];
+    const legacyPredicateOptions = {
+      deletedStatusId,
+      completedStatusId,
+      archivedStatusId,
+      canViewDeleted,
+      allowIncludeDeleted: includeDeletedRows,
+    };
 
-    const legacyCapped = legacyList.length > TERMINAL_PROBE_MATCH_LIMIT;
-    const legacyMatches = legacyCapped
-      ? legacyList.slice(0, TERMINAL_PROBE_MATCH_LIMIT)
-      : legacyList;
+    const legacyProbeQuery = {
+      ...query,
+      page: 1,
+      limit: 20,
+      includeCompleted: true,
+      includeDeleted: includeDeletedRows,
+      activityStatusIds:
+        terminalStatusIds.length > 0 ? terminalStatusIds : undefined,
+    } satisfies FilterActivitiesQueryParams;
+
+    let legacyMatches: ActivityTerminalSearchProbeResponse['legacyMatches'] =
+      [];
+    let legacyCapped = false;
+
+    if (legacyCompatible) {
+      const legacyWhere = legacyListWhere(
+        legacyProbeQuery,
+        search,
+        lookupIntent,
+        legacyPredicateOptions
+      );
+      const legacyIdRows = await this.databaseService.db
+        .select({ id: legacyActivities.id })
+        .from(legacyActivities)
+        .where(legacyWhere)
+        .limit(TERMINAL_PROBE_MATCH_LIMIT + 1);
+      legacyCapped = legacyIdRows.length > TERMINAL_PROBE_MATCH_LIMIT;
+      const legacyIds = legacyIdRows
+        .slice(0, TERMINAL_PROBE_MATCH_LIMIT)
+        .map((r) => r.id);
+      if (legacyIds.length > 0) {
+        const legacyRows =
+          await this.legacyActivitiesService.listByIds(legacyIds);
+        const byId = new Map(legacyRows.map((r) => [r.id, r]));
+        legacyMatches = legacyIds
+          .map((id) => byId.get(id))
+          .filter((r) => r != null);
+      }
+    }
 
     const terminalMatchCount = matches.length + legacyMatches.length;
     const responseCapped = capped || legacyCapped;

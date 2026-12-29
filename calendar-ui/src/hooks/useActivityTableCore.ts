@@ -3,11 +3,11 @@ import { toast } from 'sonner';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
   ACTIVITY_LIST_TERMINAL_PROBE_DEBOUNCE_MS,
   activityFilterStateToQueryParams,
   DEFAULT_ACTIVITY_FILTER_STATE,
   filterStateExcludesLegacyRows,
-  formatLanguageTagForDisplay,
   isCommitableActivityListDateRange,
   PERMISSIONS,
   resolveActivityArchiveQueryFlags,
@@ -17,6 +17,7 @@ import {
   statusFilterIncludesAnyTerminal,
   type UserColourKey,
 } from '@corpcal/shared';
+import { fetchActivityListMatchingIds } from '@/api/activitiesApi';
 import { hasAnyActivityTableFilterActive } from '@/components/activity/ActivityTable/ActivityTableFilters';
 import {
   mapActivityToTableRow,
@@ -49,13 +50,7 @@ import {
   useLiveActivityRowHighlights,
   useLiveActivitySyncContext,
 } from '@/hooks/useLiveActivitySyncContext';
-import {
-  useCategories,
-  useTags,
-  useTeams,
-  useTranslationLanguages,
-  useUsers,
-} from '@/hooks/useLookups';
+import { useCategories, useTags, useTeams, useUsers } from '@/hooks/useLookups';
 import { useSavedFilters } from '@/hooks/useSavedFilters';
 import { buildValidFilterLookupsFromOptions } from '@/lib/activity-filter-lookups';
 import { COMPLETED_HIDDEN_BY_STATUS_FILTER_NOTE } from '@/lib/activity-list-filter-messages';
@@ -108,6 +103,8 @@ export interface ActivityTableCoreOptions {
   sharedWithTeamIds?: number[];
   /** When set, only activities whose IDs are in this list are shown (favourites tab). */
   favouriteActivityIds?: number[];
+  /** Favourites tab watchlist exceeds query-string id cap. */
+  watchlistScopeBlocked?: boolean;
   /** IDs currently in the user's watchlist; used to show the watchlist indicator. */
   watchlistActivityIds?: number[];
   /** When set, only activities flag-assigned to any of these users are shown. */
@@ -140,6 +137,7 @@ export function useActivityTableCore({
   commsContactLeadUserIds,
   sharedWithTeamIds,
   favouriteActivityIds,
+  watchlistScopeBlocked = false,
   watchlistActivityIds,
   flagAssigneeUserIds,
   includeLegacy = false,
@@ -259,10 +257,6 @@ export function useActivityTableCore({
   const { data: categoriesForFilter = [] } = useCategories();
   const { data: tags = [] } = useTags();
   const { data: teams = [] } = useTeams();
-  const {
-    data: translationLanguagesForFilter = [],
-    isLoading: isTranslationLanguagesLoading,
-  } = useTranslationLanguages();
 
   const categoryOptions = useMemo(
     () =>
@@ -273,17 +267,6 @@ export function useActivityTableCore({
           label: c.displayName ?? c.name,
         })),
     [categoriesForFilter]
-  );
-
-  const translationLanguageOptionsForFilter = useMemo(
-    () =>
-      translationLanguagesForFilter.map((l) => ({
-        value: String(l.id),
-        label: l.shortcode
-          ? formatLanguageTagForDisplay(l.shortcode)
-          : (l.displayName ?? String(l.id)),
-      })),
-    [translationLanguagesForFilter]
   );
 
   const validFilterLookupsForDefaultApply = useMemo(
@@ -401,7 +384,7 @@ export function useActivityTableCore({
     [filterState, committableDebouncedDateRange]
   );
 
-  const { includeCompleted, includeDeleted } = useMemo(
+  const { includeCompleted } = useMemo(
     () =>
       resolveActivityArchiveQueryFlags({
         filterState: filterStateForArchiveFetch,
@@ -505,6 +488,7 @@ export function useActivityTableCore({
 
   const activitiesQuery = useActivityList(activityFilters, {
     suppressPollingWhileLive: isSocketConnected,
+    enabled: !watchlistScopeBlocked,
   });
 
   const remoteHighlightIds = useLiveActivityRowHighlights(
@@ -552,6 +536,17 @@ export function useActivityTableCore({
   }, [usersQuery.data]);
 
   const listTotalItems = activitiesQuery.data?.totalItems ?? 0;
+
+  useEffect(() => {
+    if (listTotalItems <= 0) return;
+    const maxPageIndex = Math.max(
+      0,
+      Math.ceil(listTotalItems / preferences.pageSize) - 1
+    );
+    if (pageIndex > maxPageIndex) {
+      setPageIndex(maxPageIndex);
+    }
+  }, [listTotalItems, pageIndex, preferences.pageSize]);
 
   const searchPending = useMemo(() => {
     const draft = searchKeyword.trim();
@@ -613,14 +608,14 @@ export function useActivityTableCore({
         isActivityListServerKeywordSearchAuthoritative(
           searchKeyword,
           committedSearch,
-          activitiesQuery.isFetching
+          activitiesQuery.isPlaceholderData
         )
       ) {
         return rows;
       }
       return filterActivityRowsByKeyword(rows, searchKeyword);
     },
-    [searchKeyword, committedSearch, activitiesQuery.isFetching]
+    [searchKeyword, committedSearch, activitiesQuery.isPlaceholderData]
   );
 
   const baseFilteredData = useMemo(
@@ -638,7 +633,7 @@ export function useActivityTableCore({
       isActivityListServerKeywordSearchAuthoritative(
         searchKeyword,
         committedSearch,
-        activitiesQuery.isFetching
+        activitiesQuery.isPlaceholderData
       )
     ) {
       return activitiesQuery.data.totalItems;
@@ -648,7 +643,7 @@ export function useActivityTableCore({
     activitiesQuery.data,
     searchKeyword,
     committedSearch,
-    activitiesQuery.isFetching,
+    activitiesQuery.isPlaceholderData,
     baseFilteredData.length,
   ]);
 
@@ -684,6 +679,10 @@ export function useActivityTableCore({
         legacyWouldBeActive,
         legacyExcludedByFilters,
         searchPending,
+        listResultsReady:
+          !activitiesQuery.isPlaceholderData &&
+          !(activitiesQuery.isPending && activitiesQuery.data == null),
+        probeResultsReady: terminalSearchProbe.probeResultsReady,
       }),
     [
       terminalSearchProbe.debouncedSearch,
@@ -700,6 +699,10 @@ export function useActivityTableCore({
       legacyWouldBeActive,
       legacyExcludedByFilters,
       searchPending,
+      activitiesQuery.isPlaceholderData,
+      activitiesQuery.isPending,
+      activitiesQuery.data,
+      terminalSearchProbe.probeResultsReady,
     ]
   );
 
@@ -766,16 +769,6 @@ export function useActivityTableCore({
     () => sortedData.map((row) => row.id),
     [sortedData]
   );
-
-  useEffect(() => {
-    const visibleIds = new Set(sortedActivityIds);
-    setSelectedActivityIds((current) => {
-      const next = new Set(
-        [...current].filter((activityId) => visibleIds.has(activityId))
-      );
-      return next.size === current.size ? current : next;
-    });
-  }, [sortedActivityIds]);
 
   const selectedActivityCount = selectedActivityIds.size;
   const bulkActionPending =
@@ -880,6 +873,26 @@ export function useActivityTableCore({
       );
     }
   }, []);
+
+  const selectAllMatchingActivities = useCallback(async () => {
+    if (listTotalItems > ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX) {
+      toast.error(
+        `Too many activities match (${listTotalItems}). Narrow filters to ${ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} or fewer.`
+      );
+      return;
+    }
+    try {
+      const result = await fetchActivityListMatchingIds(activityFilters);
+      selectActivityIds(result.ids);
+      if (result.capped) {
+        toast.warning(
+          `Selected the first ${result.ids.length} of ${result.totalItems} matching activities.`
+        );
+      }
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error));
+    }
+  }, [activityFilters, listTotalItems, selectActivityIds]);
 
   const clearSelection = useCallback(() => {
     setSelectedActivityIds(new Set());
@@ -1144,7 +1157,9 @@ export function useActivityTableCore({
     selectedActivities,
     toggleActivitySelected,
     selectActivityIds,
+    selectAllMatchingActivities,
     clearSelection,
+    watchlistScopeBlocked,
     bulkDialog,
     setBulkDialog,
     bulkActionPending,

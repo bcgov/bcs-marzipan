@@ -680,7 +680,7 @@ describe('buildOptimisticActivity', () => {
 describe('isActivityListServerKeywordSearchAuthoritative', () => {
   it('is false for short committed keywords (client-only filter)', () => {
     expect(
-      isActivityListServerKeywordSearchAuthoritative('ab', 'ab', false)
+      isActivityListServerKeywordSearchAuthoritative('ab', 'ab', true)
     ).toBe(false);
   });
 

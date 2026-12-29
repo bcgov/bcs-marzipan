@@ -176,6 +176,13 @@
       "when": 1797009625432,
       "tag": "0024_20261211_look-ahead-section-automation",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798583413723,
+      "tag": "0025_20251229_activity_plain_text_search_columns",
+      "breakpoints": true
     }
   ]
 }

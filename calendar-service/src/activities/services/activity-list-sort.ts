@@ -41,9 +41,9 @@ export function buildActivitiesListOrderBy(
           ]
         : [
             sql`${activityStatusNameSortOrderSql(activityStatuses.name)} DESC`,
-            sql`${activities.startDate} DESC NULLS LAST`,
-            sql`${activities.startTime} DESC NULLS LAST`,
-            desc(activities.id),
+            tieStart,
+            tieTime,
+            tieId,
           ];
     case 'lookAheadStatus':
       return sortDirection === 'asc'
@@ -55,9 +55,9 @@ export function buildActivitiesListOrderBy(
           ]
         : [
             sql`${lookAheadStatusSortOrderSql(activities.lookAheadStatus)} DESC`,
-            sql`${activities.startDate} DESC NULLS LAST`,
-            sql`${activities.startTime} DESC NULLS LAST`,
-            desc(activities.id),
+            tieStart,
+            tieTime,
+            tieId,
           ];
     case 'lastUpdated':
       return [d(activities.publicLastUpdatedDateTime), tieId];
@@ -68,11 +68,7 @@ export function buildActivitiesListOrderBy(
       if (sortDirection === 'asc') {
         return [sql`${activities.startDate} ASC NULLS LAST`, tieTime, tieId];
       }
-      return [
-        sql`${activities.startDate} DESC NULLS LAST`,
-        sql`${activities.startTime} DESC NULLS LAST`,
-        desc(activities.id),
-      ];
+      return [sql`${activities.startDate} DESC NULLS LAST`, tieTime, tieId];
   }
 }
 
@@ -97,8 +93,8 @@ export function buildLegacyListOrderBy(
           ]
         : [
             sql`${activityStatusNameSortOrderSql(activityStatuses.name)} DESC`,
-            sql`${legacyActivities.startDate} DESC NULLS LAST`,
-            desc(legacyActivities.id),
+            tieStart,
+            tieId,
           ];
     case 'lookAheadStatus':
       return sortDirection === 'asc'
@@ -109,8 +105,8 @@ export function buildLegacyListOrderBy(
           ]
         : [
             sql`${lookAheadStatusSortOrderSql(legacyActivities.lookAheadStatus)} DESC`,
-            sql`${legacyActivities.startDate} DESC NULLS LAST`,
-            desc(legacyActivities.id),
+            tieStart,
+            tieId,
           ];
     case 'lastUpdated':
       return [d(legacyActivities.importedAt), tieId];
@@ -121,9 +117,6 @@ export function buildLegacyListOrderBy(
       if (sortDirection === 'asc') {
         return [sql`${legacyActivities.startDate} ASC NULLS LAST`, tieId];
       }
-      return [
-        sql`${legacyActivities.startDate} DESC NULLS LAST`,
-        desc(legacyActivities.id),
-      ];
+      return [sql`${legacyActivities.startDate} DESC NULLS LAST`, tieId];
   }
 }

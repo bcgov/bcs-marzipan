@@ -115,3 +115,22 @@ export function tipTapDocJsonFromPlainText(text: string): string {
     ],
   } satisfies TipTapJSONContent);
 }
+
+/** Persisted plain-text columns for server-side list keyword search. */
+export function deriveActivityPlainTextFields(input: {
+  summary: string;
+  executiveSummary?: string | null;
+}): {
+  summaryPlainText: string;
+  executiveSummaryPlainText: string | null;
+} {
+  const executive =
+    input.executiveSummary != null && input.executiveSummary !== ''
+      ? plainTextFromActivityRichField(input.executiveSummary)
+      : null;
+  return {
+    summaryPlainText: plainTextFromActivityRichField(input.summary),
+    executiveSummaryPlainText:
+      executive != null && executive.trim() !== '' ? executive : null,
+  };
+}

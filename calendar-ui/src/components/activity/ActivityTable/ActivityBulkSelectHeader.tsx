@@ -45,8 +45,9 @@ export function ActivityBulkSelectHeader({
     sortedData,
     selectedActivityCount,
     selectActivityIds,
+    selectAllMatchingActivities,
     clearSelection,
-    pagination,
+    listTotalItems,
     user,
     teams,
     filterState,
@@ -61,13 +62,7 @@ export function ActivityBulkSelectHeader({
     () => selectableData.map((row) => row.id),
     [selectableData]
   );
-  const pageCount = Math.min(
-    pagination.pageSize,
-    Math.max(
-      selectableData.length - pagination.pageIndex * pagination.pageSize,
-      0
-    )
-  );
+  const pageCount = selectableData.length;
 
   const userTeamIds = useMemo(() => user?.teamIds ?? [], [user?.teamIds]);
   const activeLeadTeamFilterIds = filterState.leadTeamIds ?? [];
@@ -137,22 +132,11 @@ export function ActivityBulkSelectHeader({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem
-            onSelect={() => selectActivityIds(selectableActivityIds)}
-          >
-            All activities ({selectableData.length})
+          <DropdownMenuItem onSelect={() => void selectAllMatchingActivities()}>
+            All matching ({listTotalItems})
           </DropdownMenuItem>
           <DropdownMenuItem
-            onSelect={() =>
-              selectActivityIds(
-                selectableData
-                  .slice(
-                    pagination.pageIndex * pagination.pageSize,
-                    (pagination.pageIndex + 1) * pagination.pageSize
-                  )
-                  .map((row) => row.id)
-              )
-            }
+            onSelect={() => selectActivityIds(selectableActivityIds)}
           >
             This page ({pageCount})
           </DropdownMenuItem>

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX } from '../constants/activity-list-scope-limits';
 import { ACTIVITY_LIST_SORT_KEYS } from './activity-list-page.schema';
 import {
   commaSeparatedIntArray,
@@ -78,7 +79,13 @@ export const filterActivitiesQuerySchema = z.object({
       val === undefined ? undefined : val === 'true'
     ),
   activityStatusIds: commaSeparatedIntArray(),
-  activityIds: commaSeparatedIntArrayPreserveEmpty(),
+  activityIds: commaSeparatedIntArrayPreserveEmpty().refine(
+    (val) =>
+      val === undefined || val.length <= ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
+    {
+      message: `activityIds supports at most ${ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} ids`,
+    }
+  ),
   leadTeamIds: commaSeparatedIntArray(),
   leadOrganizationIds: commaSeparatedIntArray(),
   /** Freeform or missing lead org (OR with catalog ids in `leadOrganizationIds`). */
@@ -89,7 +96,13 @@ export const filterActivitiesQuerySchema = z.object({
       val === undefined ? undefined : val === 'true'
     ),
   commsContactLeadUserIds: commaSeparatedIntArray(),
-  flagAssigneeUserIds: commaSeparatedIntArray(),
+  flagAssigneeUserIds: commaSeparatedIntArray().refine(
+    (val) =>
+      val === undefined || val.length <= ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
+    {
+      message: `flagAssigneeUserIds supports at most ${ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} ids`,
+    }
+  ),
   sharedWithTeamIds: commaSeparatedIntArray(),
   eventPlannerLeadIds: commaSeparatedIntArray(),
   tagIds: commaSeparatedIntArray(),

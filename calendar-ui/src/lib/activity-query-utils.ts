@@ -73,7 +73,7 @@ export function filterActivityRowsByKeyword(
 export function isActivityListServerKeywordSearchAuthoritative(
   searchKeyword: string,
   committedSearch: string,
-  isFetching: boolean
+  isPlaceholderData: boolean
 ): boolean {
   const draft = searchKeyword.trim();
   const committed = committedSearch.trim();
@@ -81,7 +81,7 @@ export function isActivityListServerKeywordSearchAuthoritative(
     draft !== '' &&
     draft === committed &&
     shouldRunActivityListDebouncedSearch(committed) &&
-    !isFetching
+    !isPlaceholderData
   );
 }
 

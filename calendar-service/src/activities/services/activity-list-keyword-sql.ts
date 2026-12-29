@@ -2,10 +2,26 @@ import { eq, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 
 import { activities } from '@corpcal/database/schema';
 import type { ActivityListSearchLookupIntent } from '@corpcal/shared';
+import { canViewActivityFieldScope } from '@corpcal/shared/auth';
 import { postgresIlikeContainsPattern } from '@corpcal/shared/utils';
+
+/** Permissions used to omit field-scoped keyword predicates (matches response redaction). */
+export type ActivityListKeywordScopeUser = {
+  permissions: string[];
+  roleName: string;
+};
 
 function columnIlike(column: AnyColumn, term: string): SQL {
   return sql`${column} ILIKE ${term} ESCAPE '\\'`;
+}
+
+function userDisplayNameMatchSql(term: string): SQL {
+  return or(
+    sql`u.display_name ILIKE ${term} ESCAPE '\\'`,
+    sql`u.ad_display_name ILIKE ${term} ESCAPE '\\'`,
+    sql`u.ad_username ILIKE ${term} ESCAPE '\\'`,
+    sql`u.ad_email ILIKE ${term} ESCAPE '\\'`
+  )!;
 }
 
 function activeActivityTagMatch(term: string): SQL {
@@ -74,6 +90,7 @@ function leadOrganizationMatch(term: string): SQL {
         ao.organization_name ILIKE ${term} ESCAPE '\\'
         OR o.name ILIKE ${term} ESCAPE '\\'
         OR o.display_name ILIKE ${term} ESCAPE '\\'
+        OR o.abbreviation ILIKE ${term} ESCAPE '\\'
       )
   )`;
 }
@@ -85,7 +102,7 @@ function commsLeadMatch(term: string): SQL {
     WHERE cc.activity_id = ${activities.id}
       AND cc.is_active = true
       AND cc.is_lead = true
-      AND (u.name ILIKE ${term} ESCAPE '\\' OR u.username ILIKE ${term} ESCAPE '\\')
+      AND ${userDisplayNameMatchSql(term)}
   )`;
 }
 
@@ -97,8 +114,7 @@ function eventPlannerMatch(term: string): SQL {
       AND ep.is_active = true
       AND (
         ep.event_planner_name ILIKE ${term} ESCAPE '\\'
-        OR u.name ILIKE ${term} ESCAPE '\\'
-        OR u.username ILIKE ${term} ESCAPE '\\'
+        OR ${userDisplayNameMatchSql(term)}
       )
   )`;
 }
@@ -150,15 +166,33 @@ function activityStatusLabelMatch(term: string): SQL {
  * SQL boolean for activity list keyword search parity with
  * `activityMatchesSearchKeyword` / Reports in-memory filter.
  */
-export function buildActivityListKeywordMatchSql(search: string): SQL {
+export function buildActivityListKeywordMatchSql(
+  search: string,
+  user?: ActivityListKeywordScopeUser
+): SQL {
   const term = postgresIlikeContainsPattern(search);
-  return or(
+  const parts: SQL[] = [
     columnIlike(activities.title, term),
     columnIlike(activities.displayId, term),
-    columnIlike(activities.summary, term),
-    columnIlike(activities.executiveSummary, term),
-    columnIlike(activities.lookAheadStatus, term),
-    columnIlike(activities.lookAheadSection, term),
+  ];
+
+  const canViewLookAhead =
+    user == null || canViewActivityFieldScope(user, 'lookAhead');
+
+  if (canViewLookAhead) {
+    parts.push(columnIlike(activities.summaryPlainText, term));
+    parts.push(
+      sql`(${activities.summaryPlainText} IS NULL AND ${activities.summary} ILIKE ${term} ESCAPE '\\')`
+    );
+    parts.push(columnIlike(activities.executiveSummaryPlainText, term));
+    parts.push(
+      sql`(${activities.executiveSummaryPlainText} IS NULL AND ${activities.executiveSummary} ILIKE ${term} ESCAPE '\\')`
+    );
+    parts.push(columnIlike(activities.lookAheadStatus, term));
+    parts.push(columnIlike(activities.lookAheadSection, term));
+  }
+
+  parts.push(
     activeActivityTagMatch(term),
     activeCategoryMatch(term),
     venueSearchMatch(term),
@@ -170,7 +204,9 @@ export function buildActivityListKeywordMatchSql(search: string): SQL {
     commsMaterialMatch(term),
     translationLanguageMatch(term),
     activityStatusLabelMatch(term)
-  )!;
+  );
+
+  return or(...parts)!;
 }
 
 /**
@@ -178,7 +214,8 @@ export function buildActivityListKeywordMatchSql(search: string): SQL {
  */
 export function buildActivityListKeywordSqlConditions(
   search: string,
-  lookupIntent: ActivityListSearchLookupIntent
+  lookupIntent: ActivityListSearchLookupIntent,
+  user?: ActivityListKeywordScopeUser
 ): SQL[] {
   if (lookupIntent.kind === 'numericId') {
     return [eq(activities.id, lookupIntent.activityId)];
@@ -188,5 +225,5 @@ export function buildActivityListKeywordSqlConditions(
       sql`lower(trim(${activities.displayId})) = lower(${lookupIntent.displayId})`,
     ];
   }
-  return [buildActivityListKeywordMatchSql(search)];
+  return [buildActivityListKeywordMatchSql(search, user)];
 }

@@ -6,6 +6,7 @@ import type {
 } from '@corpcal/shared/api/types';
 import {
   serializeFilterActivitiesQueryParams,
+  type ActivityListIdsResponse,
   type ActivityListPageResponse,
   type ActivityTerminalSearchProbeQueryParams,
   type ActivityTerminalSearchProbeResponse,
@@ -44,6 +45,24 @@ export async function fetchActivityListPage(
   }
   logger.error('Unexpected activity list page response');
   return { items: [], totalItems: 0, page: 1, limit: 20 };
+}
+
+export async function fetchActivityListMatchingIds(
+  filters?: Partial<FilterActivitiesQueryParams>,
+  signal?: AbortSignal
+): Promise<ActivityListIdsResponse> {
+  const params = serializeFilterActivitiesQueryParams(filters);
+  const res = await api.get<{
+    success: boolean;
+    data: ActivityListIdsResponse;
+  }>('/activities/ids', { params, signal });
+  return (
+    res.data?.data ?? {
+      ids: [],
+      totalItems: 0,
+      capped: false,
+    }
+  );
 }
 
 /** @deprecated Use fetchActivityListPage; returns items only for legacy call sites. */

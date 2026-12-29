@@ -65,6 +65,7 @@ export type UseActivityListOptions = {
    * When true, skips interval polling ({@link LiveActivitySyncProvider} pushes invalidates).
    */
   suppressPollingWhileLive?: boolean;
+  enabled?: boolean;
 };
 
 // List — optional polling fallback when realtime is unavailable
@@ -81,6 +82,7 @@ export function useActivityList(
   return useQuery<ActivityListPageResponse>({
     queryKey: ['activities', 'list', normalized],
     queryFn: () => fetchActivityListPage(normalized),
+    enabled: options?.enabled !== false,
     staleTime: ACTIVITY_LIST_STALE_TIME,
     placeholderData: keepPreviousData,
     refetchInterval,
@@ -203,10 +205,13 @@ export function useDeleteActivity() {
           if (Array.isArray(oldList)) {
             return oldList.filter((item) => item.id !== id);
           }
+          const hadRow = oldList.items.some((item) => item.id === id);
           return {
             ...oldList,
             items: oldList.items.filter((item) => item.id !== id),
-            totalItems: Math.max(0, oldList.totalItems - 1),
+            totalItems: hadRow
+              ? Math.max(0, oldList.totalItems - 1)
+              : oldList.totalItems,
           };
         }
       );

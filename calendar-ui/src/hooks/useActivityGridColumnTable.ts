@@ -1,7 +1,6 @@
 import { arrayMove } from '@dnd-kit/sortable';
 import {
   getCoreRowModel,
-  getPaginationRowModel,
   useReactTable,
   type ColumnDef,
   type ColumnOrderState,
@@ -56,6 +55,7 @@ export function useActivityGridColumnTable({
     sortedData,
     pagination,
     onPaginationChange,
+    listTotalItems,
     userMap,
     handleHeaderSort,
   } = core;
@@ -155,7 +155,11 @@ export function useActivityGridColumnTable({
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
+    manualPagination: true,
+    pageCount: Math.max(
+      1,
+      Math.ceil(listTotalItems / Math.max(1, pagination.pageSize))
+    ),
     autoResetPageIndex: false,
     getRowId: (row) => String(row.id),
     meta: { userMap, handleHeaderSort },

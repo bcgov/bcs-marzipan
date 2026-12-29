@@ -25,3 +25,13 @@ export const activityListPageResponseSchema = z.object({
 export type ActivityListPageResponse = z.infer<
   typeof activityListPageResponseSchema
 >;
+
+export const activityListIdsResponseSchema = z.object({
+  ids: z.array(z.number().int()),
+  totalItems: z.number().int().nonnegative(),
+  capped: z.boolean(),
+});
+
+export type ActivityListIdsResponse = z.infer<
+  typeof activityListIdsResponseSchema
+>;

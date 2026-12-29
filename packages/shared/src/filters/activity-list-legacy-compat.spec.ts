@@ -36,6 +36,13 @@ describe('filterStateExcludesLegacyRows', () => {
 });
 
 describe('activityListQueryExcludesLegacyRows', () => {
+  it('returns true when activityIds scope is present', () => {
+    expect(activityListQueryExcludesLegacyRows({ activityIds: [] })).toBe(true);
+    expect(activityListQueryExcludesLegacyRows({ activityIds: [1] })).toBe(
+      true
+    );
+  });
+
   it('returns true for tagIds in query', () => {
     expect(activityListQueryExcludesLegacyRows({ tagIds: [3] })).toBe(true);
   });

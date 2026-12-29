@@ -71,6 +71,10 @@ export interface ResolveActivityListSearchTerminalUiStateInput {
   legacyExcludedByFilters: boolean;
   /** Draft keyword differs from committed list search (debounce in flight). */
   searchPending?: boolean;
+  /** List query data matches the current filter/search key. */
+  listResultsReady?: boolean;
+  /** Terminal probe data matches the current filter/search key. */
+  probeResultsReady?: boolean;
 }
 
 export interface ActivityListSearchTerminalUiState {
@@ -102,10 +106,13 @@ export function resolveActivityListSearchTerminalUiState(
     legacyWouldBeActive,
     legacyExcludedByFilters,
     searchPending = false,
+    listResultsReady = true,
+    probeResultsReady = true,
   } = input;
 
   const emptySearch = debouncedSearchTrimmed === '';
-  const searchTotalsReliable = !searchPending;
+  const searchTotalsReliable =
+    !searchPending && listResultsReady && probeResultsReady;
   const showLegacyExcludedMessage =
     legacyWouldBeActive &&
     legacyExcludedByFilters &&

@@ -7,14 +7,22 @@ import {
 
 describe('buildActivityListKeywordSqlConditions', () => {
   it('returns a single OR prefilter for general keywords', () => {
-    const conditions = buildActivityListKeywordSqlConditions('stake', {
-      kind: 'none',
-    });
+    const conditions = buildActivityListKeywordSqlConditions(
+      'stake',
+      { kind: 'none' },
+      {
+        permissions: ['activities.view', 'activities.lookAhead.view'],
+        roleName: 'Editor',
+      }
+    );
     expect(conditions).toHaveLength(1);
   });
 
   it('builds a composite match expression for general keywords', () => {
-    const matchSql = buildActivityListKeywordMatchSql('stakeholders');
+    const matchSql = buildActivityListKeywordMatchSql('stakeholders', {
+      permissions: ['activities.view', 'activities.lookAhead.view'],
+      roleName: 'Editor',
+    });
     expect(matchSql.queryChunks.length).toBeGreaterThanOrEqual(3);
   });
 

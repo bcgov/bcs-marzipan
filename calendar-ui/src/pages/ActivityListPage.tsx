@@ -2,7 +2,10 @@ import { ChevronDown, Plus } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { PERMISSIONS } from '@corpcal/shared';
+import {
+  ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
+  PERMISSIONS,
+} from '@corpcal/shared';
 import type { TeamListItem } from '@corpcal/shared/api/types';
 import {
   ActivityTable,
@@ -418,6 +421,10 @@ const ActivityListPageContent = () => {
         <div className="mt-0 flex min-h-0 min-w-0 flex-1 flex-col">
           <ActivityTable
             {...tableProps}
+            watchlistScopeBlocked={
+              activeTab === 'favourites' &&
+              favouriteActivityIds.length > ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX
+            }
             includeLegacy={activeTab === 'all'}
             activeSavedFilter={activeSavedFilter}
             onActiveSavedFilterChange={setActiveSavedFilter}

@@ -59,6 +59,8 @@ export const activities = pgTable(
     // Overview and approval
     title: varchar('title', { length: 255 }).notNull(),
     summary: text('summary').notNull(),
+    /** Plain text from TipTap summary; maintained on write for list keyword search. */
+    summaryPlainText: text('summary_plain_text'),
     significance: text('significance'),
     isIssue: boolean('is_issue').notNull().default(false),
 
@@ -91,6 +93,8 @@ export const activities = pgTable(
 
     // Look Ahead
     executiveSummary: text('executive_summary'), // maps to legacy HqComments field
+    /** Plain text from TipTap executive summary; maintained on write for list keyword search. */
+    executiveSummaryPlainText: text('executive_summary_plain_text'),
     lookAheadStatus: varchar('look_ahead_status', { length: 50 }), // 'none', 'new', 'changed'  maps to legacy HqStatusId field
     lookAheadSection: varchar('look_ahead_section', { length: 50 }), // 'events', 'issues', 'news', 'awareness' maps to legacy HqSection integer (abs)
     lookAheadSectionIsManual: boolean('look_ahead_section_is_manual')

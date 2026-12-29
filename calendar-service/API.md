@@ -161,6 +161,23 @@ Detail (`GET /activities/:id`) always includes public fields; operational fields
 
 Internal/report callers still use unpaginated `ActivitiesService.findAll`. HTTP `GET /activities` always returns the paginated shape above.
 
+**`GET /activities/ids`** — same query parameters as `GET /activities` (except pagination is ignored). Returns up to **500** current-activity ids in list sort order for bulk selection:
+
+```json
+{
+  "success": true,
+  "data": {
+    "ids": [1, 2, 3],
+    "totalItems": 42,
+    "capped": false
+  }
+}
+```
+
+Legacy rows are excluded. `activityIds` and `flagAssigneeUserIds` query arrays are limited to 500 entries.
+
+**Keyword search** matches persisted `summary_plain_text` / `executive_summary_plain_text` (maintained on activity write) for TipTap parity; callers without Look Ahead view permission do not search those fields.
+
 Example list item:
 
 ```json
