@@ -1,5 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
 
 import { DEFAULT_ACTIVITY_FILTER_STATE } from '@corpcal/shared';
 import { clearStrictModeScrollRestoreFallback } from '@/lib/activity-list-scroll-restore';
@@ -148,7 +150,12 @@ vi.mock('@/hooks/useFavourites', () => ({
 vi.mock('@/hooks/useCalendar', () => ({
   useActivityList: () => ({
     isPending: false,
-    data: mockActivities,
+    data: {
+      items: mockActivities,
+      totalItems: mockActivities.length,
+      page: 1,
+      limit: 25,
+    },
     isError: false,
     isFetching: false,
     refetch: vi.fn(),
@@ -198,6 +205,15 @@ vi.mock('@/hooks/useActivityGridLayoutPreferences', () => ({
   }),
 }));
 
+function renderActivityTable(ui: ReactElement = <ActivityTable />) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  );
+}
+
 describe('ActivityTable layout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -205,7 +221,7 @@ describe('ActivityTable layout', () => {
   });
 
   it('renders column headers', () => {
-    render(<ActivityTable />);
+    renderActivityTable();
 
     expect(
       screen.getByRole('columnheader', { name: /Overview/i })
@@ -229,7 +245,7 @@ describe('ActivityTable scroll state capture', () => {
   });
 
   it('captures page and focus activity when opening details', () => {
-    render(<ActivityTable />);
+    renderActivityTable();
 
     const title = screen.getByText('Test Activity 1');
     const row = title.closest('tr');
@@ -283,7 +299,7 @@ describe('ActivityTable scroll state capture', () => {
       .spyOn(window, 'cancelAnimationFrame')
       .mockImplementation(() => {});
 
-    render(<ActivityTable />);
+    renderActivityTable();
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
@@ -324,7 +340,7 @@ describe('ActivityTable scroll state capture', () => {
       .spyOn(window, 'cancelAnimationFrame')
       .mockImplementation(() => {});
 
-    render(<ActivityTable />);
+    renderActivityTable();
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
@@ -355,7 +371,7 @@ describe('ActivityTable scroll state capture', () => {
       })
     );
 
-    render(<ActivityTable />);
+    renderActivityTable();
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute(

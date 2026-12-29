@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX } from '../constants/activity-list-scope-limits';
+import { ACTIVITY_LIST_SORT_KEYS } from './activity-list-page.schema';
 import {
   commaSeparatedIntArray,
   commaSeparatedIntArrayPreserveEmpty,
@@ -77,7 +79,13 @@ export const filterActivitiesQuerySchema = z.object({
       val === undefined ? undefined : val === 'true'
     ),
   activityStatusIds: commaSeparatedIntArray(),
-  activityIds: commaSeparatedIntArrayPreserveEmpty(),
+  activityIds: commaSeparatedIntArrayPreserveEmpty().refine(
+    (val) =>
+      val === undefined || val.length <= ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
+    {
+      message: `activityIds supports at most ${ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} ids`,
+    }
+  ),
   leadTeamIds: commaSeparatedIntArray(),
   leadOrganizationIds: commaSeparatedIntArray(),
   /** Freeform or missing lead org (OR with catalog ids in `leadOrganizationIds`). */
@@ -88,7 +96,13 @@ export const filterActivitiesQuerySchema = z.object({
       val === undefined ? undefined : val === 'true'
     ),
   commsContactLeadUserIds: commaSeparatedIntArray(),
-  flagAssigneeUserIds: commaSeparatedIntArray(),
+  flagAssigneeUserIds: commaSeparatedIntArray().refine(
+    (val) =>
+      val === undefined || val.length <= ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX,
+    {
+      message: `flagAssigneeUserIds supports at most ${ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX} ids`,
+    }
+  ),
   sharedWithTeamIds: commaSeparatedIntArray(),
   eventPlannerLeadIds: commaSeparatedIntArray(),
   tagIds: commaSeparatedIntArray(),
@@ -122,6 +136,15 @@ export const filterActivitiesQuerySchema = z.object({
     .transform((val): boolean | undefined =>
       val === undefined ? undefined : val === 'true'
     ),
+  /** All-tab unified list: merge legacy import rows when filters allow. */
+  includeLegacy: z
+    .string()
+    .optional()
+    .transform((val): boolean | undefined =>
+      val === undefined ? undefined : val === 'true'
+    ),
+  sortKey: z.enum(ACTIVITY_LIST_SORT_KEYS).optional().default('startDate'),
+  sortDirection: z.enum(['asc', 'desc']).optional().default('asc'),
   page: z
     .string()
     .default('1')
@@ -200,6 +223,9 @@ export function serializeFilterActivitiesQueryParams(
 export const reportDataQuerySchema = filterActivitiesQuerySchema.omit({
   page: true,
   limit: true,
+  includeLegacy: true,
+  sortKey: true,
+  sortDirection: true,
 });
 
 export type ReportDataQueryParams = z.infer<typeof reportDataQuerySchema>;
@@ -290,3 +316,19 @@ export const lookAheadQuerySchema = z.object({
 });
 
 export type LookAheadQuery = z.infer<typeof lookAheadQuerySchema>;
+
+/** Activity list terminal search probe (keyword + tab/panel scope). */
+export const activityTerminalSearchProbeQuerySchema =
+  reportDataQuerySchema.extend({
+    search: z.string().trim().min(1),
+    includeLegacy: z
+      .string()
+      .optional()
+      .transform((val): boolean | undefined =>
+        val === undefined ? undefined : val === 'true'
+      ),
+  });
+
+export type ActivityTerminalSearchProbeQueryParams = z.infer<
+  typeof activityTerminalSearchProbeQuerySchema
+>;

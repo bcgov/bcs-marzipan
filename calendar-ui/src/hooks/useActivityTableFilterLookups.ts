@@ -54,9 +54,13 @@ export function useActivityTableFilterLookups(canViewDeleted: boolean): {
     const completed = activityStatusesForFilter.find(
       (s) => s.name === 'completed'
     );
+    const archived = activityStatusesForFilter.find(
+      (s) => s.name === 'archived'
+    );
     const deleted = activityStatusesForFilter.find((s) => s.name === 'deleted');
     return {
       completedStatusId: completed?.id,
+      archivedStatusId: archived?.id,
       deletedStatusId: deleted?.id,
     };
   }, [activityStatusesForFilter]);

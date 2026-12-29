@@ -122,8 +122,12 @@ Array filters accept comma-separated values in the query string (e.g. `tagIds=1,
 | `isIssue`                       | boolean                 | Filter by issue flag                                                                                                                                                                                               |
 | `includeCompleted`              | boolean (`true`)        | Include completed-status activities. The list UI sets this when the scheduled date overlaps the past (unless status filter is non-terminal only) or when **Completed** is in `activityStatusIds`.                  |
 | `includeDeleted`                | boolean (`true`)        | Include deleted-status activities when **Deleted** is in `activityStatusIds`. Requires `activities.view.deleted` on the caller.                                                                                    |
-| `page`                          | integer                 | Page number (default `1`)                                                                                                                                                                                          |
-| `limit`                         | integer                 | Page size (default `20`, max `100`; not applied to unpaginated list responses today)                                                                                                                               |
+| `page`                          | integer                 | Page number (default `1`); **required** for the activity table list fetch                                                                                                                                          |
+| `limit`                         | integer                 | Page size (default `20`, max `100`)                                                                                                                                                                                |
+| `search`                        | string                  | Committed keyword search (list UI debounces ~400ms). Omitted or fewer than 3 characters applies no keyword constraint unless the term is a display-id / numeric id lookup intent.                                  |
+| `sortKey`                       | string                  | Table sort column key (default `startDate`); matches activity list column ids.                                                                                                                                     |
+| `sortDirection`                 | `asc` \| `desc`         | Sort direction (default `asc`).                                                                                                                                                                                    |
+| `includeLegacy`                 | boolean (`true`)        | When `true` and panel filters are legacy-compatible, merge archived **legacy** rows (`legacy_activities`) into the paginated list for the same date window, search, sort, and filters.                             |
 
 **Scheduled date window (`startDateFrom` / `startDateTo`):** bounds use **span overlap**, not containment. An activity matches when its scheduled range intersects the window: `activity.end >= startDateFrom` (when set) and `activity.start <= startDateTo` (when set). Either bound may be omitted for an open-ended window. `startDate` must be set; activities with no start date never match.
 
@@ -133,7 +137,21 @@ When `scheduledDateRangeOverlaps=true` (Activity List, Reports, and Look Ahead a
 
 Report data (`GET /reports/data/:type`) accepts the same filter fields except `page` and `limit`. Keyword `search` is **not** sent on report data fetch; the UI applies search client-side over the cached payload. Export endpoints (`GET /reports/export/:type/:format`) accept optional `search` and apply it server-side so PDF/CSV/XLSX match the filtered preview.
 
-**Response:** `200 OK` — each element is an **activity list item** (`_shape: "list"` when present). Audit timestamps:
+**Response:** `200 OK` — paginated envelope used by the activity table:
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [/* activity list items */],
+    "totalItems": 42,
+    "page": 1,
+    "limit": 20
+  }
+}
+```
+
+Each element in `items` is an **activity list item** (`_shape: "list"` when present). Negative `id` values indicate legacy/archived import rows. Audit timestamps on each item:
 
 - **`publicLastUpdatedDateTime` / `publicLastUpdatedBy`:** user-visible last updated (table sort, reports, stale reminders).
 - **`lastUpdatedDateTime` / `lastUpdatedBy`:** operational last updated (always present on list; use for integrators and for `ifUnmodifiedSince` when opening an activity to edit).
@@ -141,25 +159,41 @@ Report data (`GET /reports/data/:type`) accepts the same filter fields except `p
 
 Detail (`GET /activities/:id`) always includes public fields; operational fields are included when the caller may edit the activity.
 
+Internal/report callers still use unpaginated `ActivitiesService.findAll`. HTTP `GET /activities` always returns the paginated shape above.
+
+**`GET /activities/ids`** — same query parameters as `GET /activities` (except pagination is ignored). Returns up to **500** current-activity ids in list sort order for bulk selection:
+
 ```json
 {
   "success": true,
-  "data": [
-    {
-      "id": 1,
-      "displayId": "MIN-000001",
-      "title": "Activity Title",
-      "summary": "Activity description",
-      "category": ["Event"],
-      "categoryIds": [1],
-      "tags": [{ "id": "...", "text": "high-priority" }],
-      "lastUpdatedDateTime": "2026-04-27T16:45:00.000Z",
-      "lastUpdatedBy": 2,
-      "publicLastUpdatedDateTime": "2026-04-20T09:00:00.000Z",
-      "publicLastUpdatedBy": 2,
-      "createdDateTime": "2026-04-01T12:00:00.000Z"
-    }
-  ]
+  "data": {
+    "ids": [1, 2, 3],
+    "totalItems": 42,
+    "capped": false
+  }
+}
+```
+
+Legacy rows are excluded. `activityIds` and `flagAssigneeUserIds` query arrays are limited to 500 entries.
+
+**Keyword search** matches persisted `summary_plain_text` / `executive_summary_plain_text` (maintained on activity write) for TipTap parity; callers without Look Ahead view permission do not search those fields.
+
+Example list item:
+
+```json
+{
+  "id": 1,
+  "displayId": "MIN-000001",
+  "title": "Activity Title",
+  "summary": "Activity description",
+  "category": ["Event"],
+  "categoryIds": [1],
+  "tags": [{ "id": "...", "text": "high-priority" }],
+  "lastUpdatedDateTime": "2026-04-27T16:45:00.000Z",
+  "lastUpdatedBy": 2,
+  "publicLastUpdatedDateTime": "2026-04-20T09:00:00.000Z",
+  "publicLastUpdatedBy": 2,
+  "createdDateTime": "2026-04-01T12:00:00.000Z"
 }
 ```
 

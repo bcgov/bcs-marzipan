@@ -45,6 +45,7 @@ import { MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE } from '@/lib/ministry-tab-lead-
 import { ActivityTableEmptyState } from './ActivityTableEmptyState';
 import { ActivityTableFilters } from './ActivityTableFilters';
 import { ActivityTableLayout } from './ActivityTableLayout';
+import { ActivityTableSearchTerminalBar } from './ActivityTableSearchTerminalBar';
 
 export interface ActivityTableFrameProps {
   core: ActivityTableCore;
@@ -116,6 +117,16 @@ export function ActivityTableFrame({
     completedHiddenByStatusFilterNote,
     leadFilterConflictsWithMinistryTab,
     favouriteActivityIds,
+    watchlistScopeBlocked,
+    searchTerminalUi,
+    searchTerminalDeletedMatchCount,
+    searchTerminalDeletedMatchCountCapped,
+    listTotalItems,
+    activityListResultCount,
+    onSearchTerminalShow,
+    onSearchTerminalShowDeleted,
+    onSearchTerminalBarDismiss,
+    canViewDeleted,
     categoryOptions,
     statusOptions,
     tagOptions,
@@ -133,6 +144,22 @@ export function ActivityTableFrame({
   const tableSummaryOnClearFilters = hasActiveCriteria
     ? handleClearAllCriteria
     : undefined;
+
+  const showSearchTerminalBar =
+    searchTerminalUi.barVariant !== 'hidden' ||
+    searchTerminalUi.showLegacyExcludedFooter;
+
+  const searchTerminalBarOverlay = showSearchTerminalBar ? (
+    <ActivityTableSearchTerminalBar
+      ui={searchTerminalUi}
+      deletedMatchCount={searchTerminalDeletedMatchCount}
+      deletedMatchCountCapped={searchTerminalDeletedMatchCountCapped}
+      canViewDeleted={canViewDeleted}
+      onShow={onSearchTerminalShow}
+      onShowDeleted={onSearchTerminalShowDeleted}
+      onDismiss={onSearchTerminalBarDismiss}
+    />
+  ) : null;
 
   const filterBar = (
     <ActivityTableFilters
@@ -282,9 +309,16 @@ export function ActivityTableFrame({
       </span>
     ) : null;
 
+  const showingCountLabel =
+    activityListResultCount != null
+      ? activityListResultCount === 1
+        ? 'Showing 1 activity'
+        : `Showing ${activityListResultCount} activities`
+      : 'Showing — activities';
+
   const activityListFooter = (
     <TableContentSummary
-      count={sortedData.length}
+      count={activityListResultCount ?? 0}
       singularLabel="activity"
       pluralLabel="activities"
       showCount={false}
@@ -292,7 +326,7 @@ export function ActivityTableFrame({
         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           {bulkSelectionLeading ?? (
             <span className="shrink-0 leading-normal font-medium">
-              Showing {sortedData.length} activities
+              {showingCountLabel}
             </span>
           )}
           {filterSummary}
@@ -303,57 +337,79 @@ export function ActivityTableFrame({
     />
   );
 
-  const renderTableShell = (shellChildren: ReactNode) => (
-    <ManagementTableViewport>
-      {filterSection}
-      <ContentSection className="flex min-h-0 flex-1 flex-col">
-        {activityListFooter}
-        <ActivityTableLayout scrollRef={tableScrollRef}>
-          {shellChildren}
-        </ActivityTableLayout>
-      </ContentSection>
-    </ManagementTableViewport>
-  );
-
-  if (loading) {
-    return renderTableShell(
-      <div className="flex flex-col items-center justify-center gap-3 py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-        <span className="text-sm text-slate-600">Loading activities...</span>
-      </div>
-    );
-  }
-
   if (error) {
     return (
-      <div className="p-10">
-        <ErrorState
-          title="Failed to load activities"
-          message={getFriendlyErrorMessage(error)}
-          onRetry={refetchActivities}
-        />
-      </div>
+      <TooltipProvider delayDuration={400}>
+        <ManagementTableViewport>
+          {filterSection}
+          <div className="p-10">
+            <ErrorState
+              title="Failed to load activities"
+              message={getFriendlyErrorMessage(error)}
+              onRetry={refetchActivities}
+            />
+          </div>
+        </ManagementTableViewport>
+      </TooltipProvider>
     );
   }
 
-  if (data.length === 0) {
-    return renderTableShell(
-      <ActivityTableEmptyState
-        variant={
-          favouriteActivityIds !== undefined
-            ? 'no-favourites'
-            : hasActiveCriteria
-              ? 'no-filter-match'
+  const tableScrollContent = loading ? (
+    <div className="flex flex-col items-center justify-center gap-3 py-12">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      <span className="text-sm text-slate-600">Loading activities...</span>
+    </div>
+  ) : watchlistScopeBlocked ? (
+    <ActivityTableEmptyState variant="watchlist-over-limit" />
+  ) : filteredData.length === 0 && data.length === 0 ? (
+    <ActivityTableEmptyState
+      variant={
+        favouriteActivityIds !== undefined
+          ? 'no-favourites'
+          : hasActiveCriteria
+            ? 'no-filter-match'
+            : searchKeyword.trim() !== ''
+              ? 'no-search-match'
               : 'no-data'
-        }
-        onClearFilters={
-          hasActiveCriteria && favouriteActivityIds === undefined
-            ? handleClearAllCriteria
-            : undefined
-        }
-      />
-    );
-  }
+      }
+      onClearFilters={
+        hasActiveCriteria && favouriteActivityIds === undefined
+          ? handleClearAllCriteria
+          : undefined
+      }
+    />
+  ) : filteredData.length === 0 ? (
+    <ActivityTableEmptyState
+      variant={
+        favouriteActivityIds !== undefined
+          ? 'no-favourites'
+          : leadFilterConflictsWithMinistryTab ||
+              (hasActiveCriteria && searchKeyword.trim() === '')
+            ? 'no-filter-match'
+            : searchKeyword.trim() !== ''
+              ? 'no-search-match'
+              : hasActiveCriteria
+                ? 'no-filter-match'
+                : 'no-data'
+      }
+      conflictNote={
+        leadFilterConflictsWithMinistryTab
+          ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
+          : searchTerminalUi.barVariant === 'hiddenByStatusFilter'
+            ? 'Completed or archived activities may match your search but are hidden by your status filter.'
+            : completedHiddenByStatusFilterNote
+      }
+      onClearFilters={
+        hasActiveCriteria && favouriteActivityIds === undefined
+          ? handleClearAllCriteria
+          : undefined
+      }
+    />
+  ) : (
+    children
+  );
+
+  const showPagination = !loading && listTotalItems > 0;
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -361,39 +417,15 @@ export function ActivityTableFrame({
         {filterSection}
         <ContentSection className="flex min-h-0 flex-1 flex-col">
           {activityListFooter}
-          <ActivityTableLayout scrollRef={tableScrollRef}>
-            {filteredData.length === 0 ? (
-              <ActivityTableEmptyState
-                variant={
-                  favouriteActivityIds !== undefined
-                    ? 'no-favourites'
-                    : leadFilterConflictsWithMinistryTab ||
-                        (hasActiveCriteria && searchKeyword.trim() === '')
-                      ? 'no-filter-match'
-                      : searchKeyword.trim() !== ''
-                        ? 'no-search-match'
-                        : hasActiveCriteria
-                          ? 'no-filter-match'
-                          : 'no-data'
-                }
-                conflictNote={
-                  leadFilterConflictsWithMinistryTab
-                    ? MINISTRY_TAB_LEAD_FILTER_CONFLICT_NOTE
-                    : completedHiddenByStatusFilterNote
-                }
-                onClearFilters={
-                  hasActiveCriteria && favouriteActivityIds === undefined
-                    ? handleClearAllCriteria
-                    : undefined
-                }
-              />
-            ) : (
-              children
-            )}
+          <ActivityTableLayout
+            scrollRef={tableScrollRef}
+            bottomOverlay={searchTerminalBarOverlay}
+          >
+            {tableScrollContent}
           </ActivityTableLayout>
-          {filteredData.length > 0 && (
+          {showPagination && (
             <TablePagination
-              totalItems={sortedData.length}
+              totalItems={listTotalItems}
               page={pagination.pageIndex + 1}
               pageSize={pagination.pageSize}
               onPageChange={(page) =>

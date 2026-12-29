@@ -22,7 +22,6 @@ import {
 
 import {
   ACTIVITY_BULK_UPDATE_ROUTE_PERMISSIONS,
-  HYDRATION_PROFILES,
   PERMISSIONS,
   type AuthUser,
 } from '@corpcal/shared';
@@ -32,6 +31,7 @@ import type {
   GlobalActivityHistoryEntry,
 } from '@corpcal/shared/api';
 import {
+  activityTerminalSearchProbeQuerySchema,
   addActivityHistoryNoteRequestSchema,
   bulkUnshareActivitiesRequestSchema,
   bulkUpdateActivitiesRequestSchema,
@@ -44,6 +44,7 @@ import {
   restoreRequestSchema,
   softDeleteRequestSchema,
   updateActivityRequestSchema,
+  type ActivityTerminalSearchProbeQueryParams,
   type AddActivityHistoryNoteRequest,
   type BulkUnshareActivitiesRequest,
   type BulkUnshareActivitiesResult,
@@ -96,7 +97,8 @@ import {
 } from '../policy/guards/can-unshare-activity-team.guard';
 import { ActivityResponseRedactionInterceptor } from './interceptors/activity-response-redaction.interceptor';
 import { ActivitiesService } from './services/activities.service';
-import { hasActivityFindAllFilterFields } from './services/activity-find-all-filters';
+import { ActivityListPageService } from './services/activity-list-page.service';
+import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 
 @ApiTags('activities')
 @Controller('activities')
@@ -104,7 +106,11 @@ import { hasActivityFindAllFilterFields } from './services/activity-find-all-fil
 export class ActivitiesController {
   private readonly logger = new AppLogger(ActivitiesController.name);
 
-  constructor(private readonly activitiesService: ActivitiesService) {}
+  constructor(
+    private readonly activitiesService: ActivitiesService,
+    private readonly activityListPageService: ActivityListPageService,
+    private readonly terminalSearchProbeService: ActivityTerminalSearchProbeService
+  ) {}
 
   @ApiOperation({
     summary: 'Create activity',
@@ -223,24 +229,59 @@ export class ActivitiesController {
     @Query(new ZodValidationPipe(filterActivitiesQuerySchema))
     query: FilterActivitiesQueryParams,
     @RequestContext() ctx: RequestContextType
-  ): Promise<{ success: boolean; data: ActivityListItem[] }> {
-    // query is now validated and typed by ZodValidationPipe
-    // filterActivitiesQuerySchema has defaults for page/limit, so query will always have those
-    // Check if there are any actual filter fields (excluding pagination defaults)
-    const hasFilters = hasActivityFindAllFilterFields(query);
-    const filters = hasFilters ? query : undefined;
-    const results = await this.activitiesService.findAll(filters, ctx, {
-      profile: {
-        ...HYDRATION_PROFILES.list,
-        includeReviewDiff: true,
-      },
-      outputShape: 'list',
-      includeEditLocks: true,
-    });
+  ): Promise<{
+    success: boolean;
+    data: {
+      items: ActivityListItem[];
+      totalItems: number;
+      page: number;
+      limit: number;
+    };
+  }> {
+    const page = await this.activityListPageService.findPage(query, ctx);
     return {
       success: true,
-      data: results,
+      data: page,
     };
+  }
+
+  @ApiOperation({
+    summary: 'Resolve activity ids for current list filters',
+    description:
+      'Returns up to 500 current-activity ids matching the same filters and sort as GET /activities (for bulk selection).',
+  })
+  @ApiZodQueries(filterActivitiesQuerySchema)
+  @RequirePermission('activities.view')
+  @Get('ids')
+  async findMatchingIds(
+    @Query(new ZodValidationPipe(filterActivitiesQuerySchema))
+    query: FilterActivitiesQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{
+    success: boolean;
+    data: { ids: number[]; totalItems: number; capped: boolean };
+  }> {
+    const data = await this.activityListPageService.findMatchingIds(query, ctx);
+    return { success: true, data };
+  }
+
+  @ApiOperation({
+    summary: 'Probe terminal activities for list keyword search',
+    description:
+      'Returns completed/archived (and optionally deleted) activities matching a keyword within tab and panel scope. Used by the activity list search footer bar.',
+  })
+  @ApiZodQueries(activityTerminalSearchProbeQuerySchema)
+  @RequirePermission('activities.view')
+  @Get('terminal-search-probe')
+  async terminalSearchProbe(
+    @Query(new ZodValidationPipe(activityTerminalSearchProbeQuerySchema))
+    query: ActivityTerminalSearchProbeQueryParams,
+    @RequestContext() ctx: RequestContextType
+  ): Promise<{ success: boolean; data: unknown }> {
+    const data = await this.terminalSearchProbeService.probe(query, ctx, {
+      includeLegacy: query.includeLegacy === true,
+    });
+    return { success: true, data };
   }
 
   @ApiOperation({

@@ -80,6 +80,8 @@ export const createMockActivity = (overrides?: Partial<Activity>): Activity => {
     activityStatusId: 1,
     title: 'Test Activity',
     summary: 'Test summary',
+    summaryPlainText: null,
+    executiveSummaryPlainText: null,
     isIssue: false,
     isConfidential: false,
     significance: '',

@@ -92,6 +92,7 @@ import {
   buildReviewDiffLookups,
   buildReviewSnapshot,
   canonicalizeTranslationFields,
+  deriveActivityPlainTextFields,
   diffReviewFields,
   getEmptyReviewBaseline,
   isDeepEqual,
@@ -1671,6 +1672,10 @@ export class ActivitiesService {
       dateStatusId: dtoDateStatus ?? defaultDateTimeStatuses.dateStatusId,
       timeStatusId: dtoTimeStatus ?? defaultDateTimeStatuses.timeStatusId,
       translationsRequiredStatusId: dtoTranslationStatus ?? null,
+      ...deriveActivityPlainTextFields({
+        summary: activityRowWithoutDefaults.summary,
+        executiveSummary: activityRowWithoutDefaults.executiveSummary,
+      }),
     };
 
     await this.assertActivitySchedulingRules(
@@ -2072,9 +2077,15 @@ export class ActivitiesService {
         eq(activityStatuses.name, 'completed' satisfies ActivityStatusName)
       )
       .limit(1);
+    const [archivedStatus] = await this.databaseService.db
+      .select({ id: activityStatuses.id })
+      .from(activityStatuses)
+      .where(eq(activityStatuses.name, 'archived' satisfies ActivityStatusName))
+      .limit(1);
 
     const deletedStatusId = deletedStatus?.id;
     const completedStatusId = completedStatus?.id;
+    const archivedStatusId = archivedStatus?.id;
 
     const userPermissions = ctx?.user?.permissions;
     const canViewDeleted = resolveCanViewDeleted(userPermissions);
@@ -2090,6 +2101,7 @@ export class ActivitiesService {
         filters,
         deletedStatusId,
         completedStatusId,
+        archivedStatusId,
         allowIncludeDeleted,
         canViewDeleted,
         db: this.databaseService.db,
@@ -3057,6 +3069,28 @@ export class ActivitiesService {
         now,
       }),
     };
+
+    if (
+      updateData.summary !== undefined ||
+      updateData.executiveSummary !== undefined
+    ) {
+      const plain = deriveActivityPlainTextFields({
+        summary:
+          updateData.summary !== undefined
+            ? updateData.summary
+            : oldActivity.summary,
+        executiveSummary:
+          updateData.executiveSummary !== undefined
+            ? updateData.executiveSummary
+            : oldActivity.executiveSummary,
+      });
+      if (updateData.summary !== undefined) {
+        updateData.summaryPlainText = plain.summaryPlainText;
+      }
+      if (updateData.executiveSummary !== undefined) {
+        updateData.executiveSummaryPlainText = plain.executiveSummaryPlainText;
+      }
+    }
 
     const effectiveReleaseRow = {
       releaseSchedulingMode:

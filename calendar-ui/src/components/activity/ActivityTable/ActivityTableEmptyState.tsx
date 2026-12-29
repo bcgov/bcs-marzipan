@@ -1,5 +1,9 @@
 type ActivityTableEmptyStateVariant =
-  'no-data' | 'no-search-match' | 'no-filter-match' | 'no-favourites';
+  | 'no-data'
+  | 'no-search-match'
+  | 'no-filter-match'
+  | 'no-favourites'
+  | 'watchlist-over-limit';
 
 const EMPTY_MESSAGES: Record<
   ActivityTableEmptyStateVariant,
@@ -21,6 +25,11 @@ const EMPTY_MESSAGES: Record<
   'no-favourites': {
     title: 'No watchlist activities',
     description: 'Add an activity to your watchlist to find it here quickly.',
+  },
+  'watchlist-over-limit': {
+    title: 'Watchlist too large to list',
+    description:
+      'Your watchlist exceeds the activity limit for this view. Remove items from your watchlist or use another tab.',
   },
 };
 

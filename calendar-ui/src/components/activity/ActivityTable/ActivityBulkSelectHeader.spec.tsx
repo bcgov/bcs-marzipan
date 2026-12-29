@@ -10,6 +10,8 @@ function makeCore(
     sortedActivityIds: number[];
     selectedActivityCount: number;
     selectActivityIds: ReturnType<typeof vi.fn>;
+    selectAllMatchingActivities: ReturnType<typeof vi.fn>;
+    listTotalItems: number;
     clearSelection: ReturnType<typeof vi.fn>;
     teams: {
       id: number;
@@ -29,7 +31,11 @@ function makeCore(
       overrides.sortedActivityIds ?? sortedData.map((r) => r.id),
     selectedActivityCount: overrides.selectedActivityCount ?? 0,
     selectActivityIds: overrides.selectActivityIds ?? vi.fn(),
+    selectAllMatchingActivities:
+      overrides.selectAllMatchingActivities ??
+      vi.fn().mockResolvedValue(undefined),
     clearSelection: overrides.clearSelection ?? vi.fn(),
+    listTotalItems: overrides.listTotalItems ?? sortedData.length,
     pagination: { pageIndex: 0, pageSize: 25 },
     user: overrides.user ?? { teamIds: [] },
     teams: overrides.teams ?? [],
@@ -123,9 +129,7 @@ describe('ActivityBulkSelectHeader', () => {
     await user.click(
       screen.getByRole('button', { name: 'Select activities menu' })
     );
-    expect(
-      screen.getByRole('menuitem', { name: /All activities/ })
-    ).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /All matching/ })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Lead team' })).toBeTruthy();
   });
 

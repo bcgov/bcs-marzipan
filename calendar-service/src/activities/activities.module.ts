@@ -2,6 +2,7 @@ import { forwardRef, Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
+import { LegacyActivitiesModule } from '../legacy-activities/legacy-activities.module';
 import { LocksModule } from '../locks/locks.module';
 import { LookAheadPolicyModule } from '../look-ahead/look-ahead-policy.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -17,7 +18,9 @@ import { ActivityDisplayIdSyncService } from './services/activity-display-id-syn
 import { ActivityFlagsService } from './services/activity-flags.service';
 import { ActivityHistoryService } from './services/activity-history.service';
 import { ActivityJunctionService } from './services/activity-junction.service';
+import { ActivityListPageService } from './services/activity-list-page.service';
 import { ActivityMapperService } from './services/activity-mapper.service';
+import { ActivityTerminalSearchProbeService } from './services/activity-terminal-search-probe.service';
 import { ActivityUtilsService } from './services/activity-utils.service';
 
 @Module({
@@ -29,6 +32,7 @@ import { ActivityUtilsService } from './services/activity-utils.service';
     forwardRef(() => TeamsModule),
     LookAheadPolicyModule,
     forwardRef(() => NotificationsModule),
+    LegacyActivitiesModule,
   ],
   providers: [
     ActivityResponseRedactionInterceptor,
@@ -41,6 +45,8 @@ import { ActivityUtilsService } from './services/activity-utils.service';
     ActivityMapperService,
     ActivityUtilsService,
     ActivityDisplayIdSyncService,
+    ActivityListPageService,
+    ActivityTerminalSearchProbeService,
   ],
   controllers: [ActivitiesController, ActivityFlagsController],
   exports: [

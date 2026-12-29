@@ -13,9 +13,11 @@ import {
 } from '@/components/activity/ActivityTable/activityTableRow';
 
 import {
+  activityListQueryResetKey,
   buildOptimisticActivity,
   filterActivityRowsByFilters,
   filterActivityRowsByKeyword,
+  isActivityListServerKeywordSearchAuthoritative,
   normalizeListParams,
 } from './activity-query-utils';
 
@@ -75,6 +77,38 @@ function makeRow(overrides: Partial<ActivityTableRow> = {}): ActivityTableRow {
   };
 }
 
+describe('activityListQueryResetKey', () => {
+  it('ignores page-only changes', () => {
+    const a = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      sortKey: 'startDate',
+    });
+    const b = activityListQueryResetKey({
+      page: 3,
+      limit: 20,
+      sortKey: 'startDate',
+    });
+    expect(a).toBe(b);
+  });
+
+  it('changes when search or sort changes', () => {
+    const base = activityListQueryResetKey({ page: 1, limit: 20 });
+    const withSearch = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      search: 'summit',
+    });
+    const withSort = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      sortKey: 'activityId',
+    });
+    expect(withSearch).not.toBe(base);
+    expect(withSort).not.toBe(base);
+  });
+});
+
 describe('normalizeListParams', () => {
   it('returns empty object for no input', () => {
     expect(normalizeListParams()).toEqual({});
@@ -117,7 +151,7 @@ describe('normalizeListParams', () => {
     ).toEqual({});
   });
 
-  it('copies only includeCompleted and includeDeleted when params have extra keys', () => {
+  it('preserves pagination and archive flags for stable query keys', () => {
     const params = {
       includeCompleted: true,
       includeDeleted: false,
@@ -127,6 +161,8 @@ describe('normalizeListParams', () => {
     expect(normalizeListParams(params)).toEqual({
       includeCompleted: true,
       includeDeleted: false,
+      page: 1,
+      limit: 20,
     });
   });
 
@@ -153,14 +189,18 @@ describe('normalizeListParams', () => {
     ).toEqual({ sharedWithTeamIds: [1, 2, 3] });
   });
 
-  it('omits unsupported panel filter fields', () => {
+  it('includes panel filter fields for server-side list fetch', () => {
     expect(
       normalizeListParams({
         startDateFrom: '2025-01-01',
         startDateTo: '2025-01-31',
         activityStatusIds: [2],
-      } as Parameters<typeof normalizeListParams>[0])
-    ).toEqual({});
+      })
+    ).toEqual({
+      startDateFrom: '2025-01-01',
+      startDateTo: '2025-01-31',
+      activityStatusIds: [2],
+    });
   });
 });
 
@@ -634,6 +674,29 @@ describe('buildOptimisticActivity', () => {
     const result = buildOptimisticActivity(minimalExisting, update);
     expect(result).toEqual(minimalExisting);
     expect(result).not.toBe(minimalExisting);
+  });
+});
+
+describe('isActivityListServerKeywordSearchAuthoritative', () => {
+  it('is false for short committed keywords (client-only filter)', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('ab', 'ab', true)
+    ).toBe(false);
+  });
+
+  it('is true when committed keyword meets server search threshold', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abc', 'abc', false)
+    ).toBe(true);
+  });
+
+  it('is false while draft differs or fetch is in flight', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abcd', 'abc', false)
+    ).toBe(false);
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abc', 'abc', true)
+    ).toBe(false);
   });
 });
 

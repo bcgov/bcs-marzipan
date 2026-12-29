@@ -15,6 +15,43 @@ import {
   redactActivityResponse,
 } from '@corpcal/shared/utils';
 
+function redactActivityPayload(item: unknown, user: AuthUser): unknown {
+  if (isActivityResponsePayload(item) || isActivityListItemPayload(item)) {
+    return redactActivityResponse(item, user);
+  }
+  return item;
+}
+
+function isPaginatedActivityListData(data: unknown): data is {
+  items: unknown[];
+  totalItems: number;
+  page: number;
+  limit: number;
+} {
+  if (data === null || typeof data !== 'object') return false;
+  const o = data as Record<string, unknown>;
+  return (
+    Array.isArray(o.items) &&
+    typeof o.totalItems === 'number' &&
+    typeof o.page === 'number' &&
+    typeof o.limit === 'number'
+  );
+}
+
+function isTerminalProbeData(data: unknown): data is {
+  matches: unknown[];
+  legacyMatches: unknown[];
+  terminalMatchCount: number;
+} {
+  if (data === null || typeof data !== 'object') return false;
+  const o = data as Record<string, unknown>;
+  return (
+    Array.isArray(o.matches) &&
+    Array.isArray(o.legacyMatches) &&
+    typeof o.terminalMatchCount === 'number'
+  );
+}
+
 function redactSuccessDataBody(
   body: unknown,
   user: AuthUser | undefined
@@ -38,6 +75,29 @@ function redactSuccessDataBody(
     };
   }
 
+  if (isPaginatedActivityListData(data)) {
+    return {
+      ...envelope,
+      data: {
+        ...data,
+        items: data.items.map((item) => redactActivityPayload(item, user)),
+      },
+    };
+  }
+
+  if (isTerminalProbeData(data)) {
+    return {
+      ...envelope,
+      data: {
+        ...data,
+        matches: data.matches.map((item) => redactActivityPayload(item, user)),
+        legacyMatches: data.legacyMatches.map((item) =>
+          redactActivityPayload(item, user)
+        ),
+      },
+    };
+  }
+
   if (
     Array.isArray(data) &&
     data.length > 0 &&
@@ -45,11 +105,7 @@ function redactSuccessDataBody(
   ) {
     return {
       ...envelope,
-      data: data.map((item) =>
-        isActivityResponsePayload(item) || isActivityListItemPayload(item)
-          ? redactActivityResponse(item, user)
-          : item
-      ),
+      data: data.map((item) => redactActivityPayload(item, user)),
     };
   }
 

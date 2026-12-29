@@ -98,6 +98,7 @@ export interface BuildActivityFindAllConditionsOptions {
   filters: FilterActivitiesQueryParams;
   deletedStatusId: number | undefined;
   completedStatusId: number | undefined;
+  archivedStatusId: number | undefined;
   allowIncludeDeleted: boolean;
   /** Caller holds `activities.view.deleted` (explicit deleted status filters). */
   canViewDeleted: boolean;
@@ -211,6 +212,7 @@ export function buildActivityFindAllConditions(
     filters,
     deletedStatusId,
     completedStatusId,
+    archivedStatusId,
     allowIncludeDeleted,
     canViewDeleted,
     db,
@@ -239,8 +241,13 @@ export function buildActivityFindAllConditions(
     if (!allowIncludeDeleted && deletedStatusId !== undefined) {
       conditions.push(ne(activities.activityStatusId, deletedStatusId));
     }
-    if (filters.includeCompleted !== true && completedStatusId !== undefined) {
-      conditions.push(ne(activities.activityStatusId, completedStatusId));
+    if (filters.includeCompleted !== true) {
+      if (completedStatusId !== undefined) {
+        conditions.push(ne(activities.activityStatusId, completedStatusId));
+      }
+      if (archivedStatusId !== undefined) {
+        conditions.push(ne(activities.activityStatusId, archivedStatusId));
+      }
     }
   }
 
@@ -506,6 +513,11 @@ export function buildActivityFindAllConditions(
 
   if (
     filters.flagAssigneeUserIds != null &&
+    filters.flagAssigneeUserIds.length > 500 // matches ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX
+  ) {
+    conditions.push(sql`1 = 0`);
+  } else if (
+    filters.flagAssigneeUserIds != null &&
     filters.flagAssigneeUserIds.length > 0
   ) {
     conditions.push(
@@ -676,6 +688,10 @@ export function hasActivityFindAllFilterFields(
     query.city !== undefined ||
     query.isIssue !== undefined ||
     query.includeCompleted !== undefined ||
-    query.includeDeleted !== undefined
+    query.includeDeleted !== undefined ||
+    query.includeLegacy !== undefined ||
+    query.search !== undefined ||
+    query.sortKey !== undefined ||
+    query.sortDirection !== undefined
   );
 }

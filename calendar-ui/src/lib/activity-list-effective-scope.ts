@@ -1,3 +1,4 @@
+import { ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX } from '@corpcal/shared';
 import type { ReportDataQueryParams } from '@corpcal/shared/schemas';
 import type { ReportDataRequestParams } from '@/api/reportsApi';
 import {
@@ -15,8 +16,9 @@ import { hasMinistryTabLeadTeamFilterConflict } from '@/lib/ministry-tab-lead-fi
 export type { ActivityListTabValue };
 export { activityListTabDisplayLabel };
 
-/** Maximum watchlist activity IDs sent on report/list query strings. */
-export const ACTIVITY_LIST_WATCHLIST_IDS_MAX = 500;
+/** @deprecated Use ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX from `@corpcal/shared`. */
+export const ACTIVITY_LIST_WATCHLIST_IDS_MAX =
+  ACTIVITY_LIST_ACTIVITY_IDS_SCOPE_MAX;
 
 export type ActivityListTabServerScope = Partial<
   Pick<

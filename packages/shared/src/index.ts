@@ -7,6 +7,9 @@ export * from './activity-form-sections';
 export * from './activity-history-fields';
 export * from './datetime';
 export * from './filters/activity-archive-include';
+export * from './filters/activity-list-search-terminal';
+export * from './filters/activity-list-search-policy';
+export * from './filters/activity-list-legacy-compat';
 export * from './filters/activityFilterStateToQueryParams';
 export * from './filters/activity-filter-active';
 export * from './filters/activity-filter-date';
@@ -44,6 +47,8 @@ export * from './utils';
 
 // Constants - Centralized enum values and types
 export * from './constants/constants';
+export * from './constants/activity-list-sort-order';
+export * from './constants/activity-list-scope-limits';
 
 // Auth - Types, constants, and schemas for authentication and RBAC
 export * from './auth';

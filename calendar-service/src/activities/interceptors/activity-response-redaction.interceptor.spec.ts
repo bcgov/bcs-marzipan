@@ -3,7 +3,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { firstValueFrom, of } from 'rxjs';
 
 import { SYSTEM_ROLES, type AuthUser } from '@corpcal/shared';
-import { createMockActivityResponse } from '@corpcal/shared/test-utils';
+import {
+  createMockActivityListItem,
+  createMockActivityResponse,
+} from '@corpcal/shared/test-utils';
 
 import { ActivityResponseRedactionInterceptor } from './activity-response-redaction.interceptor';
 
@@ -158,6 +161,49 @@ describe('ActivityResponseRedactionInterceptor', () => {
       data: { notes: string };
     };
     expect(out.data.notes).toBe('secret');
+  });
+
+  it('redacts paginated list items envelope', async () => {
+    const item = createMockActivityListItem({
+      executiveSummary: 'secret exec',
+      lookAheadStatus: 'new',
+    });
+    const ctx = createContext(viewerNoGrants);
+    const handler = createHandler({
+      success: true,
+      data: { items: [item], totalItems: 1, page: 1, limit: 20 },
+    });
+
+    const out = (await firstValueFrom(interceptor.intercept(ctx, handler))) as {
+      data: {
+        items: { executiveSummary?: string; lookAheadStatus?: string }[];
+      };
+    };
+
+    expect(out.data.items[0].executiveSummary).toBeUndefined();
+    expect(out.data.items[0].lookAheadStatus).toBeUndefined();
+  });
+
+  it('redacts terminal search probe matches', async () => {
+    const item = createMockActivityListItem({
+      executiveSummary: 'secret',
+    });
+    const ctx = createContext(viewerNoGrants);
+    const handler = createHandler({
+      success: true,
+      data: {
+        terminalMatchCount: 1,
+        capped: false,
+        matches: [item],
+        legacyMatches: [],
+      },
+    });
+
+    const out = (await firstValueFrom(interceptor.intercept(ctx, handler))) as {
+      data: { matches: { executiveSummary?: string }[] };
+    };
+
+    expect(out.data.matches[0].executiveSummary).toBeUndefined();
   });
 
   it('does not treat empty data array as activity list', async () => {

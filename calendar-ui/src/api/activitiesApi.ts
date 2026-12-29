@@ -6,6 +6,10 @@ import type {
 } from '@corpcal/shared/api/types';
 import {
   serializeFilterActivitiesQueryParams,
+  type ActivityListIdsResponse,
+  type ActivityListPageResponse,
+  type ActivityTerminalSearchProbeQueryParams,
+  type ActivityTerminalSearchProbeResponse,
   type AddActivityHistoryNoteRequest,
   type BulkUnshareActivitiesRequest,
   type BulkUnshareActivitiesResult,
@@ -26,28 +30,76 @@ const logger = createLogger('ActivitiesAPI');
 
 // NOTE: previous client-side normalization was removed — backend now provides canonical shape
 
+export async function fetchActivityListPage(
+  filters?: Partial<FilterActivitiesQueryParams>
+): Promise<ActivityListPageResponse> {
+  const params = serializeFilterActivitiesQueryParams(filters);
+  const res = await api.get<{
+    success: boolean;
+    data: ActivityListPageResponse;
+  }>('/activities', {
+    params,
+  });
+  if (res.data?.data?.items) {
+    return res.data.data;
+  }
+  logger.error('Unexpected activity list page response');
+  return { items: [], totalItems: 0, page: 1, limit: 20 };
+}
+
+export async function fetchActivityListMatchingIds(
+  filters?: Partial<FilterActivitiesQueryParams>,
+  signal?: AbortSignal
+): Promise<ActivityListIdsResponse> {
+  const params = serializeFilterActivitiesQueryParams(filters);
+  const res = await api.get<{
+    success: boolean;
+    data: ActivityListIdsResponse;
+  }>('/activities/ids', { params, signal });
+  return (
+    res.data?.data ?? {
+      ids: [],
+      totalItems: 0,
+      capped: false,
+    }
+  );
+}
+
+/** @deprecated Use fetchActivityListPage; returns items only for legacy call sites. */
 export async function fetchActivities(
   filters?: Partial<FilterActivitiesQueryParams>
 ): Promise<ActivityListItem[]> {
-  const params = serializeFilterActivitiesQueryParams(filters);
-  const res = await api.get<{ success: boolean; data: ActivityListItem[] }>(
-    '/activities',
-    {
-      params,
-    }
-  );
-  // Handle different response structures
-  if (res.data && res.data.data) {
-    return res.data.data;
-  }
+  const page = await fetchActivityListPage(filters);
+  return page.items;
+}
 
-  // If the response is directly an array
-  if (Array.isArray(res.data)) {
-    return res.data;
+export async function fetchActivityTerminalSearchProbe(
+  filters: Partial<ActivityTerminalSearchProbeQueryParams>,
+  signal?: AbortSignal
+): Promise<ActivityTerminalSearchProbeResponse> {
+  const { search, includeLegacy, ...rest } = filters;
+  if (search == null || search.trim() === '') {
+    return {
+      terminalMatchCount: 0,
+      capped: false,
+      matches: [],
+      legacyMatches: [],
+    };
   }
-
-  logger.error('Unexpected API response structure');
-  return [];
+  const params = {
+    ...serializeFilterActivitiesQueryParams({
+      ...rest,
+      page: 1,
+      limit: 100,
+    }),
+    search: search.trim(),
+    ...(includeLegacy === true ? { includeLegacy: 'true' } : {}),
+  };
+  const res = await api.get<{
+    success: boolean;
+    data: ActivityTerminalSearchProbeResponse;
+  }>('/activities/terminal-search-probe', { params, signal });
+  return res.data.data;
 }
 
 export async function fetchActivity(id: number): Promise<ActivityResponse> {

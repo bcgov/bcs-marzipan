@@ -5,8 +5,11 @@ import type {
 import { pacificDayKey } from '../datetime/calendar';
 import { isDateRangeActive } from './activity-filter-date';
 
-/** Terminal statuses excluded from default list fetch (extend with `archived` later). */
-export const DEFAULT_TERMINAL_ACTIVITY_STATUS_NAMES = ['completed'] as const;
+/** Terminal statuses excluded from default list fetch when archive is not widened. */
+export const DEFAULT_TERMINAL_ACTIVITY_STATUS_NAMES = [
+  'completed',
+  'archived',
+] as const;
 
 export interface ActivityStatusArchiveIds {
   completedStatusId?: number;
@@ -77,9 +80,9 @@ export function resolveActivityArchiveQueryFlags(
   const { activityStatusIds } = filterState;
   const hasStatusFilter = activityStatusIds.length > 0;
 
-  const statusIncludesCompleted =
-    statusArchiveIds.completedStatusId != null &&
-    activityStatusIds.includes(statusArchiveIds.completedStatusId);
+  const statusIncludesCompleted = activityStatusIds.some((id) =>
+    terminalStatusIds(statusArchiveIds).includes(id)
+  );
   const statusIncludesDeleted =
     statusArchiveIds.deletedStatusId != null &&
     activityStatusIds.includes(statusArchiveIds.deletedStatusId);

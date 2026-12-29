@@ -1,5 +1,10 @@
 // /hooks/useCalendar.tsx (TanStack Query v5)
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import type {
@@ -7,6 +12,7 @@ import type {
   ActivityResponse,
 } from '@corpcal/shared/api/types';
 import type {
+  ActivityListPageResponse,
   AddActivityHistoryNoteRequest,
   BulkUnshareActivitiesRequest,
   BulkUpdateActivitiesRequest,
@@ -23,8 +29,8 @@ import {
   bulkUpdateActivities,
   createActivity,
   deleteActivity,
-  fetchActivities,
   fetchActivity,
+  fetchActivityListPage,
   requestDeleteActivity,
   restoreActivity,
   softDeleteActivity,
@@ -59,6 +65,7 @@ export type UseActivityListOptions = {
    * When true, skips interval polling ({@link LiveActivitySyncProvider} pushes invalidates).
    */
   suppressPollingWhileLive?: boolean;
+  enabled?: boolean;
 };
 
 // List — optional polling fallback when realtime is unavailable
@@ -72,10 +79,12 @@ export function useActivityList(
       ? false
       : ACTIVITY_LIST_REFETCH_FALLBACK_MS;
 
-  return useQuery<ActivityListItem[]>({
+  return useQuery<ActivityListPageResponse>({
     queryKey: ['activities', 'list', normalized],
-    queryFn: () => fetchActivities(normalized),
+    queryFn: () => fetchActivityListPage(normalized),
+    enabled: options?.enabled !== false,
     staleTime: ACTIVITY_LIST_STALE_TIME,
+    placeholderData: keepPreviousData,
     refetchInterval,
     refetchIntervalInBackground: false,
   });
@@ -120,15 +129,27 @@ export function useUpdateActivity() {
       const snapshot = qc.getQueriesData<ActivityListItem[]>({
         queryKey: ['activities', 'list'],
       });
-      qc.setQueriesData<ActivityListItem[]>(
+      qc.setQueriesData(
         { queryKey: ['activities', 'list'] },
-        (oldList) => {
-          if (!Array.isArray(oldList)) return oldList;
-          return oldList.map((item) =>
-            item.id === vars.id
-              ? buildOptimisticActivity(item, vars.data)
-              : item
-          );
+        (
+          oldList: ActivityListPageResponse | ActivityListItem[] | undefined
+        ) => {
+          if (oldList == null) return oldList;
+          if (Array.isArray(oldList)) {
+            return oldList.map((item) =>
+              item.id === vars.id
+                ? buildOptimisticActivity(item, vars.data)
+                : item
+            );
+          }
+          return {
+            ...oldList,
+            items: oldList.items.map((item) =>
+              item.id === vars.id
+                ? buildOptimisticActivity(item, vars.data)
+                : item
+            ),
+          };
         }
       );
       return { snapshot };
@@ -175,11 +196,23 @@ export function useDeleteActivity() {
       const snapshot = qc.getQueriesData<ActivityListItem[]>({
         queryKey: ['activities', 'list'],
       });
-      qc.setQueriesData<ActivityListItem[]>(
+      qc.setQueriesData(
         { queryKey: ['activities', 'list'] },
-        (oldList) => {
-          if (!Array.isArray(oldList)) return oldList;
-          return oldList.filter((item) => item.id !== id);
+        (
+          oldList: ActivityListPageResponse | ActivityListItem[] | undefined
+        ) => {
+          if (oldList == null) return oldList;
+          if (Array.isArray(oldList)) {
+            return oldList.filter((item) => item.id !== id);
+          }
+          const hadRow = oldList.items.some((item) => item.id === id);
+          return {
+            ...oldList,
+            items: oldList.items.filter((item) => item.id !== id),
+            totalItems: hadRow
+              ? Math.max(0, oldList.totalItems - 1)
+              : oldList.totalItems,
+          };
         }
       );
       return { snapshot };

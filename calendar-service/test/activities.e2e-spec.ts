@@ -25,6 +25,30 @@ import {
 const E2E_LEAD_TEAM_ID = 2;
 const E2E_LOGIN_USER_ID = 18;
 
+type ActivityListGetItem = {
+  id: number;
+  activityStatus?: string;
+  title?: string;
+};
+
+function activityListItemsFromGetBody(body: {
+  data?: unknown;
+}): ActivityListGetItem[] {
+  const data = body.data;
+  if (
+    data != null &&
+    typeof data === 'object' &&
+    'items' in data &&
+    Array.isArray(data.items)
+  ) {
+    return (data as { items: ActivityListGetItem[] }).items;
+  }
+  if (Array.isArray(data)) {
+    return data as ActivityListGetItem[];
+  }
+  return [];
+}
+
 /** Activity create payload valid for thomas.garcia against seeded DB. */
 function createE2eActivityRequest(
   overrides?: Partial<CreateActivityRequest>
@@ -122,9 +146,8 @@ describe('ActivitiesController (API integration)', () => {
     const listRes = await createAuthRequest(app, accessToken)
       .get('/activities')
       .expect(200);
-    const data = listRes.body?.data as
-      Array<{ id: number; activityStatus?: string }> | undefined;
-    if (Array.isArray(data) && data.length > 0) {
+    const data = activityListItemsFromGetBody(listRes.body);
+    if (data.length > 0) {
       const patchable = data.find(
         (a) =>
           a.activityStatus !== 'Delete requested' &&
@@ -187,27 +210,31 @@ describe('ActivitiesController (API integration)', () => {
     it('should return all activities', () => {
       return createAuthRequest(app, accessToken)
         .get('/activities')
+        .query({ page: 1, limit: 20 })
         .expect(200)
         .expect((res) => {
           expect(res.body).toHaveProperty('success', true);
-          expect(res.body).toHaveProperty('data');
-          expect(Array.isArray(res.body.data)).toBe(true);
-          expect(res.body.data.length).toBeGreaterThan(0);
+          expect(res.body.data).toMatchObject({
+            items: expect.any(Array),
+            totalItems: expect.any(Number),
+            page: 1,
+            limit: 20,
+          });
+          expect(res.body.data.items.length).toBeGreaterThan(0);
         });
     });
 
     it('should filter activities by title', () => {
       return createAuthRequest(app, accessToken)
         .get('/activities')
-        .query({ title: 'Integration Test' })
+        .query({ title: 'Integration Test', page: 1, limit: 50 })
         .expect(200)
         .expect((res) => {
           expect(res.body).toHaveProperty('success', true);
-          expect(res.body).toHaveProperty('data');
-          expect(Array.isArray(res.body.data)).toBe(true);
-          // All returned activities should have the search term in their title
-          res.body.data.forEach((activity: any) => {
-            expect(activity.title.toLowerCase()).toContain('integration test');
+          const items = activityListItemsFromGetBody(res.body);
+          expect(items.length).toBeGreaterThan(0);
+          items.forEach((activity) => {
+            expect(activity.title?.toLowerCase()).toContain('integration test');
           });
         });
     });
@@ -218,12 +245,107 @@ describe('ActivitiesController (API integration)', () => {
         .query({
           startDateFrom: '2025-01-01',
           startDateTo: '2025-12-31',
+          page: 1,
+          limit: 20,
         })
         .expect(200)
         .expect((res) => {
           expect(res.body).toHaveProperty('success', true);
-          expect(res.body).toHaveProperty('data');
-          expect(Array.isArray(res.body.data)).toBe(true);
+          expect(Array.isArray(activityListItemsFromGetBody(res.body))).toBe(
+            true
+          );
+        });
+    });
+
+    it('accepts includeLegacy on paginated list', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          includeLegacy: 'true',
+          startDateFrom: '2000-01-01',
+          startDateTo: '2030-12-31',
+          page: 1,
+          limit: 5,
+          sortKey: 'startDate',
+          sortDirection: 'asc',
+        })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body.data).toMatchObject({
+            items: expect.any(Array),
+            totalItems: expect.any(Number),
+            page: 1,
+            limit: 5,
+          });
+        });
+    });
+
+    it('filters list by committed search keyword (tag match)', async () => {
+      const uniqueTitle = 'E2E List Search Tag Only Title';
+      const createRes = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(
+          createE2eActivityRequest({
+            title: uniqueTitle,
+            summary: 'Summary without the tag token in narrative fields.',
+            tagIds: [1],
+          })
+        )
+        .expect(201);
+      const activityId = createRes.body.data.id as number;
+
+      const searchRes = await createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          search: 'HQ-EV',
+          page: 1,
+          limit: 50,
+        })
+        .expect(200);
+
+      const items = activityListItemsFromGetBody(searchRes.body);
+      expect(items.some((row) => row.id === activityId)).toBe(true);
+      expect(
+        (searchRes.body.data as { totalItems: number }).totalItems
+      ).toBeGreaterThan(0);
+    });
+
+    it('sorts list by activityId descending', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          page: 1,
+          limit: 10,
+          sortKey: 'activityId',
+          sortDirection: 'desc',
+        })
+        .expect(200)
+        .expect((res) => {
+          const items = activityListItemsFromGetBody(res.body);
+          expect(items.length).toBeGreaterThan(1);
+          for (let i = 1; i < items.length; i += 1) {
+            expect(items[i - 1].id).toBeGreaterThanOrEqual(items[i].id);
+          }
+        });
+    });
+
+    it('returns terminal search probe payload for keyword search', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities/terminal-search-probe')
+        .query({
+          search: 'Integration Test',
+          startDateFrom: '2000-01-01',
+          startDateTo: '2030-12-31',
+        })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body).toMatchObject({ success: true });
+          expect(res.body.data).toMatchObject({
+            terminalMatchCount: expect.any(Number),
+            capped: expect.any(Boolean),
+            matches: expect.any(Array),
+            legacyMatches: expect.any(Array),
+          });
         });
     });
   });
