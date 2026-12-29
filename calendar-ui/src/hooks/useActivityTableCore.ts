@@ -24,6 +24,10 @@ import {
   type ActivityTableRow,
 } from '@/components/activity/ActivityTable/activityTableRow';
 import {
+  compareActivityRowsByLevels,
+  resolveActivityTableSortLevels,
+} from '@/components/activity/ActivityTable/activityTableSort';
+import {
   ACTIVITY_SORT_COLUMNS,
   DEFAULT_SORT_DIRECTION,
   DEFAULT_SORT_KEY,
@@ -56,7 +60,9 @@ import { useSavedFilters } from '@/hooks/useSavedFilters';
 import { buildValidFilterLookupsFromOptions } from '@/lib/activity-filter-lookups';
 import { COMPLETED_HIDDEN_BY_STATUS_FILTER_NOTE } from '@/lib/activity-list-filter-messages';
 import {
+  activityListQueryResetKey,
   filterActivityRowsByKeyword,
+  isActivityListServerKeywordSearchAuthoritative,
   type ActivityListQueryParams,
 } from '@/lib/activity-query-utils';
 import { buildActivityTableFilterSummaryDetails } from '@/lib/activity-table-summary-bar-state';
@@ -122,8 +128,9 @@ const MAX_BULK_SELECTION = 100;
 
 /**
  * Shared orchestration for every activity grid layout: permissions, filters,
- * saved filters, the activity query, client-side filtering and sorting,
- * pagination, bulk selection and actions, watchlist, and flags.
+ * saved filters, server-side paginated list fetch (sort and committed search),
+ * draft keyword filtering on the current page, terminal overlay row sort when
+ * merged, pagination, bulk selection and actions, watchlist, and flags.
  *
  * Grid layouts supply only their column definitions and table markup; all
  * behaviour below stays identical across layouts.
@@ -478,67 +485,21 @@ export function useActivityTableCore({
     favouriteActivityIds,
   ]);
 
-  const sameNumericArray = (
-    a: number[] | undefined,
-    b: number[] | undefined
-  ): boolean =>
-    (a == null && b == null) ||
-    (a != null &&
-      b != null &&
-      a.length === b.length &&
-      a.every((id, i) => id === b[i]));
-
-  // Reset to first page when user changes filters so results match expectations
-  const prevFiltersRef = useRef(activityFilters);
+  const listQueryResetKey = useMemo(
+    () => activityListQueryResetKey(activityFilters),
+    [activityFilters]
+  );
+  const listQueryResetKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    const prev = prevFiltersRef.current;
-    const same =
-      prev.includeCompleted === activityFilters.includeCompleted &&
-      prev.includeDeleted === activityFilters.includeDeleted &&
-      sameNumericArray(prev.leadTeamIds, activityFilters.leadTeamIds) &&
-      sameNumericArray(
-        prev.commsContactLeadUserIds,
-        activityFilters.commsContactLeadUserIds
-      ) &&
-      sameNumericArray(
-        prev.sharedWithTeamIds,
-        activityFilters.sharedWithTeamIds
-      ) &&
-      sameNumericArray(
-        prev.flagAssigneeUserIds,
-        activityFilters.flagAssigneeUserIds
-      );
-    if (!same) {
-      prevFiltersRef.current = activityFilters;
+    if (listQueryResetKeyRef.current === null) {
+      listQueryResetKeyRef.current = listQueryResetKey;
+      return;
+    }
+    if (listQueryResetKeyRef.current !== listQueryResetKey) {
+      listQueryResetKeyRef.current = listQueryResetKey;
       setPageIndex(0);
     }
-  }, [activityFilters]);
-
-  const prevCommittedSearchRef = useRef(committedSearch);
-  const prevFilterStateRef = useRef(filterState);
-  useEffect(() => {
-    if (prevCommittedSearchRef.current !== committedSearch) {
-      prevCommittedSearchRef.current = committedSearch;
-      setPageIndex(0);
-    }
-  }, [committedSearch]);
-  useEffect(() => {
-    if (
-      JSON.stringify(prevFilterStateRef.current) !== JSON.stringify(filterState)
-    ) {
-      prevFilterStateRef.current = filterState;
-      setPageIndex(0);
-    }
-  }, [filterState]);
-
-  const prevSortRef = useRef({ sortKey, sortDirection });
-  useEffect(() => {
-    const prev = prevSortRef.current;
-    if (prev.sortKey !== sortKey || prev.sortDirection !== sortDirection) {
-      prevSortRef.current = { sortKey, sortDirection };
-      setPageIndex(0);
-    }
-  }, [sortKey, sortDirection]);
+  }, [listQueryResetKey]);
 
   const { isSocketConnected } = useLiveActivitySyncContext();
 
@@ -592,6 +553,12 @@ export function useActivityTableCore({
 
   const listTotalItems = activitiesQuery.data?.totalItems ?? 0;
 
+  const searchPending = useMemo(() => {
+    const draft = searchKeyword.trim();
+    const committed = committedSearch.trim();
+    return draft !== committed && shouldRunActivityListDebouncedSearch(draft);
+  }, [searchKeyword, committedSearch]);
+
   const terminalSearchTabScope = useMemo(
     () => ({
       ...(leadTeamIds !== undefined &&
@@ -639,30 +606,21 @@ export function useActivityTableCore({
 
   const applyHybridKeyword = useCallback(
     (rows: ActivityTableRow[]) => {
-      const draft = searchKeyword.trim();
-      const committed = committedSearch.trim();
-      if (
-        draft !== '' &&
-        draft !== committed &&
-        shouldRunActivityListDebouncedSearch(draft)
-      ) {
-        return filterActivityRowsByKeyword(rows, searchKeyword);
+      if (searchKeyword.trim() === '') {
+        return rows;
       }
       if (
-        committed !== '' &&
-        activitiesQuery.isFetching &&
-        activitiesQuery.isPlaceholderData
+        isActivityListServerKeywordSearchAuthoritative(
+          searchKeyword,
+          committedSearch,
+          activitiesQuery.isFetching
+        )
       ) {
-        return filterActivityRowsByKeyword(rows, committed);
+        return rows;
       }
-      return rows;
+      return filterActivityRowsByKeyword(rows, searchKeyword);
     },
-    [
-      searchKeyword,
-      committedSearch,
-      activitiesQuery.isFetching,
-      activitiesQuery.isPlaceholderData,
-    ]
+    [searchKeyword, committedSearch, activitiesQuery.isFetching]
   );
 
   const baseFilteredData = useMemo(
@@ -670,7 +628,31 @@ export function useActivityTableCore({
     [serverRows, applyHybridKeyword]
   );
 
-  const activeMatchCount = baseFilteredData.length;
+  const activityListResultCount = useMemo(() => {
+    if (activitiesQuery.data == null) return null;
+    const draft = searchKeyword.trim();
+    if (draft === '') {
+      return activitiesQuery.data.totalItems;
+    }
+    if (
+      isActivityListServerKeywordSearchAuthoritative(
+        searchKeyword,
+        committedSearch,
+        activitiesQuery.isFetching
+      )
+    ) {
+      return activitiesQuery.data.totalItems;
+    }
+    return baseFilteredData.length;
+  }, [
+    activitiesQuery.data,
+    searchKeyword,
+    committedSearch,
+    activitiesQuery.isFetching,
+    baseFilteredData.length,
+  ]);
+
+  const activeMatchCount = listTotalItems;
 
   const statusFilterHidesProbeMatches = useMemo(() => {
     if (terminalSearchProbe.terminalMatchCount === 0) return false;
@@ -701,6 +683,7 @@ export function useActivityTableCore({
         statusFilterHidesProbeMatches,
         legacyWouldBeActive,
         legacyExcludedByFilters,
+        searchPending,
       }),
     [
       terminalSearchProbe.debouncedSearch,
@@ -716,6 +699,7 @@ export function useActivityTableCore({
       statusFilterHidesProbeMatches,
       legacyWouldBeActive,
       legacyExcludedByFilters,
+      searchPending,
     ]
   );
 
@@ -760,7 +744,23 @@ export function useActivityTableCore({
   const effectiveSortDirection =
     sortKey !== null ? sortDirection : DEFAULT_SORT_DIRECTION;
 
-  const sortedData = filteredData;
+  const sortedData = useMemo(() => {
+    if (terminalOverlayRows.length === 0) {
+      return filteredData;
+    }
+    const levels = resolveActivityTableSortLevels(
+      effectiveSortKey,
+      effectiveSortDirection
+    );
+    return [...filteredData].sort((a, b) =>
+      compareActivityRowsByLevels(a, b, levels)
+    );
+  }, [
+    filteredData,
+    terminalOverlayRows.length,
+    effectiveSortKey,
+    effectiveSortDirection,
+  ]);
 
   const sortedActivityIds = useMemo(
     () => sortedData.map((row) => row.id),
@@ -1196,6 +1196,7 @@ export function useActivityTableCore({
 
     searchTerminalUi,
     listTotalItems,
+    activityListResultCount,
     searchTerminalDeletedMatchCount: terminalSearchProbe.deletedMatchCount,
     searchTerminalDeletedMatchCountCapped:
       terminalSearchProbe.deletedMatchCountCapped,

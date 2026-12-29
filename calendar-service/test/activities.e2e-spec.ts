@@ -256,6 +256,29 @@ describe('ActivitiesController (API integration)', () => {
           );
         });
     });
+
+    it('accepts includeLegacy on paginated list', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          includeLegacy: 'true',
+          startDateFrom: '2000-01-01',
+          startDateTo: '2030-12-31',
+          page: 1,
+          limit: 5,
+          sortKey: 'startDate',
+          sortDirection: 'asc',
+        })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body.data).toMatchObject({
+            items: expect.any(Array),
+            totalItems: expect.any(Number),
+            page: 1,
+            limit: 5,
+          });
+        });
+    });
   });
 
   describe('/activities/:id (GET)', () => {

@@ -69,6 +69,8 @@ export interface ResolveActivityListSearchTerminalUiStateInput {
   legacyWouldBeActive: boolean;
   /** Panel filters exclude legacy rows from the unified list. */
   legacyExcludedByFilters: boolean;
+  /** Draft keyword differs from committed list search (debounce in flight). */
+  searchPending?: boolean;
 }
 
 export interface ActivityListSearchTerminalUiState {
@@ -99,9 +101,11 @@ export function resolveActivityListSearchTerminalUiState(
     statusFilterHidesProbeMatches,
     legacyWouldBeActive,
     legacyExcludedByFilters,
+    searchPending = false,
   } = input;
 
   const emptySearch = debouncedSearchTrimmed === '';
+  const searchTotalsReliable = !searchPending;
   const showLegacyExcludedMessage =
     legacyWouldBeActive &&
     legacyExcludedByFilters &&
@@ -128,6 +132,7 @@ export function resolveActivityListSearchTerminalUiState(
   const legacyFooter = showLegacyExcludedMessage;
 
   const autoMerge =
+    searchTotalsReliable &&
     !emptySearch &&
     hasTerminal &&
     activeMatchCount === 0 &&
@@ -174,7 +179,11 @@ export function resolveActivityListSearchTerminalUiState(
   }
 
   if (!hasTerminal && deletedMatchCount === 0 && !deletedMatchCountCapped) {
-    if (debouncedSearchTrimmed !== '' && activeMatchCount === 0) {
+    if (
+      searchTotalsReliable &&
+      debouncedSearchTrimmed !== '' &&
+      activeMatchCount === 0
+    ) {
       return {
         barVariant: 'noMatchesAnywhere',
         shouldMergeTerminalRows: false,

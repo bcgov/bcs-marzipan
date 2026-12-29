@@ -3,6 +3,7 @@ import {
   activityMatchesSearchKeyword,
   DEFAULT_ACTIVITY_FILTER_STATE,
   isCommitableActivityListDateRange,
+  shouldRunActivityListDebouncedSearch,
   type ActivityFilterMatchInput,
   type ActivityFilterState,
   type ActivitySearchableInput,
@@ -62,6 +63,25 @@ export function filterActivityRowsByKeyword(
       activityTableRowToSearchableInput(row),
       keyword
     )
+  );
+}
+
+/**
+ * When true, list `totalItems` from the server reflects the committed keyword search.
+ * Otherwise the UI applies client-side keyword filtering on the current page only.
+ */
+export function isActivityListServerKeywordSearchAuthoritative(
+  searchKeyword: string,
+  committedSearch: string,
+  isFetching: boolean
+): boolean {
+  const draft = searchKeyword.trim();
+  const committed = committedSearch.trim();
+  return (
+    draft !== '' &&
+    draft === committed &&
+    shouldRunActivityListDebouncedSearch(committed) &&
+    !isFetching
   );
 }
 
@@ -213,6 +233,18 @@ export function normalizeListParams(
     out.search = trimmed === '' ? undefined : trimmed;
   }
   return out;
+}
+
+/**
+ * Stable serialization of list query inputs excluding `page`.
+ * Used to reset pagination when filters, search, sort, or scope change.
+ */
+export function activityListQueryResetKey(
+  params: ActivityListQueryParams = {}
+): string {
+  const normalized = normalizeListParams(params);
+  const { page: _page, ...rest } = normalized;
+  return JSON.stringify(rest);
 }
 
 /** Fields safe to optimistically merge from UpdateActivityRequest into ActivityResponse (table-displayed, same shape on both types). */

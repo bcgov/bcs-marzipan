@@ -2,6 +2,11 @@ import type { SortLevel } from '@/components/table/SortDropdown';
 import { parseDateOnlyString } from '@/lib/datetime-utils';
 
 import type { ActivityTableRow } from './activityTableRow';
+import {
+  ACTIVITY_SORT_COLUMNS,
+  DEFAULT_SORT_DIRECTION,
+  DEFAULT_SORT_KEY,
+} from './activityTableSortColumns';
 
 /** Plan order: New, Changed, Delete requested, Reviewed, Completed, Deleted (on_hold last). */
 export const ACTIVITY_STATUS_SORT_ORDER = [
@@ -132,4 +137,24 @@ export function compareActivityRowsByLevels(
     if (result !== 0) return result;
   }
   return 0;
+}
+
+/** Sort levels for a table column key (primary + tie-breakers + activity id). */
+export function resolveActivityTableSortLevels(
+  sortKey: string,
+  direction: 'asc' | 'desc'
+): SortLevel[] {
+  const primaryKey = sortKey || DEFAULT_SORT_KEY;
+  const col = ACTIVITY_SORT_COLUMNS.find((c) => c.id === primaryKey);
+  const levels: SortLevel[] = [
+    {
+      key: primaryKey,
+      direction: direction ?? DEFAULT_SORT_DIRECTION,
+    },
+  ];
+  if (col?.tieBreakers) {
+    levels.push(...col.tieBreakers);
+  }
+  levels.push({ key: 'activityId', direction: 'asc' });
+  return levels;
 }

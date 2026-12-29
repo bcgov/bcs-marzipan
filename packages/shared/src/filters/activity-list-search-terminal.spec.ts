@@ -64,6 +64,25 @@ describe('resolveActivityListSearchTerminalUiState', () => {
     expect(state.shouldMergeTerminalRows).toBe(true);
   });
 
+  it('does not auto-merge or show no-matches while search is pending', () => {
+    const pending = resolveActivityListSearchTerminalUiState({
+      ...base,
+      activeMatchCount: 0,
+      terminalMatchCount: 1,
+      searchPending: true,
+    });
+    expect(pending.shouldMergeTerminalRows).toBe(false);
+    expect(pending.barVariant).toBe('hidden');
+
+    const noMatchesPending = resolveActivityListSearchTerminalUiState({
+      ...base,
+      activeMatchCount: 0,
+      terminalMatchCount: 0,
+      searchPending: true,
+    });
+    expect(noMatchesPending.barVariant).not.toBe('noMatchesAnywhere');
+  });
+
   it('shows included copy when user expanded with active matches', () => {
     const state = resolveActivityListSearchTerminalUiState({
       ...base,

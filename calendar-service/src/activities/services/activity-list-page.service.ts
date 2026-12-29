@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { and, count, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, type SQL } from 'drizzle-orm';
 
-import {
-  activities,
-  activityStatuses,
-  legacyActivities,
-} from '@corpcal/database/schema';
+import { activities, activityStatuses } from '@corpcal/database/schema';
 import {
   activityListQueryExcludesLegacyRows,
   HYDRATION_PROFILES,
@@ -33,25 +29,15 @@ import {
   resolveAllowIncludeDeleted,
   resolveCanViewDeleted,
 } from './activity-find-all-filters';
+import type { ListPageEntry } from './activity-list-entry-compare';
 import { buildActivityListKeywordSqlConditions } from './activity-list-keyword-sql';
 import { mapLegacyActivityToListItem } from './activity-list-legacy-mapper';
+import { legacyListWhere } from './activity-list-legacy-predicates';
+import { buildActivitiesListOrderBy } from './activity-list-sort';
 import {
-  buildActivitiesListOrderBy,
-  buildLegacyListOrderBy,
-} from './activity-list-sort';
-
-type ListPageEntry = {
-  id: number;
-  isLegacy: boolean;
-  startDate: string | null;
-  startTime: string | null;
-  lastUpdated: string | null;
-  created: string | null;
-  statusLabel: string | null;
-  lookAheadStatus: string | null;
-};
-
-const MERGE_CHUNK_SIZE = 150;
+  countUnifiedListPage,
+  fetchUnifiedListPageEntries,
+} from './activity-list-unified-page-query';
 
 @Injectable()
 export class ActivityListPageService {
@@ -117,23 +103,25 @@ export class ActivityListPageService {
     const activityWhere =
       activityConditions.length > 0 ? and(...activityConditions) : undefined;
 
-    const activityCount = await this.countActivities(activityWhere);
-    const legacyCount = includeLegacy
-      ? await this.countLegacy(
-          query,
-          searchActive ? searchRaw : '',
-          lookupIntent
+    const legacySearch = searchActive ? searchRaw : '';
+    const legacyWhere = includeLegacy
+      ? legacyListWhere(query, legacySearch, lookupIntent)
+      : undefined;
+
+    const totalItems = includeLegacy
+      ? await countUnifiedListPage(
+          this.databaseService.db,
+          activityWhere,
+          legacyWhere
         )
-      : 0;
-    const totalItems = activityCount + legacyCount;
+      : await this.countActivities(activityWhere);
 
     const offset = (page - 1) * limit;
-    const entries = includeLegacy
-      ? await this.mergePageEntries(
+    const entries: ListPageEntry[] = includeLegacy
+      ? await fetchUnifiedListPageEntries(
+          this.databaseService.db,
           activityWhere,
-          query,
-          searchActive ? searchRaw : '',
-          lookupIntent,
+          legacyWhere,
           sortKey,
           sortDirection,
           offset,
@@ -212,66 +200,6 @@ export class ActivityListPageService {
     return Number(row?.value ?? 0);
   }
 
-  private buildLegacyPredicates(
-    query: FilterActivitiesQueryParams,
-    search: string,
-    lookupIntent: ReturnType<typeof parseActivityListSearchLookupIntent>
-  ): SQL[] {
-    const predicates: SQL[] = [];
-
-    if (query.startDateFrom) {
-      predicates.push(
-        or(
-          sql`${legacyActivities.endDate} IS NULL`,
-          sql`${legacyActivities.endDate} >= ${query.startDateFrom}`
-        )!
-      );
-    }
-    if (query.startDateTo) {
-      predicates.push(
-        sql`${legacyActivities.startDate} <= ${query.startDateTo}`
-      );
-    }
-    if (query.activityStatusIds != null && query.activityStatusIds.length > 0) {
-      predicates.push(
-        inArray(legacyActivities.activityStatusId, query.activityStatusIds)
-      );
-    }
-    if (search !== '') {
-      if (lookupIntent.kind === 'numericId') {
-        predicates.push(eq(legacyActivities.id, lookupIntent.activityId));
-      } else if (lookupIntent.kind === 'displayId') {
-        predicates.push(
-          sql`lower(trim(${legacyActivities.displayId})) = lower(${lookupIntent.displayId})`
-        );
-      } else {
-        const term = `%${search}%`;
-        predicates.push(
-          or(
-            ilike(legacyActivities.title, term),
-            ilike(legacyActivities.displayId, term),
-            ilike(legacyActivities.summary, term)
-          )!
-        );
-      }
-    }
-    return predicates;
-  }
-
-  private async countLegacy(
-    query: FilterActivitiesQueryParams,
-    search: string,
-    lookupIntent: ReturnType<typeof parseActivityListSearchLookupIntent>
-  ): Promise<number> {
-    const predicates = this.buildLegacyPredicates(query, search, lookupIntent);
-    const where = predicates.length > 0 ? and(...predicates) : undefined;
-    const [row] = await this.databaseService.db
-      .select({ value: count() })
-      .from(legacyActivities)
-      .where(where);
-    return Number(row?.value ?? 0);
-  }
-
   private async activityPageEntries(
     where: SQL | undefined,
     sortKey: ActivityListSortKey,
@@ -309,272 +237,18 @@ export class ActivityListPageService {
       .orderBy(...orderBy)
       .limit(limit)
       .offset(offset);
-    return rows.map((r) => this.activityRowToEntry(r));
-  }
-
-  private activityRowToEntry(row: {
-    id: number;
-    startDate?: string | null;
-    startTime?: string | null;
-    publicLastUpdatedDateTime?: Date | string | null;
-    createdDateTime?: Date | string | null;
-    lookAheadStatus?: string | null;
-    statusLabel?: string | null;
-  }): ListPageEntry {
-    return {
-      id: row.id,
+    return rows.map((r) => ({
+      id: r.id,
       isLegacy: false,
-      startDate: row.startDate ?? null,
-      startTime: row.startTime ?? null,
-      lastUpdated: row.publicLastUpdatedDateTime
-        ? String(row.publicLastUpdatedDateTime)
+      startDate: r.startDate ?? null,
+      startTime: r.startTime ?? null,
+      lastUpdated: r.publicLastUpdatedDateTime
+        ? String(r.publicLastUpdatedDateTime)
         : null,
-      created: row.createdDateTime ? String(row.createdDateTime) : null,
-      lookAheadStatus: row.lookAheadStatus ?? null,
-      statusLabel: row.statusLabel ?? null,
-    };
-  }
-
-  private legacyRowToEntry(row: {
-    id: number;
-    startDate: string | null;
-    importedAt: string | null;
-    createdDateTime: string | null;
-    lookAheadStatus: string | null;
-    activityStatus: string;
-  }): ListPageEntry {
-    return {
-      id: row.id,
-      isLegacy: true,
-      startDate: row.startDate,
-      startTime: null,
-      lastUpdated: row.importedAt,
-      created: row.createdDateTime,
-      lookAheadStatus: row.lookAheadStatus,
-      statusLabel: row.activityStatus,
-    };
-  }
-
-  private async legacyPageChunk(
-    query: FilterActivitiesQueryParams,
-    search: string,
-    lookupIntent: ReturnType<typeof parseActivityListSearchLookupIntent>,
-    sortKey: ActivityListSortKey,
-    sortDirection: 'asc' | 'desc',
-    chunkOffset: number,
-    chunkSize: number
-  ): Promise<ListPageEntry[]> {
-    const predicates = this.buildLegacyPredicates(query, search, lookupIntent);
-    const where = predicates.length > 0 ? and(...predicates) : undefined;
-    const orderBy = buildLegacyListOrderBy(sortKey, sortDirection);
-    const rows = await this.databaseService.db
-      .select({
-        id: legacyActivities.id,
-        startDate: legacyActivities.startDate,
-        importedAt: legacyActivities.importedAt,
-        createdDateTime: legacyActivities.createdDateTime,
-        lookAheadStatus: legacyActivities.lookAheadStatus,
-        activityStatus: activityStatuses.displayName,
-      })
-      .from(legacyActivities)
-      .innerJoin(
-        activityStatuses,
-        eq(legacyActivities.activityStatusId, activityStatuses.id)
-      )
-      .where(where)
-      .orderBy(...orderBy)
-      .limit(chunkSize)
-      .offset(chunkOffset);
-    return rows.map((r) =>
-      this.legacyRowToEntry({
-        id: r.id,
-        startDate: r.startDate,
-        importedAt: toIsoOrNull(r.importedAt),
-        createdDateTime: toIsoOrNull(r.createdDateTime),
-        lookAheadStatus: r.lookAheadStatus,
-        activityStatus: r.activityStatus,
-      })
-    );
-  }
-
-  private async activityPageChunk(
-    where: SQL | undefined,
-    sortKey: ActivityListSortKey,
-    sortDirection: 'asc' | 'desc',
-    chunkOffset: number,
-    chunkSize: number
-  ): Promise<ListPageEntry[]> {
-    const needsStatusJoin = sortKey === 'activityStatus';
-    const orderBy = buildActivitiesListOrderBy(sortKey, sortDirection);
-    const base = this.databaseService.db
-      .select({
-        id: activities.id,
-        startDate: activities.startDate,
-        startTime: activities.startTime,
-        publicLastUpdatedDateTime: activities.publicLastUpdatedDateTime,
-        createdDateTime: activities.createdDateTime,
-        lookAheadStatus: activities.lookAheadStatus,
-        statusLabel: activityStatuses.displayName,
-      })
-      .from(activities);
-    const q = needsStatusJoin
-      ? base.innerJoin(
-          activityStatuses,
-          eq(activities.activityStatusId, activityStatuses.id)
-        )
-      : base.leftJoin(
-          activityStatuses,
-          eq(activities.activityStatusId, activityStatuses.id)
-        );
-    const rows = await q
-      .where(where)
-      .orderBy(...orderBy)
-      .limit(chunkSize)
-      .offset(chunkOffset);
-    return rows.map((r) => this.activityRowToEntry(r));
-  }
-
-  private async mergePageEntries(
-    activityWhere: SQL | undefined,
-    query: FilterActivitiesQueryParams,
-    search: string,
-    lookupIntent: ReturnType<typeof parseActivityListSearchLookupIntent>,
-    sortKey: ActivityListSortKey,
-    sortDirection: 'asc' | 'desc',
-    offset: number,
-    limit: number
-  ): Promise<ListPageEntry[]> {
-    let actOffset = 0;
-    let legOffset = 0;
-    let actBuf: ListPageEntry[] = [];
-    let legBuf: ListPageEntry[] = [];
-    let actIdx = 0;
-    let legIdx = 0;
-    const merged: ListPageEntry[] = [];
-    let skipped = 0;
-
-    const loadAct = async () => {
-      actBuf = await this.activityPageChunk(
-        activityWhere,
-        sortKey,
-        sortDirection,
-        actOffset,
-        MERGE_CHUNK_SIZE
-      );
-      actOffset += MERGE_CHUNK_SIZE;
-      actIdx = 0;
-    };
-    const loadLeg = async () => {
-      legBuf = await this.legacyPageChunk(
-        query,
-        search,
-        lookupIntent,
-        sortKey,
-        sortDirection,
-        legOffset,
-        MERGE_CHUNK_SIZE
-      );
-      legOffset += MERGE_CHUNK_SIZE;
-      legIdx = 0;
-    };
-
-    if (actBuf.length === 0) await loadAct();
-    if (legBuf.length === 0) await loadLeg();
-
-    while (merged.length < limit) {
-      const act = actIdx < actBuf.length ? actBuf[actIdx] : null;
-      const leg = legIdx < legBuf.length ? legBuf[legIdx] : null;
-      if (!act && !leg) {
-        if (
-          actBuf.length === MERGE_CHUNK_SIZE ||
-          legBuf.length === MERGE_CHUNK_SIZE
-        ) {
-          if (!act && actBuf.length === MERGE_CHUNK_SIZE) await loadAct();
-          if (!leg && legBuf.length === MERGE_CHUNK_SIZE) await loadLeg();
-          if (actIdx < actBuf.length || legIdx < legBuf.length) continue;
-        }
-        break;
-      }
-
-      let pick: ListPageEntry;
-      if (!act) {
-        pick = leg!;
-        legIdx++;
-      } else if (!leg) {
-        pick = act;
-        actIdx++;
-      } else {
-        const cmp = this.compareEntries(act, leg, sortKey, sortDirection);
-        if (cmp <= 0) {
-          pick = act;
-          actIdx++;
-        } else {
-          pick = leg;
-          legIdx++;
-        }
-      }
-
-      if (actIdx >= actBuf.length && actBuf.length === MERGE_CHUNK_SIZE) {
-        await loadAct();
-      }
-      if (legIdx >= legBuf.length && legBuf.length === MERGE_CHUNK_SIZE) {
-        await loadLeg();
-      }
-
-      if (skipped < offset) {
-        skipped++;
-        continue;
-      }
-      merged.push(pick);
-    }
-
-    return merged;
-  }
-
-  private compareEntries(
-    a: ListPageEntry,
-    b: ListPageEntry,
-    sortKey: ActivityListSortKey,
-    sortDirection: 'asc' | 'desc'
-  ): number {
-    const mult = sortDirection === 'asc' ? 1 : -1;
-    const cmpStr = (x: string | null, y: string | null): number => {
-      if (x == null && y == null) return 0;
-      if (x == null) return sortDirection === 'asc' ? 1 : -1;
-      if (y == null) return sortDirection === 'asc' ? -1 : 1;
-      return x.localeCompare(y);
-    };
-
-    let primary = 0;
-    switch (sortKey) {
-      case 'activityId':
-        primary = a.id - b.id;
-        break;
-      case 'activityStatus':
-        primary = cmpStr(a.statusLabel, b.statusLabel);
-        break;
-      case 'lookAheadStatus':
-        primary = cmpStr(a.lookAheadStatus, b.lookAheadStatus);
-        break;
-      case 'lastUpdated':
-        primary = cmpStr(a.lastUpdated, b.lastUpdated);
-        break;
-      case 'createdDateTime':
-        primary = cmpStr(a.created, b.created);
-        break;
-      case 'startDate':
-      default:
-        primary = cmpStr(a.startDate, b.startDate);
-        if (primary === 0) {
-          primary = cmpStr(a.startTime, b.startTime);
-        }
-        break;
-    }
-    if (primary !== 0) return mult * primary;
-    if (a.isLegacy !== b.isLegacy) {
-      return a.isLegacy ? 1 : -1;
-    }
-    return a.id - b.id;
+      created: r.createdDateTime ? String(r.createdDateTime) : null,
+      lookAheadStatus: r.lookAheadStatus ?? null,
+      statusLabel: r.statusLabel ?? null,
+    }));
   }
 
   private async statusIdByName(name: ActivityStatusName) {
@@ -585,10 +259,4 @@ export class ActivityListPageService {
       .limit(1);
     return row;
   }
-}
-
-function toIsoOrNull(value: Date | string | null | undefined): string | null {
-  if (value == null) return null;
-  if (value instanceof Date) return value.toISOString();
-  return value;
 }

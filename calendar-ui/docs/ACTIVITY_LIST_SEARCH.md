@@ -41,7 +41,9 @@ Parity means the **same predicate rules**, not identical row **counts**. Counts 
 
 - **`searchKeyword`** (preferences / input) updates on every keystroke. While it differs from **`committedSearch`** (400ms debounce), the table runs `filterActivityRowsByKeyword` on the **current page** `items` from TanStack Query (`keepPreviousData`) for instant feedback.
 - After debounce, **`committedSearch`** is included in the list query key and sent as `search` on `GET /activities`. `totalItems` and pagination reflect the server result.
+- The table summary **“Showing n activities”** uses **`totalItems`** from the paginated response (all pages), not the current page row count. While the first fetch is in flight, the label may show **—** until a total is known; refetches keep the previous total via `keepPreviousData`.
 - Minimum **3** characters before debounced search runs, except **lookup intent** (`AG-123`, numeric id) via `shouldRunActivityListDebouncedSearch` in `activity-list-search-policy.ts`.
+- Terminal footer **`activeMatchCount`** uses the same server **`totalItems`**. While **`searchPending`** (draft keyword ahead of committed search), auto-merge and “no matches” footer variants stay suppressed until totals catch up.
 
 ### Terminal search probe (completed / archived / legacy)
 
@@ -83,17 +85,18 @@ The list filter is implemented in [calendar-ui/src/lib/activity-query-utils.ts](
 
 Legacy activities (`legacy_activities`) are included only when `includeLegacy=true` on `GET /activities` and the query is **legacy-compatible** (scheduled date and status filters OK; no category/tag/lead/LA/audit filters that legacy rows cannot satisfy).
 
-- **Browse without keyword:** users page through legacy in range on the **All** tab like any other row (`totalItems` includes legacy count).
+- **Browse without keyword:** users page through legacy in range on the **All** tab like any other row (`totalItems` includes legacy count). Legacy and current rows are paged with a single **`UNION ALL`** query (sort + `LIMIT`/`OFFSET`), not client-side merge.
 - **Incompatible filters:** legacy is omitted from `items` / counts; when the date gate would still show legacy, the terminal footer explains **“Archived activities cannot be shown.”**
 - **Keyword:** server SQL prefilter + shared post-filter (`filterActivityResponsesBySearchKeyword`) on list-shaped payloads; draft keystrokes still filter the visible page client-side during hybrid 3A.
 - **Detail:** `GET /legacy-activities` and `useLegacyActivities` remain for the legacy detail page only; the table no longer calls `fetchAllLegacyActivities`.
 
-| File                                                                                                          | Purpose                                                          |
-| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [activity-list-page.service.ts](../../calendar-service/src/activities/services/activity-list-page.service.ts) | Paginated merge of activities + legacy                           |
-| [activity-list-legacy-compat.ts](../../packages/shared/src/filters/activity-list-legacy-compat.ts)            | Which filters exclude legacy                                     |
-| [useActivityTableCore.ts](src/hooks/useActivityTableCore.ts)                                                  | `includeLegacy`, `committedSearch`, hybrid keyword on page items |
-| [activityTableRow.ts](src/components/activity/ActivityTable/activityTableRow.ts)                              | `mapLegacyActivityToTableRow` / negative ids                     |
+| File                                                                                                                      | Purpose                                                          |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [activity-list-page.service.ts](../../calendar-service/src/activities/services/activity-list-page.service.ts)             | Paginated list hydration                                         |
+| [activity-list-unified-page-query.ts](../../calendar-service/src/activities/services/activity-list-unified-page-query.ts) | SQL union paging for activities + legacy                         |
+| [activity-list-legacy-compat.ts](../../packages/shared/src/filters/activity-list-legacy-compat.ts)                        | Which filters exclude legacy                                     |
+| [useActivityTableCore.ts](src/hooks/useActivityTableCore.ts)                                                              | `includeLegacy`, `committedSearch`, hybrid keyword on page items |
+| [activityTableRow.ts](src/components/activity/ActivityTable/activityTableRow.ts)                                          | `mapLegacyActivityToTableRow` / negative ids                     |
 
 ### Scheduled date range (draft + auto-commit)
 

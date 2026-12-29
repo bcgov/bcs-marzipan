@@ -13,9 +13,11 @@ import {
 } from '@/components/activity/ActivityTable/activityTableRow';
 
 import {
+  activityListQueryResetKey,
   buildOptimisticActivity,
   filterActivityRowsByFilters,
   filterActivityRowsByKeyword,
+  isActivityListServerKeywordSearchAuthoritative,
   normalizeListParams,
 } from './activity-query-utils';
 
@@ -74,6 +76,38 @@ function makeRow(overrides: Partial<ActivityTableRow> = {}): ActivityTableRow {
     ...overrides,
   };
 }
+
+describe('activityListQueryResetKey', () => {
+  it('ignores page-only changes', () => {
+    const a = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      sortKey: 'startDate',
+    });
+    const b = activityListQueryResetKey({
+      page: 3,
+      limit: 20,
+      sortKey: 'startDate',
+    });
+    expect(a).toBe(b);
+  });
+
+  it('changes when search or sort changes', () => {
+    const base = activityListQueryResetKey({ page: 1, limit: 20 });
+    const withSearch = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      search: 'summit',
+    });
+    const withSort = activityListQueryResetKey({
+      page: 1,
+      limit: 20,
+      sortKey: 'activityId',
+    });
+    expect(withSearch).not.toBe(base);
+    expect(withSort).not.toBe(base);
+  });
+});
 
 describe('normalizeListParams', () => {
   it('returns empty object for no input', () => {
@@ -640,6 +674,29 @@ describe('buildOptimisticActivity', () => {
     const result = buildOptimisticActivity(minimalExisting, update);
     expect(result).toEqual(minimalExisting);
     expect(result).not.toBe(minimalExisting);
+  });
+});
+
+describe('isActivityListServerKeywordSearchAuthoritative', () => {
+  it('is false for short committed keywords (client-only filter)', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('ab', 'ab', false)
+    ).toBe(false);
+  });
+
+  it('is true when committed keyword meets server search threshold', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abc', 'abc', false)
+    ).toBe(true);
+  });
+
+  it('is false while draft differs or fetch is in flight', () => {
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abcd', 'abc', false)
+    ).toBe(false);
+    expect(
+      isActivityListServerKeywordSearchAuthoritative('abc', 'abc', true)
+    ).toBe(false);
   });
 });
 

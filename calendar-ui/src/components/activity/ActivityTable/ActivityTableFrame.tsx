@@ -121,6 +121,7 @@ export function ActivityTableFrame({
     searchTerminalDeletedMatchCount,
     searchTerminalDeletedMatchCountCapped,
     listTotalItems,
+    activityListResultCount,
     onSearchTerminalShow,
     onSearchTerminalShowDeleted,
     onSearchTerminalBarDismiss,
@@ -307,9 +308,16 @@ export function ActivityTableFrame({
       </span>
     ) : null;
 
+  const showingCountLabel =
+    activityListResultCount != null
+      ? activityListResultCount === 1
+        ? 'Showing 1 activity'
+        : `Showing ${activityListResultCount} activities`
+      : 'Showing — activities';
+
   const activityListFooter = (
     <TableContentSummary
-      count={sortedData.length}
+      count={activityListResultCount ?? 0}
       singularLabel="activity"
       pluralLabel="activities"
       showCount={false}
@@ -317,7 +325,7 @@ export function ActivityTableFrame({
         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           {bulkSelectionLeading ?? (
             <span className="shrink-0 leading-normal font-medium">
-              Showing {sortedData.length} activities
+              {showingCountLabel}
             </span>
           )}
           {filterSummary}
