@@ -87,7 +87,7 @@ Legacy activities (`legacy_activities`) are included only when `includeLegacy=tr
 
 - **Browse without keyword:** users page through legacy in range on the **All** tab like any other row (`totalItems` includes legacy count). Legacy and current rows are paged with a single **`UNION ALL`** query (sort + `LIMIT`/`OFFSET`), not client-side merge.
 - **Incompatible filters:** legacy is omitted from `items` / counts; when the date gate would still show legacy, the terminal footer explains **“Archived activities cannot be shown.”**
-- **Keyword:** server SQL prefilter + shared post-filter (`filterActivityResponsesBySearchKeyword`) on list-shaped payloads; draft keystrokes still filter the visible page client-side during hybrid 3A.
+- **Keyword:** server SQL matches the shared searchable field set (same as Reports in-memory search); draft keystrokes still filter the visible page client-side during hybrid 3A.
 - **Detail:** `GET /legacy-activities` and `useLegacyActivities` remain for the legacy detail page only; the table no longer calls `fetchAllLegacyActivities`.
 
 | File                                                                                                                      | Purpose                                                          |
@@ -132,5 +132,5 @@ Date/time **status** checkboxes in the same panel still apply **immediately**.
 ## Follow-ups
 
 - **Deep pages + merge sort:** v1 merge-pagination may be costly far into combined activity+legacy totals; monitor and add indexes or cursor strategies if needed.
-- **Keyword count accuracy:** rare under-filled pages when post-SQL keyword refinement shrinks a batch; acceptable for v1 per product.
+- **Rich-text edge cases:** Tip Tap plain-text extraction can theoretically differ from raw-column `ILIKE` on JSON; monitor if searches miss narrative-only matches.
 - **Reports:** move to the same paginated/search contract only if report previews must scale beyond full fetch.

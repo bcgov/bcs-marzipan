@@ -7,6 +7,11 @@ import {
 } from '@corpcal/database/schema';
 import type { ActivityListSortKey } from '@corpcal/shared/schemas';
 
+import {
+  activityStatusNameSortOrderSql,
+  lookAheadStatusSortOrderSql,
+} from './activity-list-sort-order-sql';
+
 export type ListSortDirection = 'asc' | 'desc';
 
 function dirFn(direction: ListSortDirection) {
@@ -27,9 +32,33 @@ export function buildActivitiesListOrderBy(
     case 'activityId':
       return [d(activities.id)];
     case 'activityStatus':
-      return [d(activityStatuses.displayName), tieStart, tieTime, tieId];
+      return sortDirection === 'asc'
+        ? [
+            sql`${activityStatusNameSortOrderSql(activityStatuses.name)} ASC`,
+            tieStart,
+            tieTime,
+            tieId,
+          ]
+        : [
+            sql`${activityStatusNameSortOrderSql(activityStatuses.name)} DESC`,
+            sql`${activities.startDate} DESC NULLS LAST`,
+            sql`${activities.startTime} DESC NULLS LAST`,
+            desc(activities.id),
+          ];
     case 'lookAheadStatus':
-      return [d(activities.lookAheadStatus), tieStart, tieTime, tieId];
+      return sortDirection === 'asc'
+        ? [
+            sql`${lookAheadStatusSortOrderSql(activities.lookAheadStatus)} ASC`,
+            tieStart,
+            tieTime,
+            tieId,
+          ]
+        : [
+            sql`${lookAheadStatusSortOrderSql(activities.lookAheadStatus)} DESC`,
+            sql`${activities.startDate} DESC NULLS LAST`,
+            sql`${activities.startTime} DESC NULLS LAST`,
+            desc(activities.id),
+          ];
     case 'lastUpdated':
       return [d(activities.publicLastUpdatedDateTime), tieId];
     case 'createdDateTime':
@@ -60,9 +89,29 @@ export function buildLegacyListOrderBy(
     case 'activityId':
       return [d(legacyActivities.id)];
     case 'activityStatus':
-      return [d(activityStatuses.displayName), tieStart, tieId];
+      return sortDirection === 'asc'
+        ? [
+            sql`${activityStatusNameSortOrderSql(activityStatuses.name)} ASC`,
+            tieStart,
+            tieId,
+          ]
+        : [
+            sql`${activityStatusNameSortOrderSql(activityStatuses.name)} DESC`,
+            sql`${legacyActivities.startDate} DESC NULLS LAST`,
+            desc(legacyActivities.id),
+          ];
     case 'lookAheadStatus':
-      return [d(legacyActivities.lookAheadStatus), tieStart, tieId];
+      return sortDirection === 'asc'
+        ? [
+            sql`${lookAheadStatusSortOrderSql(legacyActivities.lookAheadStatus)} ASC`,
+            tieStart,
+            tieId,
+          ]
+        : [
+            sql`${lookAheadStatusSortOrderSql(legacyActivities.lookAheadStatus)} DESC`,
+            sql`${legacyActivities.startDate} DESC NULLS LAST`,
+            desc(legacyActivities.id),
+          ];
     case 'lastUpdated':
       return [d(legacyActivities.importedAt), tieId];
     case 'createdDateTime':

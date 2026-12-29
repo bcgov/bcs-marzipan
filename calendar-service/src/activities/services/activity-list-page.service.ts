@@ -22,7 +22,6 @@ import {
   resolveDataScope,
   type RequestContext as RequestContextType,
 } from '../../policy/dto/user-context.dto';
-import { filterActivityResponsesBySearchKeyword } from '../../reports/report-activity-search';
 import { ActivitiesService } from './activities.service';
 import {
   buildActivityFindAllConditions,
@@ -138,7 +137,7 @@ export class ActivityListPageService {
     const activityIds = entries.filter((e) => !e.isLegacy).map((e) => e.id);
     const legacyIds = entries.filter((e) => e.isLegacy).map((e) => e.id);
 
-    let items: ActivityListItem[] = [];
+    const items: ActivityListItem[] = [];
 
     if (activityIds.length > 0) {
       const hydrated = await this.activitiesService.findAll(
@@ -184,10 +183,6 @@ export class ActivityListPageService {
     items.sort(
       (a, b) => (entryOrder.get(a.id) ?? 0) - (entryOrder.get(b.id) ?? 0)
     );
-
-    if (searchActive && lookupIntent.kind === 'none') {
-      items = filterActivityResponsesBySearchKeyword(items, searchRaw);
-    }
 
     return { items, totalItems, page, limit };
   }

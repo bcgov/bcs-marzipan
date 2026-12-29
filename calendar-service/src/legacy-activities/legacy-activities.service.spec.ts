@@ -163,6 +163,8 @@ describe('LegacyActivitiesService', () => {
         commsContactName: 'Jane Smith',
         categories: [],
         tags: [],
+        createdDateTime: null,
+        importedAt: null,
       },
     ]);
     expect(select.mock.calls[0][0]).not.toHaveProperty('rawRecord');
@@ -208,6 +210,8 @@ describe('LegacyActivitiesService', () => {
         commsContactName: null,
         categories: ['Announcement', 'Community'],
         tags: ['North Coast'],
+        createdDateTime: null,
+        importedAt: null,
       },
       {
         id: 2,
@@ -216,6 +220,8 @@ describe('LegacyActivitiesService', () => {
         commsContactName: null,
         categories: ['Event'],
         tags: ['SingleTag'],
+        createdDateTime: null,
+        importedAt: null,
       },
     ]);
   });
@@ -269,6 +275,8 @@ describe('LegacyActivitiesService', () => {
     const restricted = await service.getById(1);
     expect(restricted).toEqual({
       id: 1,
+      createdDateTime: null,
+      importedAt: null,
       lastUpdatedDateTime: '2024-01-02T17:00:00.000Z',
       lookAheadStatus: null,
       startDate: '2022-01-03',
@@ -366,6 +374,8 @@ describe('LegacyActivitiesService', () => {
 
     expect(await service.getById(2, true)).toEqual({
       id: 2,
+      createdDateTime: null,
+      importedAt: null,
       lastUpdatedDateTime: null,
       lookAheadStatus: null,
       startDate: undefined,

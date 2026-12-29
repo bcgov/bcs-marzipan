@@ -47,6 +47,7 @@ export * from './utils';
 
 // Constants - Centralized enum values and types
 export * from './constants/constants';
+export * from './constants/activity-list-sort-order';
 
 // Auth - Types, constants, and schemas for authentication and RBAC
 export * from './auth';

@@ -42,6 +42,7 @@ export function buildLegacyListPredicates(
       const term = postgresIlikeContainsPattern(search);
       predicates.push(
         or(
+          sql`lower(${legacyActivities.searchableText}) LIKE lower(${term}) ESCAPE '\\'`,
           sql`${legacyActivities.title} ILIKE ${term} ESCAPE '\\'`,
           sql`${legacyActivities.displayId} ILIKE ${term} ESCAPE '\\'`,
           sql`${legacyActivities.summary} ILIKE ${term} ESCAPE '\\'`

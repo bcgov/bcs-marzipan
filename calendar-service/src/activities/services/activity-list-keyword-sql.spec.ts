@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildActivityListKeywordSqlConditions } from './activity-list-keyword-sql';
+import {
+  buildActivityListKeywordMatchSql,
+  buildActivityListKeywordSqlConditions,
+} from './activity-list-keyword-sql';
 
 describe('buildActivityListKeywordSqlConditions', () => {
   it('returns a single OR prefilter for general keywords', () => {
@@ -8,6 +11,11 @@ describe('buildActivityListKeywordSqlConditions', () => {
       kind: 'none',
     });
     expect(conditions).toHaveLength(1);
+  });
+
+  it('builds a composite match expression for general keywords', () => {
+    const matchSql = buildActivityListKeywordMatchSql('stakeholders');
+    expect(matchSql.queryChunks.length).toBeGreaterThanOrEqual(3);
   });
 
   it('uses exact id match for numeric lookup intent', () => {

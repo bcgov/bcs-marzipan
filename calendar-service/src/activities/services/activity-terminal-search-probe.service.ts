@@ -22,7 +22,6 @@ import {
   resolveDataScope,
   type RequestContext as RequestContextType,
 } from '../../policy/dto/user-context.dto';
-import { filterActivityResponsesBySearchKeyword } from '../../reports/report-activity-search';
 import { ActivitiesService } from './activities.service';
 import {
   buildActivityFindAllConditions,
@@ -145,11 +144,6 @@ export class ActivityTerminalSearchProbeService {
             }
           )
         : [];
-
-    const intentGeneral = lookupIntent.kind === 'none';
-    if (intentGeneral) {
-      matches = filterActivityResponsesBySearchKeyword(matches, search);
-    }
 
     if (!includeDeletedRows && deletedStatusId != null) {
       matches = matches.filter((m) => m.activityStatusId !== deletedStatusId);

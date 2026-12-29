@@ -10,6 +10,10 @@ import type { ActivityListSortKey } from '@corpcal/shared/schemas';
 
 import type { Database } from '../../database/database.provider';
 import type { ListPageEntry } from './activity-list-entry-compare';
+import {
+  activityStatusNameSortOrderSql,
+  lookAheadStatusSortOrderSql,
+} from './activity-list-sort-order-sql';
 
 type UnifiedRow = {
   id: number;
@@ -19,6 +23,7 @@ type UnifiedRow = {
   last_updated: string | null;
   created: string | null;
   status_label: string | null;
+  status_name: string | null;
   look_ahead_status: string | null;
 };
 
@@ -43,6 +48,7 @@ function buildActivitiesUnifiedSelect(
         'created'
       ),
       status_label: activityStatuses.displayName,
+      status_name: activityStatuses.name,
       look_ahead_status: activities.lookAheadStatus,
     })
     .from(activities)
@@ -71,6 +77,7 @@ function buildLegacyUnifiedSelect(db: Database, legacyWhere: SQL | undefined) {
         'created'
       ),
       status_label: activityStatuses.displayName,
+      status_name: activityStatuses.name,
       look_ahead_status: legacyActivities.lookAheadStatus,
     })
     .from(legacyActivities)
@@ -105,25 +112,30 @@ function buildUnifiedOrderBy(
       return sortDirection === 'asc' ? [asc(u.id)] : [desc(u.id)];
     case 'activityStatus':
       return sortDirection === 'asc'
-        ? [asc(u.status_label), asc(u.start_date), asc(u.start_time), tieId]
+        ? [
+            sql`${activityStatusNameSortOrderSql(u.status_name)} ASC`,
+            sql`${u.start_date} ASC NULLS LAST`,
+            sql`${u.start_time} ASC NULLS LAST`,
+            tieId,
+          ]
         : [
-            desc(u.status_label),
-            desc(u.start_date),
-            desc(u.start_time),
+            sql`${activityStatusNameSortOrderSql(u.status_name)} DESC`,
+            sql`${u.start_date} DESC NULLS LAST`,
+            sql`${u.start_time} DESC NULLS LAST`,
             desc(u.id),
           ];
     case 'lookAheadStatus':
       return sortDirection === 'asc'
         ? [
-            asc(u.look_ahead_status),
-            asc(u.start_date),
-            asc(u.start_time),
+            sql`${lookAheadStatusSortOrderSql(u.look_ahead_status)} ASC`,
+            sql`${u.start_date} ASC NULLS LAST`,
+            sql`${u.start_time} ASC NULLS LAST`,
             tieId,
           ]
         : [
-            desc(u.look_ahead_status),
-            desc(u.start_date),
-            desc(u.start_time),
+            sql`${lookAheadStatusSortOrderSql(u.look_ahead_status)} DESC`,
+            sql`${u.start_date} DESC NULLS LAST`,
+            sql`${u.start_time} DESC NULLS LAST`,
             desc(u.id),
           ];
     case 'lastUpdated':
@@ -196,6 +208,7 @@ export async function fetchUnifiedListPageEntries(
       last_updated: unified.last_updated,
       created: unified.created,
       status_label: unified.status_label,
+      status_name: unified.status_name,
       look_ahead_status: unified.look_ahead_status,
     })
     .from(unified)

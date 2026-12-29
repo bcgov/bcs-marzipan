@@ -1,3 +1,8 @@
+import {
+  ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER,
+  ACTIVITY_LIST_STATUS_SORT_ORDER,
+  activityListSortOrderIndex,
+} from '@corpcal/shared';
 import type { SortLevel } from '@/components/table/SortDropdown';
 import { parseDateOnlyString } from '@/lib/datetime-utils';
 
@@ -8,33 +13,14 @@ import {
   DEFAULT_SORT_KEY,
 } from './activityTableSortColumns';
 
-/** Plan order: New, Changed, Delete requested, Reviewed, Completed, Deleted (on_hold last). */
-export const ACTIVITY_STATUS_SORT_ORDER = [
-  'new',
-  'changed',
-  'delete_requested',
-  'reviewed',
-  'completed',
-  'deleted',
-  'on_hold',
-] as const;
+/** @deprecated Import {@link ACTIVITY_LIST_STATUS_SORT_ORDER} from `@corpcal/shared`. */
+export const ACTIVITY_STATUS_SORT_ORDER = ACTIVITY_LIST_STATUS_SORT_ORDER;
 
-/** Plan order: New, Changed, None. */
-export const LOOK_AHEAD_SORT_ORDER = ['new', 'changed', 'none'] as const;
+/** @deprecated Import {@link ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER} from `@corpcal/shared`. */
+export const LOOK_AHEAD_SORT_ORDER = ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER;
 
-/** Normalize display value to match lookup name (e.g. "Delete requested" -> "delete_requested"). */
-function toOrderKey(value: string): string {
-  return value.toLowerCase().replace(/\s+/g, '_');
-}
-
-function indexOfOrder<T extends string>(
-  order: readonly T[],
-  value: string | null
-): number {
-  if (!value) return order.length;
-  const key = toOrderKey(value);
-  const i = order.indexOf(key as T);
-  return i === -1 ? order.length : i;
+function indexOfOrder(order: readonly string[], value: string | null): number {
+  return activityListSortOrderIndex(order, value);
 }
 
 /** Compare two values by their index in a fixed order array (unknown values sort last). */
@@ -52,13 +38,17 @@ const byActivityId: RowComparator = (a, b) => a.id - b.id;
 
 const byActivityStatus: RowComparator = (a, b) =>
   compareByOrder(
-    ACTIVITY_STATUS_SORT_ORDER,
+    ACTIVITY_LIST_STATUS_SORT_ORDER,
     a.activityStatus,
     b.activityStatus
   );
 
 const byLookAheadStatus: RowComparator = (a, b) =>
-  compareByOrder(LOOK_AHEAD_SORT_ORDER, a.lookAheadStatus, b.lookAheadStatus);
+  compareByOrder(
+    ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER,
+    a.lookAheadStatus,
+    b.lookAheadStatus
+  );
 
 /** Compare by start date (earliest first). Null date comparison is handled separately. */
 const byStartDate: RowComparator = (a, b) => {

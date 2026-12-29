@@ -1,3 +1,8 @@
+import {
+  ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER,
+  ACTIVITY_LIST_STATUS_SORT_ORDER,
+  activityListSortOrderIndex,
+} from '@corpcal/shared';
 import type { ActivityListSortKey } from '@corpcal/shared/schemas';
 
 export type ListPageEntry = {
@@ -8,6 +13,8 @@ export type ListPageEntry = {
   lastUpdated: string | null;
   created: string | null;
   statusLabel: string | null;
+  /** Activity status lookup `name` (semantic sort). */
+  statusName?: string | null;
   lookAheadStatus: string | null;
 };
 
@@ -31,11 +38,26 @@ export function compareListPageEntries(
     case 'activityId':
       primary = a.id - b.id;
       break;
-    case 'activityStatus':
-      primary = cmpStr(a.statusLabel, b.statusLabel);
+    case 'activityStatus': {
+      const aKey =
+        a.statusName ?? a.statusLabel?.toLowerCase().replace(/\s+/g, '_') ?? '';
+      const bKey =
+        b.statusName ?? b.statusLabel?.toLowerCase().replace(/\s+/g, '_') ?? '';
+      primary =
+        activityListSortOrderIndex(ACTIVITY_LIST_STATUS_SORT_ORDER, aKey) -
+        activityListSortOrderIndex(ACTIVITY_LIST_STATUS_SORT_ORDER, bKey);
       break;
+    }
     case 'lookAheadStatus':
-      primary = cmpStr(a.lookAheadStatus, b.lookAheadStatus);
+      primary =
+        activityListSortOrderIndex(
+          ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER,
+          a.lookAheadStatus
+        ) -
+        activityListSortOrderIndex(
+          ACTIVITY_LIST_LOOK_AHEAD_SORT_ORDER,
+          b.lookAheadStatus
+        );
       break;
     case 'lastUpdated':
       primary = cmpStr(a.lastUpdated, b.lastUpdated);

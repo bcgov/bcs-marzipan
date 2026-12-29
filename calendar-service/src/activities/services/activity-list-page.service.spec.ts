@@ -33,11 +33,16 @@ describe('ActivityListPageService', () => {
   });
 
   it('delegates findPage without includeLegacy to activity-only count path', async () => {
+    const statusChain = {
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue([{ id: 1 }]),
+    };
+
     const countChain = {
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockResolvedValue([{ value: 0 }]),
     };
-    mockDb.select.mockReturnValueOnce(countChain);
 
     const pageChain = {
       from: vi.fn().mockReturnThis(),
@@ -47,11 +52,13 @@ describe('ActivityListPageService', () => {
       limit: vi.fn().mockReturnThis(),
       offset: vi.fn().mockResolvedValue([]),
     };
-    mockDb.select.mockReturnValueOnce(pageChain);
 
-    vi.spyOn(service as never, 'statusIdByName' as never).mockResolvedValue({
-      id: 1,
-    });
+    mockDb.select
+      .mockReturnValueOnce(statusChain)
+      .mockReturnValueOnce(statusChain)
+      .mockReturnValueOnce(statusChain)
+      .mockReturnValueOnce(countChain)
+      .mockReturnValueOnce(pageChain);
 
     const query = {
       page: 1,

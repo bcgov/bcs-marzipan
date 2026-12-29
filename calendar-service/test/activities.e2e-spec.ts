@@ -279,6 +279,75 @@ describe('ActivitiesController (API integration)', () => {
           });
         });
     });
+
+    it('filters list by committed search keyword (tag match)', async () => {
+      const uniqueTitle = 'E2E List Search Tag Only Title';
+      const createRes = await createAuthRequest(app, accessToken)
+        .post('/activities')
+        .send(
+          createE2eActivityRequest({
+            title: uniqueTitle,
+            summary: 'Summary without the tag token in narrative fields.',
+            tagIds: [1],
+          })
+        )
+        .expect(201);
+      const activityId = createRes.body.data.id as number;
+
+      const searchRes = await createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          search: 'HQ-EV',
+          page: 1,
+          limit: 50,
+        })
+        .expect(200);
+
+      const items = activityListItemsFromGetBody(searchRes.body);
+      expect(items.some((row) => row.id === activityId)).toBe(true);
+      expect(
+        (searchRes.body.data as { totalItems: number }).totalItems
+      ).toBeGreaterThan(0);
+    });
+
+    it('sorts list by activityId descending', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities')
+        .query({
+          page: 1,
+          limit: 10,
+          sortKey: 'activityId',
+          sortDirection: 'desc',
+        })
+        .expect(200)
+        .expect((res) => {
+          const items = activityListItemsFromGetBody(res.body);
+          expect(items.length).toBeGreaterThan(1);
+          for (let i = 1; i < items.length; i += 1) {
+            expect(items[i - 1].id).toBeGreaterThanOrEqual(items[i].id);
+          }
+        });
+    });
+
+    it('returns terminal search probe payload for keyword search', () => {
+      return createAuthRequest(app, accessToken)
+        .get('/activities/terminal-search-probe')
+        .query({
+          search: 'Integration Test',
+          startDateFrom: '2000-01-01',
+          startDateTo: '2030-12-31',
+        })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body).toMatchObject({ success: true });
+          expect(res.body.data).toMatchObject({
+            terminalMatchCount: expect.any(Number),
+            capped: expect.any(Boolean),
+            matches: expect.any(Array),
+            legacyMatches: expect.any(Array),
+          });
+        });
+    });
   });
 
   describe('/activities/:id (GET)', () => {
